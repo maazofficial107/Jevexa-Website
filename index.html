@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r153-20261231" fetchpriority="high">
+    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r154-20261231" fetchpriority="high">
     <title>JEVEXA | AI Automation Tools &amp; Workflow Studio</title>
 
     <meta name="description" content="JEVEXA AI automation tools workspace: 10 tools for chat, content, OCR, social, analytics and workflows. Try 6 free, no coding.">
@@ -96,10 +96,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r153-20261231">
-    <link rel="stylesheet" href="/assets/icons.min.css?v=r153-20261231" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r153-20261231"></noscript>
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r153-20261231"><!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r154-20261231">
+    <link rel="stylesheet" href="/assets/icons.min.css?v=r154-20261231" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r154-20261231"></noscript>
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r154-20261231"><!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
 </head>
 
 <body data-page="home" class="flagship-home">
@@ -942,6 +942,20 @@
                                     <option value="low">Low (0–39)</option>
                                     <option value="unscored">Unindexed</option>
                                 </select>
+                                <select id="crmSortSelect" class="crm-select" aria-label="Sort contacts">
+                                    <option value="newest">Sort: Newest</option>
+                                    <option value="oldest">Sort: Oldest</option>
+                                    <option value="name">Sort: Name</option>
+                                    <option value="budget_desc">Sort: Budget high</option>
+                                    <option value="score_desc">Sort: Priority high</option>
+                                    <option value="reminder">Sort: Next check-in</option>
+                                </select>
+                                <select id="crmFilterReminder" class="crm-select" aria-label="Filter by reminder">
+                                    <option value="all">All reminders</option>
+                                    <option value="overdue">Overdue check-ins</option>
+                                    <option value="upcoming">Upcoming check-ins</option>
+                                    <option value="none">No check-in</option>
+                                </select>
                             </div>
                         </div>
                         <div class="crm-toolbar-right">
@@ -1020,6 +1034,16 @@
                     <div class="crm-form-field">
                         <label for="crmContactReminder">Next Check-in Date</label>
                         <input type="date" id="crmContactReminder">
+                    </div>
+                    <div class="crm-form-row">
+                        <div class="crm-form-field">
+                            <label for="crmContactTags">Tags (comma separated)</label>
+                            <input type="text" id="crmContactTags" placeholder="e.g. vip, follow-up">
+                        </div>
+                        <div class="crm-form-field">
+                            <label for="crmContactSource">Lead Source</label>
+                            <input type="text" id="crmContactSource" placeholder="e.g. website, referral">
+                        </div>
                     </div>
                     <div class="crm-form-field">
                         <label for="crmContactNotes">Notes / Background</label>
@@ -1245,6 +1269,57 @@
                                     </select>
                                 </div>
 
+                                <div class="form-group">
+                                    <label for="outreachCampaignName">Campaign name</label>
+                                    <input type="text" id="outreachCampaignName" maxlength="200" placeholder="e.g. Q1 clinic outreach">
+                                </div>
+                                <div class="form-group">
+                                    <label for="outreachTemplateSelect">Template (optional)</label>
+                                    <select id="outreachTemplateSelect">
+                                        <option value="">-- No template --</option>
+                                        <option value="intro">Introduction</option>
+                                        <option value="audit">Free audit offer</option>
+                                        <option value="followup">Gentle follow-up</option>
+                                    </select>
+                                </div>
+                                <div class="crm-form-row">
+                                    <div class="form-group">
+                                        <label for="outreachSenderName">Your Name (sender)</label>
+                                        <input type="text" id="outreachSenderName" placeholder="e.g. Your full name" autocomplete="name">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="outreachSenderCompany">Your Company</label>
+                                        <input type="text" id="outreachSenderCompany" placeholder="e.g. Your business name" autocomplete="organization">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="outreachSenderAddress">Business Address (for compliance footer)</label>
+                                    <input type="text" id="outreachSenderAddress" placeholder="City, Country" autocomplete="street-address">
+                                </div>
+                                <div class="crm-form-row">
+                                    <div class="form-group">
+                                        <label for="outreachLanguage">Language</label>
+                                        <select id="outreachLanguage">
+                                            <option value="auto">Auto (match recipient)</option>
+                                            <option value="en">English</option>
+                                            <option value="roman_urdu">Roman Urdu</option>
+                                            <option value="urdu">Urdu</option>
+                                            <option value="hindi">Hindi</option>
+                                            <option value="es">Spanish</option>
+                                            <option value="fr">French</option>
+                                            <option value="de">German</option>
+                                            <option value="ar">Arabic</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="outreachLength">Length</label>
+                                        <select id="outreachLength">
+                                            <option value="short">Short</option>
+                                            <option value="standard" selected>Standard</option>
+                                            <option value="detailed">Detailed</option>
+                                        </select>
+                                    </div>
+                                </div>
                                 <div class="outreach-compliance-box" id="outreachComplianceBox">
                                     <label class="outreach-compliance-label" for="outreachComplianceCheck">
                                         <input type="checkbox" id="outreachComplianceCheck" required>
@@ -1252,6 +1327,14 @@
                                     </label>
                                 </div>
 
+                                <div class="form-group">
+                                    <label for="outreachSuppressEmail">Do-not-contact list</label>
+                                    <div class="crm-form-row">
+                                        <input type="email" id="outreachSuppressEmail" placeholder="email to never contact">
+                                        <button type="button" class="btn btn-sm btn-outline" id="outreachSuppressBtn">Add to suppression list</button>
+                                    </div>
+                                    <p class="outreach-merge-hint">Merge variables you can use in edits: {{first_name}} {{company}} {{job_title}} {{sender_name}}</p>
+                                </div>
                                 <button type="submit" class="btn btn-primary btn-generate" id="outreachGenerateBtn">
                                     <i class="fas fa-wand-magic-sparkles"></i> <span>Generate 3-Step Sequence</span>
                                 </button>
@@ -1302,6 +1385,7 @@
                                     <textarea id="outreachEmailBody" rows="11" placeholder="Select a contact or generate a sequence to draft your personalized outreach email here..."></textarea>
                                 </div>
 
+                                <p id="outreachSaveStatus" role="status" aria-live="polite"></p>
                                 <div class="outreach-actions-bar">
                                     <button type="button" class="btn btn-primary" id="outreachOpenGmailBtn">
                                         <i class="fab fa-google"></i> <span>Open Draft in Gmail Web</span>
@@ -1310,7 +1394,7 @@
                                         <i class="fas fa-copy"></i> <span>Copy Subject &amp; Body</span>
                                     </button>
                                     <button type="button" class="btn btn-outline btn-sync" id="outreachSyncCrmBtn">
-                                        <i class="fas fa-sync-alt"></i> <span>Mark as Sent &amp; Sync CRM</span>
+                                        <i class="fas fa-sync-alt"></i> <span>I sent this myself — sync CRM</span>
                                     </button>
                                     <button type="button" class="btn btn-outline" id="outreachExportBtn">
                                         <i class="fas fa-download"></i> <span>Export Sequence (.md)</span>
@@ -3093,7 +3177,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r153-20261231" fetchpriority="low"></script>            <!-- Tool routes strip the pricing section up to its first closing section tag. -->
+            <script defer src="/assets/js/boost.min.js?v=r154-20261231" fetchpriority="low"></script>            <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
                 <div class="boost-grid">
@@ -4511,11 +4595,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r153-20261231"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r153-20261231"></script>
- <script defer src="/assets/js/script.min.js?v=r153-20261231"></script>
-<script defer src="/assets/js/currency.min.js?v=r153-20261231"></script>
- <script defer src="/assets/js/content.min.js?v=r153-20261231" fetchpriority="low"></script> <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
+ <script defer src="/assets/js/i18n.min.js?v=r154-20261231"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r154-20261231"></script>
+ <script defer src="/assets/js/script.min.js?v=r154-20261231"></script>
+<script defer src="/assets/js/currency.min.js?v=r154-20261231"></script>
+ <script defer src="/assets/js/content.min.js?v=r154-20261231" fetchpriority="low"></script> <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
      JEVEXA LOGIN MODAL
@@ -4870,7 +4954,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r153-20261231" fetchpriority="low"></script><div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
+<script defer src="/assets/js/premium.min.js?v=r154-20261231" fetchpriority="low"></script><div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
         <span class="upgrade-modal-eyebrow" id="upgradeModalPlan">JEVEXA PRO</span>
@@ -4925,8 +5009,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r153-20261231" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r153-20261231" fetchpriority="low"></script><button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
+<script defer src="/assets/js/flagship-anim.min.js?v=r154-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r154-20261231" fetchpriority="low"></script><button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>
 </button>

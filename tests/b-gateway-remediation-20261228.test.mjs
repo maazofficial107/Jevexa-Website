@@ -66,9 +66,11 @@ function makeMock(providerHandler, {
   const guard = guestGuard();
   return async (input, options = {}) => {
     const url = new URL(input);
-    const guarded = options.body?.get?.("response") === "token"
+    const guarded = ["token", "token-content"].includes(options.body?.get?.("response"))
       || url.pathname.endsWith("/jevexa_guest_limit")
+      || url.pathname.endsWith("/jevexa_guest_limit_v2")
       || url.pathname.endsWith("/jevexa_guest_release")
+      || url.pathname.endsWith("/jevexa_guest_release_v2")
       ? guard(url, options) : null;
     if (guarded) return guarded;
     if (url.hostname.endsWith("supabase.co")) {
@@ -440,9 +442,16 @@ test("every server capability notice passes the frontend publicChatNotice filter
   assert.ok(fnStart > 0 && fnEnd > fnStart, "publicChatNotice found in credits.js");
   const publicChatNotice = new Function(
     `${creditsSrc.slice(fnStart, fnEnd + 6)}; return publicChatNotice;`)();
-  const notices = [...workerSrc.matchAll(/capabilityNoticeParts\.push\("([^"]+)"\)/g)]
-    .map(m => m[1]);
-  assert.ok(notices.length >= 2, "capability notices found");
+  // Notices are pushed as literals, ternary branches and template
+  // literals (r150 search/thinking disclosures): extract every string
+  // inside each push(...) and substitute sample labels for ${...}.
+  const notices = [];
+  for (const push of workerSrc.matchAll(/capabilityNoticeParts\.push\(([\s\S]*?)\);/g)) {
+    for (const lit of push[1].matchAll(/"([^"]+)"|`([^`]+)`/g)) {
+      notices.push((lit[1] ?? lit[2]).replace(/\$\{[^}]+\}/g, "High"));
+    }
+  }
+  assert.ok(notices.length >= 4, "capability notices found");
   for (const notice of notices) {
     assert.equal(publicChatNotice(notice), notice, `notice mangled: ${notice}`);
   }
@@ -741,7 +750,7 @@ test("circuit breaker: open Groq breaker is skipped by content, support and gues
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "cf-turnstile-response": "token",
+        "cf-turnstile-response": "token-content",
         "CF-Connecting-IP": "192.0.2.100"
       },
       body: JSON.stringify({

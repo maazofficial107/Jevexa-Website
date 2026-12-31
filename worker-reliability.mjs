@@ -3,9 +3,12 @@
  * the JEVEXA Worker chat path.
  *
  * Scope / non-goals:
- * - Nothing here charges customers, changes prices/credits, or alters
- *   settlement amounts. Partial-generation accounting is metadata only;
- *   charging for a partial reply remains an owner/billing decision.
+ * - Nothing here charges customers or changes prices/credits rates.
+ *   The r150 partial-settlement / search-cap planners below only bound
+ *   a settlement the Worker performs through the existing atomic
+ *   jevexa_credit_settle RPC (owner-authorised 2026-12-31): delivered
+ *   streamed output is charged token-based capped at the reserve,
+ *   nothing delivered or a provider failure settles 0 (full release).
  * - Retry budget + circuit breaker only stop *additional* provider
  *   attempts that are very likely to fail the same way (or that exceed a
  *   generous per-request attempt cap). They never downgrade the model,
@@ -98,6 +101,22 @@ export const RETRY_BACKOFF_BASE_MS = 60;
 export const CHAT_CASCADE_DEADLINE_MS = 120_000;
 export const GUEST_CASCADE_DEADLINE_MS = 60_000;
 export const TOOL_CASCADE_DEADLINE_MS = 90_000;
+/**
+ * Server cascade deadlines (CG-M1). Client abort timers for these
+ * surfaces MUST exceed the matching server deadline, otherwise a
+ * slow-but-successful generation is aborted client-side first and the
+ * guest try / credit hold is consumed with no output delivered.
+ * Signed-in Content Generation uses the tool deadline (90s); guest
+ * chat/content use the guest deadline (60s). Responses surface
+ * `serverDeadlineMs` so the client can stay coherent.
+ */
+export const SERVER_DEADLINES_MS = Object.freeze({
+  chat: CHAT_CASCADE_DEADLINE_MS,
+  guest: GUEST_CASCADE_DEADLINE_MS,
+  guestContent: GUEST_CASCADE_DEADLINE_MS,
+  tool: TOOL_CASCADE_DEADLINE_MS,
+  content: TOOL_CASCADE_DEADLINE_MS
+});
 
 /** Parse a Retry-After header (delta-seconds or HTTP-date). Null if invalid. */
 export function parseRetryAfterMs(value, { nowMs = Date.now(), capMs = RETRY_AFTER_PARSE_CAP_MS } = {}) {
@@ -554,20 +573,19 @@ export function detectTelemetryGaps(events) {
 
 /**
  * Accurate accounting record for a generation that emitted tokens but
- * did not complete (client disconnect, provider failure after tokens).
- * Current behaviour — full reservation release, 0 credits charged — is
- * preserved and stated explicitly. `estimatedPartialCredits` is what a
- * partial-settle policy *would* have charged for the emitted output
- * under the existing credit formula; it is recorded so the owner can
- * decide with real numbers. Charging it requires explicit billing
- * approval and a settlement-path change; nothing here does that.
+ * did not complete. r150 policy (owner-authorised): a client
+ * disconnect after tokens were delivered partial-settles only the
+ * delivered output (token-based, capped at the reserve); a provider
+ * failure or nothing delivered releases in full and charges 0.
  */
 export function partialGenerationAccounting({
   emittedChars = 0,
   tokenEvents = 0,
   estimatedPartialCredits = null,
   providerCostUsd = null,
-  outcome = "partial_failed"
+  outcome = "partial_failed",
+  chargedCredits = 0,
+  reservationReleased = true
 } = {}) {
   const chars = Number.isSafeInteger(emittedChars) && emittedChars > 0 ? emittedChars : 0;
   const events = Number.isSafeInteger(tokenEvents) && tokenEvents > 0 ? tokenEvents : 0;
@@ -585,9 +603,13 @@ export function partialGenerationAccounting({
     providerCostUsd:
       typeof providerCostUsd === "number" && Number.isFinite(providerCostUsd)
         ? providerCostUsd : null,
-    chargedCredits: 0,
-    reservationReleased: true,
-    billingChangeRequiresApproval: true
+    chargedCredits:
+      typeof chargedCredits === "number" && Number.isFinite(chargedCredits) && chargedCredits >= 0
+        ? chargedCredits : 0,
+    reservationReleased: reservationReleased === true,
+    // r150 owner-authorised partial settlement: no further billing
+    // approval gate; provider failures still charge 0.
+    billingChangeRequiresApproval: false
   });
 }
 
@@ -668,4 +690,153 @@ export function createInFlightGuard({ ttlMs = 180_000, now = () => Date.now() } 
       return entries.size;
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* r150 Chatbot/Content backend planners (H1/H2/CB-M5/CB-M8)           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Worst-case grounded queries one reply may run (reserve sizing).
+ * The provider grounding tool exposes no max-queries parameter, so
+ * billing/quota are capped to the reserved amount instead: queries
+ * beyond the reserve are never charged and never counted, and the
+ * settlement can therefore never reject into a free delivered reply.
+ */
+export const SEARCH_WORST_CASE_QUERIES = 3;
+
+const nonNegInt = (value) =>
+  Number.isSafeInteger(value) && value > 0 ? value : 0;
+
+/**
+ * H2: how many search queries to hold in the credit reservation
+ * (p_search_count) BEFORE inference. Covers the worst case, capped
+ * by the remaining daily quota headroom: Pro at 14/15 reserves 1
+ * (the last search still works, settle caps to 1), 15/15 is not
+ * allowed, 0/15 reserves the full worst case of 3. The reserve RPC
+ * atomically re-checks used + in-flight + reserved <= daily limit,
+ * so concurrent requests cannot over-claim the headroom.
+ */
+export function searchReservePlan({ dailyLimit = 0, usedToday = 0, worstCaseQueries = SEARCH_WORST_CASE_QUERIES } = {}) {
+  const limit = nonNegInt(dailyLimit);
+  const used = nonNegInt(usedToday);
+  const worst = nonNegInt(worstCaseQueries) || SEARCH_WORST_CASE_QUERIES;
+  const headroom = Math.max(0, limit - used);
+  return Object.freeze({
+    allowed: headroom > 0,
+    headroom,
+    reservedQueries: Math.min(worst, headroom)
+  });
+}
+
+/**
+ * H2/CB-M8: chargeable search queries at settlement — executed
+ * queries (grounded or not, the provider cost was incurred and the
+ * UI discloses +2 per query) capped to what was reserved/held, so
+ * SQL settle quota/balance checks can never reject a delivered
+ * reply into a free answer.
+ */
+export function capExecutedSearchQueries({ executedQueries = 0, reservedQueries = 0 } = {}) {
+  return Math.min(nonNegInt(executedQueries), nonNegInt(reservedQueries));
+}
+
+/**
+ * H1: partial settlement plan for a streamed reply the client
+ * disconnected from after tokens were delivered.
+ * - Nothing delivered => shouldSettle false (full release, 0).
+ * - Otherwise settle only the delivered output: estimated output
+ *   tokens (chars/4, provider counts are unavailable on abort) plus
+ *   capped executed-search surcharge, with settleTokens reduced so
+ *   the token charge can never exceed the reserved hold. The Worker
+ *   computes exact credits via credit-policy and settles through the
+ *   existing atomic/idempotent jevexa_credit_settle RPC.
+ * Provider failures never reach this planner (full release, 0).
+ */
+export function partialSettlementPlan({
+  deliveredChars = 0,
+  tokenEvents = 0,
+  rate = 1,
+  reservedCredits = 0,
+  executedSearchQueries = 0,
+  reservedSearchQueries = 0,
+  searchCreditPerQuery = 2
+} = {}) {
+  const chars = nonNegInt(deliveredChars);
+  const events = nonNegInt(tokenEvents);
+  const deliveredTokens = chars > 0 ? Math.ceil(chars / 4) : 0;
+  const searchQueries = capExecutedSearchQueries({
+    executedQueries: executedSearchQueries,
+    reservedQueries: reservedSearchQueries
+  });
+  const safeRate = typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 1;
+  const cap = typeof reservedCredits === "number" && Number.isFinite(reservedCredits)
+    ? Math.max(0, reservedCredits) : 0;
+  const perQuery = typeof searchCreditPerQuery === "number"
+    && Number.isFinite(searchCreditPerQuery) && searchCreditPerQuery >= 0
+    ? searchCreditPerQuery : 2;
+  if ((chars <= 0 && events <= 0) || cap < 0.1) {
+    return Object.freeze({
+      shouldSettle: false, deliveredTokens, settleTokens: 0,
+      searchQueries: 0, capped: false
+    });
+  }
+  // Search surcharge is held inside the reserve; if it alone would
+  // exceed the cap, drop queries before touching delivered tokens.
+  let queries = searchQueries;
+  while (queries > 0 && queries * perQuery > cap - 0.1) queries -= 1;
+  const tokenBudgetCredits = Math.max(0.1, cap - queries * perQuery);
+  const maxTokensForCap = Math.floor((tokenBudgetCredits * 1000) / safeRate);
+  const settleTokens = Math.max(1, Math.min(deliveredTokens || 1, maxTokensForCap || 1));
+  return Object.freeze({
+    shouldSettle: true,
+    deliveredTokens,
+    settleTokens,
+    searchQueries: queries,
+    capped: settleTokens < deliveredTokens || queries < searchQueries
+  });
+}
+
+/**
+ * Magic-byte image type detection for generated-image URL fetches
+ * (and data URLs): the declared Content-Type / data-URL mime is
+ * provider-controlled and must never be trusted. Returns the real
+ * mime for PNG/JPEG/WebP signatures, else null (reject).
+ */
+export function detectImageMimeType(bytes) {
+  if (!bytes || typeof bytes.length !== "number" || bytes.length < 3) return null;
+  const b = bytes;
+  if (b.length >= 8
+    && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47
+    && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) {
+    return "image/png";
+  }
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 12
+    && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 // RIFF
+    && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) { // WEBP
+    return "image/webp";
+  }
+  return null;
+}
+
+/**
+ * CB-M5 guest device cookie: `jevexa_guest_device=v1.<uuid>.<hmac-hex>`.
+ * Parsing only validates shape; the Worker verifies the HMAC before
+ * trusting the id. The id is a random pseudonymous allowance key —
+ * no fingerprinting, no cross-site tracking, Path=/api/guest only.
+ */
+export const GUEST_DEVICE_COOKIE = "jevexa_guest_device";
+export function parseGuestDeviceCookie(cookieHeader) {
+  if (typeof cookieHeader !== "string" || !cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() !== GUEST_DEVICE_COOKIE) continue;
+    const value = part.slice(eq + 1).trim();
+    const match = value.match(
+      /^v1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([0-9a-f]{64})$/i);
+    if (!match) return null;
+    return { id: match[1].toLowerCase(), signature: match[2].toLowerCase() };
+  }
+  return null;
 }

@@ -1,10 +1,12 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **42 numbered migrations** applied in strict order,
-plus one fresh-install bootstrap file that is **not** a numbered migration.
+The database is built by **43 numbered migrations** in strict order
+(**#1–#42 applied** on production; **#43 prepared, NOT applied** — pending
+owner approval and a verified backup), plus one fresh-install bootstrap
+file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 42 entries in the correct order, and that every listed file exists.
+exactly 43 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,10 +22,11 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (42 migrations)
+## Canonical sequence (43 migrations)
 
 Applied state (verified on production 2026-12-31): **#1–#42 are all
-applied**, including #29 (`20261225000200_feature_quota_release.sql`, applied
+applied**; **#43 is prepared, NOT applied, pending owner approval and a
+verified backup**. The applied set includes #29 (`20261225000200_feature_quota_release.sql`, applied
 2026-12-29 after a fresh verified backup) and #40
 (`20261229210000_username_uniqueness_and_chat_tombstones.sql`, applied
 2026-12-30 after a logical backup). #37/#38 were applied once each on
@@ -76,6 +79,7 @@ data are preserved.
 | 40 | `20261229210000` | `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.sql` | **APPLIED on production 2026-12-30** after a logical backup; never re-apply: additive `profiles.username` + idempotent format check + unique index on lower(username), chat/memory tombstone tables + `deletion_watermarks` clear-all table (RLS on, no client policies/grants, service-role only; r120 repair S-04/C-05, re-run safe). Rollback: `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.rollback.sql` (emergency only, verified backup first) |
 | 41 | `20261231000100` | `supabase/migrations/20261231000100_boost_multi_currency.sql` | **APPLIED on production 2026-12-31** after a fresh logical backup (owner-approved Boost DB change); never re-apply: Boost multi-currency fixed catalog prices — `currency` column (48-currency allowlist, KWD excluded display-only) on `polar_boost_checkouts` + `polar_orders`, USD tuple pin replaced with pack/credits pin + USD exactness, `jevexa_boost` stores/matches charge currency, subscription orders record charge currency, Boost refund/dispute currency equality. Credits 750/2,000/5,500 and USD $5/$10/$25 unchanged. Rollback: `supabase/migrations/20261231000100_boost_multi_currency.rollback.sql` (emergency only, verified backup first, refused while non-USD rows exist) |
 | 42 | `20261231000200` | `supabase/migrations/20261231000200_engine_display_rename.sql` | **APPLIED on production 2026-12-31** (owner-approved r148 engine rename, after pricing-row backup); never re-apply: `jevexa_service_pricing.display_name` only — Jevexa Core/Pro/Max/Ultra -> Fast/Smart/Deep/Expert, rates/service keys unchanged, rollback sibling `supabase/migrations/20261231000200_engine_display_rename.rollback.sql` provided |
+| 43 | `20261231000300` | `supabase/migrations/20261231000300_guest_device_ip_claim.sql` | **PREPARED, NOT applied — owner approval + verified backup required** (r150 CB-M5): guest device+IP allowance claim/release v2 (`jevexa_guest_limit_v2`/`jevexa_guest_release_v2`, device 3/tool/24h + IP cap 30/tool/24h, hashed ids only, reuses `jevexa_guest_limits`); Worker backward-compatible before/after via IP-only fallback. No balance/price/credit change |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset

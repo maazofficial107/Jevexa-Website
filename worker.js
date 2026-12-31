@@ -16895,7 +16895,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
     "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
-    "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=" // admin.html inline config r148 (matches _headers)
+    "sha256-EUs9wIQN3P8fxzNC2z1ILkLY1gJ259XIYy2gbiGi7Fk=" // admin.html inline config r148 (matches _headers)
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -17241,7 +17241,14 @@ function secureAssetResponse(assetResponse, options = {}) {
   if (!options.isStaticAsset) {
     secured.headers.set("X-Frame-Options", "SAMEORIGIN");
   }
-  if (options.isHtml && assetResponse.status !== 304) {
+  // Loop2 blocker B: a 304 must carry the same single worker CSP as a
+  // 200. Skipping injection left the split _headers CSP in place,
+  // which the browser comma-joins into an intersection policy that
+  // blocks the Turnstile frame/connect. `secured` is a freshly
+  // constructed Response, so its headers are mutable on 304 too (the
+  // 304 branch below already deletes content-type/length from it);
+  // set() overwrites the split _headers values outright.
+  if (options.isHtml) {
     // r98 M12: isolate the opener chain without breaking OAuth popups
     // (sign-in uses redirects today; allow-popups keeps popup flows working).
     // No COEP: it would break Turnstile/fonts/Supabase embeds.
@@ -17805,10 +17812,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r151-20261231" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r151-20261231">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r151-20261231" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r151-20261231" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r152-20261231" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r152-20261231">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r152-20261231" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r152-20261231" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -17832,7 +17839,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r151-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r152-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

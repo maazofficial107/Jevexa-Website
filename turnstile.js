@@ -8,6 +8,11 @@ let persistentChatState = null;
 let pageshowBound = false;
 let prewarmToken = null;
 let prewarmTokenSiteKey = null;
+// Loop2 blocker A: the server binds each token to the exact widget
+// action ('chat' vs 'content' vs 'auth', mismatch = 403
+// invalid-context), so the cached prewarm token's action is tracked
+// and only ever consumed by a request for that same action.
+let prewarmTokenAction = null;
 let prewarmTokenExpiresAt = 0;
 let prewarmInFlight = null;
 let turnstileEpoch = 0;
@@ -80,8 +85,9 @@ const TURNSTILE_PREWARM_TTL_MS = 60000;
 // replaces the cached one (old token discarded unused, never reused),
 // so the credits.js TTL-10s refresh timer actually renews the cache.
 const TURNSTILE_PREWARM_REFRESH_WINDOW_MS = 10000;
-function prewarmTokenFreshEnough(siteKey) {
+function prewarmTokenFreshEnough(siteKey, action = 'chat') {
     return Boolean(prewarmToken && prewarmTokenSiteKey === siteKey
+        && prewarmTokenAction === action
         && Date.now() < prewarmTokenExpiresAt - TURNSTILE_PREWARM_REFRESH_WINDOW_MS);
 }
 // r132 (QA-M03): widget follows the app theme at render time
@@ -101,14 +107,19 @@ function appWidgetTheme() {
 function clearPrewarmToken() {
     prewarmToken = null;
     prewarmTokenSiteKey = null;
+    prewarmTokenAction = null;
     prewarmTokenExpiresAt = 0;
 }
 
 /** @returns {string|undefined} */
-export function consumeCachedTurnstileToken() {
+export function consumeCachedTurnstileToken(action = 'chat') {
     const config = window.JEVEXA_SUPABASE_CONFIG;
     if (config?.turnstileEnabled !== true || !config.turnstileSiteKey) return undefined;
     if (!prewarmToken || prewarmTokenSiteKey !== config.turnstileSiteKey) return undefined;
+    // Exact-action binding: a token prewarmed for another surface must
+    // never be handed to this one (server 403 invalid-context). Leave
+    // it cached — its own surface can still consume it.
+    if (prewarmTokenAction !== action) return undefined;
     if (Date.now() >= prewarmTokenExpiresAt) {
         clearPrewarmToken();
         return undefined;
@@ -351,6 +362,9 @@ function ensurePersistentChatDialog() {
         widgetId: null,
         siteKey: null,
         rendered: false,
+        // Action baked into the currently rendered widget (api.render
+        // fixes it; reset/execute cannot change it).
+        renderedAction: null,
         needsReset: false,
         previousFocus: null,
         activeCallbacks: null,
@@ -424,6 +438,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
     };
 
     const renderWidget = (visible = false) => {
+        state.renderedAction = action;
         const generation = ++state.renderGeneration;
         const live = () => generation === state.renderGeneration && state.activeCallbacks;
         return api.render(state.mount, {
@@ -492,6 +507,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 }
                 state.widgetId = null;
                 state.rendered = false;
+                state.renderedAction = null;
                 state.needsReset = false;
                 state.mount.replaceChildren();
                 if (state.instruction) state.instruction.textContent = 'Complete the check to continue.';
@@ -571,6 +587,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             } catch { /* Ignore broken widget cleanup. */ }
             state.widgetId = null;
             state.rendered = false;
+            state.renderedAction = null;
             state.mount.replaceChildren();
             try {
                 const visibleId = renderWidget(true);
@@ -663,7 +680,18 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         }
 
         try {
-            if (!state.rendered || state.widgetId == null) {
+            if (!state.rendered || state.widgetId == null || state.renderedAction !== action) {
+                // Cross-action reuse would mint a token for the OLD
+                // action (reset/execute cannot change the action baked
+                // in at render) and loop on server 403 invalid-context.
+                // Remove the widget and render fresh for this action.
+                if (state.widgetId != null) {
+                    try { api.remove?.(state.widgetId); } catch { /* Ignore broken widget cleanup. */ }
+                }
+                state.widgetId = null;
+                state.rendered = false;
+                state.renderedAction = null;
+                state.needsReset = false;
                 state.mount.replaceChildren();
                 const widgetId = renderWidget();
                 if (widgetId == null) {
@@ -687,6 +715,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             try {
                 if (state.widgetId != null) api.remove?.(state.widgetId);
             } catch { /* Ignore broken widget cleanup. */ }
+            state.widgetId = null;
+            state.rendered = false;
+            state.renderedAction = null;
             state.mount.replaceChildren();
             try {
                 const retryId = renderWidget();
@@ -796,11 +827,13 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
     }
 }
 
-export async function prewarmChatTurnstile() {
+export async function prewarmChatTurnstile(action = 'chat') {
+    // Only the guest surfaces prewarm; auth stays single-shot explicit.
+    if (action !== 'chat' && action !== 'content') return;
     const config = window.JEVEXA_SUPABASE_CONFIG;
     if (config?.turnstileEnabled !== true || !config.turnstileSiteKey) return;
     if (turnstilePending || prewarmInFlight || document.getElementById('securityCheckDialog')) return;
-    if (prewarmTokenFreshEnough(config.turnstileSiteKey)) return;
+    if (prewarmTokenFreshEnough(config.turnstileSiteKey, action)) return;
 
     const epoch = turnstileEpoch;
     const flight = (async () => {
@@ -809,14 +842,15 @@ export async function prewarmChatTurnstile() {
             if (epoch !== turnstileEpoch) return;
             if (typeof api.reset !== 'function' || typeof api.execute !== 'function') return;
             if (turnstilePending || document.getElementById('securityCheckDialog')) return;
-            if (prewarmTokenFreshEnough(config.turnstileSiteKey)) return;
+            if (prewarmTokenFreshEnough(config.turnstileSiteKey, action)) return;
             turnstilePending = true;
             try {
-                const token = await requestPersistentChatToken(api, config.turnstileSiteKey, undefined, { silentPrewarm: true });
+                const token = await requestPersistentChatToken(api, config.turnstileSiteKey, undefined, { silentPrewarm: true, action });
                 if (epoch !== turnstileEpoch) return;
                 if (typeof token === 'string' && token.trim() && token.length <= 2048) {
                     prewarmToken = token;
                     prewarmTokenSiteKey = config.turnstileSiteKey;
+                    prewarmTokenAction = action;
                     prewarmTokenExpiresAt = Date.now() + TURNSTILE_PREWARM_TTL_MS;
                 }
             } finally {
@@ -854,6 +888,7 @@ async function requestVisibleRecoveryToken(action, signal, siteKey) {
         }
         state.widgetId = null;
         state.rendered = false;
+        state.renderedAction = null;
         state.needsReset = false;
         state.mount.replaceChildren();
         const loading = document.createElement('p');
@@ -935,18 +970,18 @@ export async function requestTurnstileToken(action, signal, { explicit = true } 
         throw new Error('Security check unavailable. Please try again.');
     }
     if (action === 'chat' || action === 'content') {
-        const cached = consumeCachedTurnstileToken();
+        const cached = consumeCachedTurnstileToken(action);
         if (cached) return cached;
         if (prewarmInFlight) {
             try { await prewarmInFlight; } catch { /* fall through */ }
             if (signal?.aborted) throw new Error('Security check cancelled.');
-            const afterPrewarm = consumeCachedTurnstileToken();
+            const afterPrewarm = consumeCachedTurnstileToken(action);
             if (afterPrewarm) return afterPrewarm;
         }
         if (!explicit) {
             // Silent attempt only: kick a background prewarm for the next
             // send and report "no token yet" without any dialog/escalation.
-            void prewarmChatTurnstile();
+            void prewarmChatTurnstile(action);
             return undefined;
         }
     }

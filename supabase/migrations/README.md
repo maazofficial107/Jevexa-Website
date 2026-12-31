@@ -333,3 +333,5 @@ task says so:
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
 
 Superseded draft (not in the 46 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.
+
+Prepared, NOT applied (do not run without owner approval + fresh verified backup + disposable rehearsal): `supabase/migrations/20261231_social_studio_PREPARED_NOT_APPLIED.sql` — Social Studio tables (brand profiles/assets, social connections with encrypted tokens, campaigns, posts/variants, media, schedules, publish jobs/logs, analytics snapshots, comments, approvals, activity logs) with RLS owner-only policies. Whoever applies it must rename it to the next numbered migration and add the ledger entry.

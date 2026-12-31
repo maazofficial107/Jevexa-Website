@@ -7,6 +7,7 @@ import {
     applyHookToBody, socialDraftUseState, serializeSocialDraft, parseSocialDraft,
     SOCIAL_TOPIC_MAX, SOCIAL_CTA_MAX
 } from './social-copy.mjs';
+import { initSocialStudio } from './social-studio.js';
 /**
  * JEVEXA AI Studio - Social Media Assistant Workspace Controller
  * Handles viral hooks generation, platform-optimized post drafts, hashtag sets,
@@ -1045,6 +1046,7 @@ import {
         bindSafe(backBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(closeBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(form, 'submit', generateSocialPost);
+        try { initSocialStudio(); } catch (e) { /* Studio is additive; core drafting must never break */ }
         if (scheduleDateInput) {
             scheduleDateInput.min = localDateKey();
             scheduleDateInput.max = localDateKeyPlusDays(365);

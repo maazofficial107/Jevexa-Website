@@ -301,7 +301,7 @@ main a:not(.btn):not(.nav-link):not(.logo):not(.tool-launcher-card) {
 .feature-card, .about-card, .showcase-card, .guide-card-mini,
 .contact-detail-card, .contact-card-box, .business-contact-card,
 .review-card, .hero-orbit-card, .stat, .data-stat-card,
-.analytics-kpi-card, .crm-metric-card, .login-feature, .info-item {
+.crm-metric-card, .login-feature, .info-item {
     background:
         radial-gradient(320px 180px at var(--jv-mx, 88%) var(--jv-my, -12%), rgba(34, 211, 238, 0.13), transparent 66%),
         linear-gradient(160deg, rgba(26, 34, 70, 0.86), rgba(11, 14, 32, 0.94));
@@ -482,7 +482,7 @@ section[id] { scroll-margin-top: 96px; }
 .badge, .tool-status-badge, .badge-live, .badge-auth-required, .badge-locked,
 .save-badge, .discount-tag, .free-tag, .badge-20-off, .popular-badge,
 .boost-badge, .login-badge, .demo-badge, .workspace-badge, .workspace-credits-badge,
-.chat-plan-pill, .team-plan-pill, .crm-stage-badge, .crm-stage-pill,
+.chat-plan-pill, .crm-stage-badge, .crm-stage-pill,
 .routing-badge, .showcase-pill, .guide-card-kicker, .credit-exp-badge,
 .preview-badge, .rating-badge, .health-score-badge, .jevexa-conn-badge {
     border-radius: 999px;
@@ -631,7 +631,7 @@ section[id] { scroll-margin-top: 96px; }
    -------------------------------------------------------------------------- */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]):not([type="submit"]):not([type="button"]),
 select, textarea,
-.crm-input, .crm-select, .analytics-search-input, .analytics-url-input,
+.crm-input, .crm-select,
 .chat-input-select, .checkout-switcher-select, .support-ai-input {
     background-color: rgba(10, 13, 30, 0.82);
     border: 1px solid var(--jv-border);
@@ -686,13 +686,13 @@ input[type="range"] { accent-color: var(--jv-purple); }
 .contact-form, .outreach-form, .workspace-form, .crm-record-form { color: var(--text-body); }
 
 /* Dropzones (OCR / analytics / data) — gentle token-level only */
-.ocr-dropzone, .analytics-dropzone, .data-upload-zone {
+.ocr-dropzone, .data-upload-zone {
     border: 1.5px dashed rgba(99, 132, 255, 0.45);
     background: rgba(13, 16, 36, 0.6);
     border-radius: var(--jv-radius);
     transition: border-color 0.2s ease, background 0.2s ease;
 }
-.ocr-dropzone:hover, .analytics-dropzone:hover, .data-upload-zone:hover {
+.ocr-dropzone:hover, .data-upload-zone:hover {
     border-color: rgba(34, 211, 238, 0.7);
     background: rgba(18, 24, 49, 0.75);
 }
@@ -700,7 +700,7 @@ input[type="range"] { accent-color: var(--jv-purple); }
 /* --------------------------------------------------------------------------
    10. TABLES (routing matrix, analytics, CRM, team, OCR, data)
    -------------------------------------------------------------------------- */
-.routing-matrix-wrap, .analytics-table-wrapper, .crm-table-wrapper,
+.routing-matrix-wrap, .crm-table-wrapper,
 .team-table-wrap, .ocr-table-wrap, .data-table-wrap, .table-responsive,
 .table-responsive-wrapper, .chat-table-wrap {
     border: 1px solid var(--jv-border-soft);
@@ -914,7 +914,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
     color: #FEE2E2;
     border-radius: 14px;
 }
-.guest-try-banner, .demo-preview-banner, .analytics-dataset-banner,
+.guest-try-banner, .demo-preview-banner,
 .gated-tool-prompt {
     background: rgba(18, 24, 49, 0.9);
     border: 1px solid var(--jv-border-soft);
@@ -1209,9 +1209,9 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
    loads after the bundle.
    -------------------------------------------------------------------------- */
 .tool-workspace, .workspace-container, .content-tool-panel, .workspace-panel,
-.crm-workspace-container, .analytics-workspace-container,
+.crm-workspace-container,
 .ocr-workspace-container, .social-workspace-container,
-.outreach-workspace-container, .team-workspace-container,
+.outreach-workspace-container,
 .workflow-workspace-container, .data-workspace-container {
     color: var(--jv-text);
 }
@@ -1232,20 +1232,20 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 }
 .workspace-back-btn:hover { border-color: var(--jv-border-strong); }
 .content-tool-output, .social-editor-box, .outreach-email-editor,
-.ocr-result-card, .analytics-report-card, .forecast-card,
-.workflows-builder-card, .workflow-history-card, .team-roster-card,
-.team-rbac-card, .team-audit-card, .crm-card, .crm-kanban-card,
-.data-operations-box, .analytics-chart-box, .analytics-table-card {
+.ocr-result-card, .forecast-card,
+.workflows-builder-card, .workflow-history-card,
+.crm-card, .crm-kanban-card,
+.data-operations-box {
     background: linear-gradient(160deg, rgba(22, 29, 58, 0.7), rgba(12, 15, 34, 0.86));
     border: 1px solid rgba(37, 45, 80, 0.9);
     border-radius: var(--jv-radius);
 }
-.analytics-tab-btn, .outreach-step-tab, .crm-view-btn, .social-view-toggles button {
+.outreach-step-tab, .crm-view-btn, .social-view-toggles button {
     border-radius: 11px;
     color: var(--jv-muted);
     transition: background 0.2s ease, color 0.2s ease;
 }
-.analytics-tab-btn.active, .outreach-step-tab.active, .crm-view-btn.active {
+.outreach-step-tab.active, .crm-view-btn.active {
     background: rgba(139, 92, 246, 0.2);
     color: #FFFFFF;
     box-shadow: inset 0 0 0 1px var(--jv-border-strong);
@@ -1720,7 +1720,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     border-color: rgba(167, 139, 250, 0.6);
     box-shadow: 0 10px 24px -12px rgba(99, 102, 241, 0.85);
 }
-.analytics-tab-btn:focus-visible, .outreach-step-tab:focus-visible,
+.outreach-step-tab:focus-visible,
 .crm-view-btn:focus-visible, .social-view-toggles button:focus-visible,
 .ocr-tabs button:focus-visible { outline: none; box-shadow: var(--jv-focus); }
 
@@ -1740,7 +1740,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 .tool-workspace .btn-generate:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
 .content-output-actions, .ocr-actions-bar, .outreach-actions-bar,
 .preview-actions-bar, .manual-actions-bar, .dataset-banner-actions,
-.crm-drawer-actions, .crm-modal-actions, .analytics-table-actions,
+.crm-drawer-actions, .crm-modal-actions,
 .dropzone-actions, .content-tool-controls {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
@@ -1789,7 +1789,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     border-color: var(--jv-cyan);
     background: radial-gradient(420px 200px at 50% 0%, rgba(34, 211, 238, 0.14), transparent 70%), rgba(13, 16, 36, 0.8);
 }
-.ocr-dropzone:focus-visible, .analytics-dropzone:focus-visible,
+.ocr-dropzone:focus-visible,
 .data-upload-zone:focus-visible { outline: none; box-shadow: var(--jv-focus); }
 .dropzone-icon, .ocr-dropzone-main i, .data-dropzone-main i { color: var(--jv-cyan); }
 .ocr-dropzone-sub, .data-dropzone-sub, .dropzone-text { color: var(--jv-muted); }
@@ -1876,7 +1876,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 }
 .ocr-status-msg.error, .social-status-msg.error, .analytics-status-msg.error,
 .analytics-status-msg.danger, .workflow-status-msg.error, .data-status-msg.error,
-.team-status-msg.error, .team-invite-error {
+.team-status-msg.error {
     background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.45); color: #FCA5A5;
 }
 .team-status-msg.info { background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.4); color: #7DD3FC; }
@@ -2330,7 +2330,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     .workspace-credits-badge span:last-child { display: none; }
     .jv-breadcrumb { display: none; }
     .content-tool-panel { padding: 18px 16px; border-radius: 18px; }
-    .crm-toolbar, .builder-toolbar, .analytics-settings-bar { padding: 10px; border-radius: 14px; }
+    .crm-toolbar, .builder-toolbar { padding: 10px; border-radius: 14px; }
     .crm-toolbar-right { margin-left: 0; }
     .tool-workspace .btn-generate { width: 100%; justify-content: center; }
     .content-output-actions .btn, .ocr-actions-bar .btn,
@@ -2366,7 +2366,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     .jevexa-conn-badge .conn-label { display: none; }
     .jv-rail-link, body.jv-rail-collapsed .jv-rail-link { min-width: 60px; padding: 7px 7px; }
     .jv-rail-search { flex-basis: 128px; }
-    .analytics-tab-btn, .outreach-step-tab, .crm-view-btn { padding: 9px 12px; }
+    .outreach-step-tab, .crm-view-btn { padding: 9px 12px; }
     .jv-quick-action { flex-basis: 100%; }
     .upgrade-modal-actions { flex-direction: column; }
     .upgrade-modal-primary, .upgrade-modal-secondary { width: 100%; }
@@ -3131,25 +3131,14 @@ html[data-jevexa-theme="light"] .hero-orbit-card > i,html[data-jevexa-theme="lig
 html[data-jevexa-theme="light"] .tool-workspace,html[data-jevexa-theme="light"] .jv-app-rail,
 html[data-jevexa-theme="light"] .tool-workspace .workspace-header,
 html[data-jevexa-theme="light"] .tool-workspace .workspace-top-bar { background:#F7F7F8;color:#171717; }
-html[data-jevexa-theme="light"] .content-tool-panel,html[data-jevexa-theme="light"] .tool-pane-setup,html[data-jevexa-theme="light"] .tool-pane-preview,
-html[data-jevexa-theme="light"] .outreach-pane-setup,html[data-jevexa-theme="light"] .outreach-pane-preview,html[data-jevexa-theme="light"] .workspace-panel,
-html[data-jevexa-theme="light"] .analytics-control-panel,html[data-jevexa-theme="light"] .crm-ai-score-card,
-html[data-jevexa-theme="light"] .data-operations-box,html[data-jevexa-theme="light"] .workflows-builder-card,
-html[data-jevexa-theme="light"] .workflow-history-card,html[data-jevexa-theme="light"] .team-roster-card,html[data-jevexa-theme="light"] .team-rbac-card,
-html[data-jevexa-theme="light"] .team-audit-card,html[data-jevexa-theme="light"] .analytics-report-card,html[data-jevexa-theme="light"] .forecast-card,
-html[data-jevexa-theme="light"] .gated-tool-prompt,html[data-jevexa-theme="light"] .content-tool-output,html[data-jevexa-theme="light"] .social-editor-box,
-html[data-jevexa-theme="light"] .outreach-email-editor,html[data-jevexa-theme="light"] .ocr-result-card,html[data-jevexa-theme="light"] .analytics-chart-box,
-html[data-jevexa-theme="light"] .analytics-table-card,html[data-jevexa-theme="light"] .crm-card,html[data-jevexa-theme="light"] .crm-kanban-card {
+html[data-jevexa-theme=light] :is(.content-tool-panel,.tool-pane-setup,.tool-pane-preview,.outreach-pane-setup,.outreach-pane-preview,.workspace-panel,.analytics-control-panel,.crm-ai-score-card,.data-operations-box,.workflows-builder-card,.workflow-history-card,.team-roster-card,.team-rbac-card,.team-audit-card,.analytics-report-card,.forecast-card,.gated-tool-prompt,.content-tool-output,.social-editor-box,.outreach-email-editor,.ocr-result-card,.analytics-chart-box,.analytics-table-card,.crm-card,.crm-kanban-card){
     background:#FFF;border-color:rgba(0,0,0,.12);color:#171717;
 }
-html[data-jevexa-theme="light"] .tool-workspace input,html[data-jevexa-theme="light"] .tool-workspace textarea,
-html[data-jevexa-theme="light"] .tool-workspace select,html[data-jevexa-theme="light"] .workspace-credits-badge,
-html[data-jevexa-theme="light"] .workspace-back-btn,html[data-jevexa-theme="light"] .workspace-close-btn,html[data-jevexa-theme="light"] .jv-breadcrumb,
-html[data-jevexa-theme="light"] .form-group input,html[data-jevexa-theme="light"] .form-group textarea,html[data-jevexa-theme="light"] .form-group select {
+html[data-jevexa-theme=light] :is(.tool-workspace,.form-group) :is(input,textarea,select),
+html[data-jevexa-theme=light] :is(.workspace-credits-badge,.workspace-back-btn,.workspace-close-btn,.jv-breadcrumb){
     background:#FFF;color:#171717;border-color:rgba(0,0,0,.2);
 }
-html[data-jevexa-theme="light"] .analytics-tab-btn.active,html[data-jevexa-theme="light"] .outreach-step-tab.active,
-html[data-jevexa-theme="light"] .crm-view-btn.active { background:#F0F0F1;color:#171717; }
+html[data-jevexa-theme=light] :is(.analytics-tab-btn,.outreach-step-tab,.crm-view-btn).active{background:#F0F0F1;color:#171717}
 html[data-jevexa-theme="light"] .footer,html[data-jevexa-theme="light"] .flagship-footer { background:#FFF;color:#171717; }
 @media (max-width:768px) {
     html[data-jevexa-theme="light"] .glass,html[data-jevexa-theme="light"] .feature-card,html[data-jevexa-theme="light"] .tool-launcher-card,html[data-jevexa-theme="light"] .price-card,
@@ -3395,9 +3384,9 @@ body .social-profile{width:44px;height:44px;border-radius:13px;display:grid;plac
 
 /* ---- Tool workspaces: premium depth, chatbot untouched ---- */
 body .tool-workspace :is(.content-tool-panel,.tool-pane-setup,.tool-pane-preview,.workspace-panel,
- .analytics-control-panel,.data-operations-box,.workflows-builder-card,.team-roster-card,
- .analytics-report-card,.forecast-card,.social-editor-box,.outreach-email-editor,.ocr-result-card,
- .analytics-chart-box,.analytics-table-card,.crm-card){
+ .data-operations-box,.workflows-builder-card,
+ .forecast-card,.social-editor-box,.outreach-email-editor,.ocr-result-card,
+ .crm-card){
  border-radius:20px;border:1px solid var(--jv-border);box-shadow:var(--jv-elev-1),var(--jv-edge)}
 body .tool-workspace :is(input,textarea,select){border-radius:12px;transition:border-color .2s,box-shadow .2s}
 body .tool-workspace :is(input,textarea,select):focus{border-color:var(--jv-accent)!important;
@@ -3795,6 +3784,38 @@ html.is-scrolling .offline-indicator,
 html.is-scrolling .pricing-card,
 html.is-scrolling .feature-card{
  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* Analytics + Team Admin flagship (2026-12-31): theme-aware via --jv-*
+   tokens; light values flip in the token layer, so no light duplicates.
+   Container max-width 1240px already set in the r98 layer above.
+   44px targets cover sign-in/pager/undo/role/status/remove controls. */
+:is(#analyticsWorkspace,#teamAdminWorkspace) .workspace-container{margin-inline:auto}
+.analytics-guest-tries,.team-guest-gate{border:1px solid var(--border-glow);background:var(--surface);color:var(--text)}
+.analytics-guest-tries{margin-top:10px;padding:9px 12px;border-radius:10px;font-size:13px}
+.team-guest-gate{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px;padding:16px;border-radius:16px}
+.team-guest-gate p{flex:1 260px}
+.team-guest-signin-btn{padding:10px 20px}
+.team-roster-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.team-search-input,.team-filter-role,.team-filter-status,.team-sort-select{min-height:44px;max-width:100%;padding:9px 12px;font-size:14px}
+.team-search-input{flex:1 200px}
+#teamAdminWorkspace :is(button,select){min-height:44px}
+.team-page-prev,.team-page-next,.team-undo-remove{padding:9px 14px}
+.team-page-prev:disabled,.team-page-next:disabled{opacity:.45}
+.team-seat-meter{height:6px;background:var(--surface-2);margin-top:6px}
+.team-seat-meter>span{display:block;height:100%}
+.team-empty-state,.empty-table-cell{padding:22px 12px;text-align:center}
+.crm-table td,:is(.team-member-name,.audit-action),.analytics-simulated-note,.analytics-table-notice{color:var(--text)}
+:is(.team-email,.audit-details,.audit-time,.audit-actor,.team-last-active),.team-empty-state,.team-page-info{color:var(--jv-muted)}
+#teamInviteEmail{min-height:44px;width:100%}
+@media(width<=768px){
+ .team-search-input{flex:1 100%}
+ .team-filter-role,.team-filter-status,.team-sort-select{flex:1 140px}
+ .team-guest-gate{flex-direction:column;align-items:stretch}
+}
+@media(width<=430px){
+ :is(#analyticsWorkspace,#teamAdminWorkspace) .workspace-container{padding-inline:12px}
+ .team-filter-role,.team-filter-status,.team-sort-select{flex:1 100%}
+}
 
 /* Mini CRM + Email Outreach flagship round (2026-12-31) */
 .crm-tag-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--border-color,rgba(255,255,255,.18));font-size:11px;opacity:.9}

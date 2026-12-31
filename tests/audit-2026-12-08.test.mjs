@@ -310,7 +310,8 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
   const analyticsCode = await readRepoFile("analytics.js");
   assert.match(analyticsCode, /Formula:/);
   assert.match(analyticsCode, /Deficit score:/);
-  assert.match(analyticsCode, /Period Revenue × 0\.96 \(-4%\)/);
+  // r151 flagship: forecast is data-driven, never a fixed -4%/+6% template.
+  assert.doesNotMatch(analyticsCode, /Period Revenue × 0\.96 \(-4%\)/);
 
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
@@ -336,7 +337,7 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt", "CF-Connecting-IP": "198.51.100.205" },
       body: JSON.stringify({
         requestId: "11111111-1111-4111-8111-000000000301",
-        timeframe: "90 days",
+        timeframe: "30 days",
         metrics: { revenue: 10000, expenses: 14000, customers: 50 }
       })
     }), authEnv);

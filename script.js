@@ -141,8 +141,9 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r154-20261231&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r154-20261231&chat=4';let chatCssPromise = null;
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r155-20261231&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r155-20261231&chat=4';
+let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
 let chatJsReady = false;
@@ -904,7 +905,8 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r154-20261231';let loadedTurnstileModule = null;
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r155-20261231';
+let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
     let lastError;
@@ -4914,7 +4916,8 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r154-20261231</strong></div>            <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r155-20261231</strong></div>
+            <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
             <div class="settings-info-row"><span>Close dialog or menu</span><strong>Esc</strong></div>
@@ -8334,14 +8337,15 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r154-20261231', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }    };
+        crm: { src: '/assets/js/crm.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r155-20261231', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+    };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
         if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -8489,7 +8493,7 @@ const JEVEXA_PLANS = {
         '/tools/ocr-extractor': { title: 'Invoice OCR Extractor | JEVEXA', desc: 'Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.' },
         '/tools/social-media-assistant': { title: 'Social Media Caption Generator | JEVEXA', desc: 'Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.' },
         '/tools/business-analytics': { title: 'Business Analytics Dashboard | JEVEXA', desc: 'Business analytics dashboard for MRR, expenses, net margin and unit economics from CSV or manual inputs, with visible formulas.' },
-        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA', desc: 'Manage seat limits, pending members, directory roles and the activity history for your workspace.' },
+        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA', desc: 'Manage workspace seats, secure copy-link invitations, enforced Admin/Member/Viewer roles and the activity history for your workspace.' },
         '/tools/workflow-automation': { title: 'AI Workflow Automation | JEVEXA', desc: 'AI workflow automation for small teams: chain triggers, AI summaries and analytics logging into repeatable multi-step routines.' },
         '/tools/data-management': { title: 'CSV Data Cleanup & Phone/Date Normalization | JEVEXA', desc: 'Clean messy Shopify, CRM, and spreadsheet exports — normalize international phone numbers (E.164), standardize dates, deduplicate rows, and flag anomalies.' },
         '/tools/mini-crm': { title: 'Mini CRM for Small Business | JEVEXA', desc: 'Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.' },
@@ -10615,4 +10619,115 @@ const JEVEXA_PLANS = {
     } else {
         emitInitialPageView();
     }
+})();
+
+/* Team Admin static guest gate + workspace hygiene (2026-12-31 flagship).
+   The static #teamGuestGate in index.html replaces the injected prompt for
+   Team Admin: visible to guests, hidden once signed in. Also sweeps
+   account-scoped team cache on logout and keeps the safety disclaimer
+   exactly once per workspace. Defensive: every probe is optional. */
+(function initTeamGuestGate() {
+    'use strict';
+    let wasSignedIn = null;
+
+    function isSignedIn() {
+        try {
+            if (window.currentUser && (window.currentUser.id || window.currentUser.email)) return true;
+            if (document.body?.dataset?.authState === 'signed-in') return true;
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i) || '';
+                if (/^sb-.*-auth-token$/.test(key) && localStorage.getItem(key)) return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    function sweepTeamCache() {
+        try {
+            const doomed = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i) || '';
+                if (key.startsWith('jevexa_team_') && key.includes('_cache')) doomed.push(key);
+            }
+            doomed.forEach((key) => localStorage.removeItem(key));
+        } catch (_) {}
+        try { window.JEVEXA_TEAM_RESET_ON_LOGOUT?.(); } catch (_) {}
+    }
+
+    function dedupeDisclaimer(workspace) {
+        if (!workspace) return;
+        const seen = [];
+        workspace.querySelectorAll('p, small, span, div').forEach((el) => {
+            const text = (el.textContent || '').trim();
+            if (text.length > 160) return;
+            if (!/^(jevexa ai|jevexa) can make mistakes/i.test(text)) return;
+            if (el.querySelector('p, small, span, div')) return;
+            seen.push(el);
+        });
+        seen.slice(1).forEach((el) => el.remove());
+    }
+
+    function sync() {
+        const gate = document.getElementById('teamGuestGate');
+        const signedIn = isSignedIn();
+        if (wasSignedIn === true && !signedIn) sweepTeamCache();
+        wasSignedIn = signedIn;
+        if (gate) {
+            gate.hidden = signedIn;
+            gate.style.display = signedIn ? 'none' : '';
+            gate.setAttribute('aria-hidden', signedIn ? 'true' : 'false');
+        }
+        const teamWorkspace = document.getElementById('teamAdminWorkspace');
+        if (teamWorkspace) {
+            teamWorkspace.querySelectorAll('.gated-tool-prompt:not(#teamGuestGate)')
+                .forEach((el) => el.remove());
+            dedupeDisclaimer(teamWorkspace);
+        }
+        dedupeDisclaimer(document.getElementById('analyticsWorkspace'));
+    }
+
+    function openAuth() {
+        const candidates = [
+            window.openAuthModal, window.showAuthModal, window.openLoginModal,
+            window.JEVEXA_OPEN_AUTH, window.openSignInModal
+        ];
+        for (const fn of candidates) {
+            if (typeof fn === 'function') { try { fn('login'); return; } catch (_) {} }
+        }
+        const trigger = document.querySelector(
+            '#loginBtn, #navLoginBtn, [data-open-auth], [data-auth-open], .nav-login-btn'
+        );
+        if (trigger) { trigger.click(); return; }
+        window.location.hash = '#login';
+    }
+
+    document.addEventListener('click', (event) => {
+        const signin = event.target?.closest?.('[data-team-signin]');
+        if (signin) { event.preventDefault(); openAuth(); return; }
+        const logout = event.target?.closest?.(
+            '#logoutBtn, #navLogoutBtn, [data-logout], [data-sign-out]'
+        );
+        if (logout) sweepTeamCache();
+    }, true);
+
+    let scheduled = false;
+    function scheduleSync() {
+        if (scheduled) return;
+        scheduled = true;
+        setTimeout(() => { scheduled = false; sync(); }, 250);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', sync, { once: true });
+    } else {
+        sync();
+    }
+    window.addEventListener('storage', scheduleSync);
+    window.addEventListener('jevexa:auth-changed', scheduleSync);
+    setInterval(sync, 2000);
+    try {
+        new MutationObserver(scheduleSync).observe(document.documentElement, {
+            childList: true, subtree: true
+        });
+    } catch (_) {}
 })();

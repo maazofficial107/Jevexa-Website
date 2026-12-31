@@ -67,7 +67,8 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r154-20261231";  })();
+    return "r155-20261231";
+  })();
 
   function normalize(code) {
     var val = String(code || "").trim().toLowerCase().replace(/[\s-]+/g, "_");

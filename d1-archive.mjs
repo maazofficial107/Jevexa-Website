@@ -560,9 +560,14 @@ export async function verifyD1Persistence(db, { probeWrite = false } = {}) {
         db.prepare("DELETE FROM telemetry_archive WHERE id = ?").bind(probeId)
       ]);
     }
+    // r163 D1 hardening: counts are bounded to the 90-day retention
+    // window so they use the day_utc-leading indexes instead of a
+    // full-table COUNT(*) scan that grows with the archive. Rows older
+    // than retention are pruned hourly, so this is the retained count.
+    const countSinceDay = new Date(Date.now() - D1_DEFAULT_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const [actCountRes, telCountRes] = await Promise.all([
-      db.prepare("SELECT COUNT(*) AS cnt FROM activity_logs").all(),
-      db.prepare("SELECT COUNT(*) AS cnt FROM telemetry_archive").all()
+      db.prepare("SELECT COUNT(*) AS cnt FROM activity_logs WHERE day_utc >= ?").bind(countSinceDay).all(),
+      db.prepare("SELECT COUNT(*) AS cnt FROM telemetry_archive WHERE day_utc >= ?").bind(countSinceDay).all()
     ]);
     return {
       ok: probeWrite ? Boolean(probeOk) : true,
@@ -586,37 +591,37 @@ export async function queryD1TelemetrySummary(db, days = 30) {
   const safeDays = Math.min(Math.max(Number.parseInt(String(days), 10) || 30, 1), 90);
   const sinceDay = new Date(Date.now() - (safeDays - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   try {
-    const totalsRes = await db
-      .prepare(
-        `SELECT COUNT(*) AS raw_events,
-                COALESCE(SUM(weight), 0) AS weighted_events,
-                COUNT(DISTINCT CASE WHEN session_hash IS NOT NULL THEN day_utc || ':' || session_hash END) AS unique_daily_sessions
-         FROM telemetry_archive
-         WHERE day_utc >= ?`
-      )
-      .bind(sinceDay)
-      .all();
+    // r163 D1 hardening: ONE archive scan for the window (GROUP BY
+    // event_type) derives both the totals and the per-event breakdown.
+    // The previous totals + by-event + daily-unique queries scanned the
+    // same up-to-90-day window three times per admin view, so D1
+    // rows_read scaled 3x with archive growth. Distinct event types are
+    // allowlist-bounded, so grouping without LIMIT returns few rows;
+    // totals are summed over every group and only the returned
+    // breakdown is capped at 20, exactly as before.
     const byEventRes = await db
       .prepare(
         `SELECT event_type, COUNT(*) AS raw_count, COALESCE(SUM(weight), 0) AS weighted_count
          FROM telemetry_archive
          WHERE day_utc >= ?
-         GROUP BY event_type
-         ORDER BY weighted_count DESC
-         LIMIT 20`
+         GROUP BY event_type`
       )
       .bind(sinceDay)
       .all();
-    const row = totalsRes?.results?.[0] || {};
-    const byEvent = Array.isArray(byEventRes?.results)
+    const byEventAll = Array.isArray(byEventRes?.results)
       ? byEventRes.results.map(r => ({
           event: r.event_type,
           rawCount: Number(r.raw_count) || 0,
           weightedCount: Number(r.weighted_count) || 0
-        }))
+        })).sort((a, b) => b.weightedCount - a.weightedCount)
       : [];
+    const byEvent = byEventAll.slice(0, 20);
+    const row = {
+      raw_events: byEventAll.reduce((sum, item) => sum + item.rawCount, 0),
+      weighted_events: byEventAll.reduce((sum, item) => sum + item.weightedCount, 0)
+    };
     const counts = Object.create(null);
-    for (const item of byEvent) {
+    for (const item of byEventAll) {
       counts[item.event] = (counts[item.event] || 0) + item.weightedCount;
     }
     // Durable daily aggregate: unique sessions for days whose hashes were
@@ -626,11 +631,33 @@ export async function queryD1TelemetrySummary(db, days = 30) {
     // table (pre-r143 database) falls back to archive-only uniques.
     let dailySummary = [];
     let uniqueSessionsUnknownDays = 0;
-    let uniqueDailySessions = Number(row.unique_daily_sessions) || 0;
+    let uniqueDailySessions = 0;
+    // Per-day uniques still present in the archive (hashes survive only
+    // ~2 days; the partial hash-purge index bounds this scan to hashed
+    // rows). Kept outside the summary-table try so a missing summary
+    // table (pre-r143 database) still reports archive uniques.
+    const perDayUnique = new Map();
     try {
-      if (typeof db.batch === "function") {
-        await db.batch([db.prepare(TELEMETRY_DAILY_SUMMARY_DDL).bind()]);
+      const archiveDailyRes = await db
+        .prepare(
+          `SELECT day_utc, COUNT(DISTINCT session_hash) AS uniq
+           FROM telemetry_archive
+           WHERE day_utc >= ? AND session_hash IS NOT NULL
+           GROUP BY day_utc`
+        )
+        .bind(sinceDay)
+        .all();
+      for (const r of Array.isArray(archiveDailyRes?.results) ? archiveDailyRes.results : []) {
+        perDayUnique.set(r.day_utc, Number(r.uniq) || 0);
       }
+    } catch {
+      // Archive uniques are best-effort here; the summary merge below
+      // and the totals above remain authoritative for their fields.
+    }
+    try {
+      // r163 D1 hardening: no CREATE TABLE on this read path. The hourly
+      // cron refresh creates telemetry_daily_summary; if it is missing,
+      // the queries below fail into the archive-only fallback.
       // '__all__' rows (<=90) are queried separately so the detail-row
       // cap can never truncate the unique-session total; detail rows are
       // newest-first so truncation drops the oldest days, not recent ones.
@@ -653,15 +680,6 @@ export async function queryD1TelemetrySummary(db, days = 30) {
         )
         .bind(sinceDay)
         .all();
-      const archiveDailyRes = await db
-        .prepare(
-          `SELECT day_utc, COUNT(DISTINCT session_hash) AS uniq
-           FROM telemetry_archive
-           WHERE day_utc >= ? AND session_hash IS NOT NULL
-           GROUP BY day_utc`
-        )
-        .bind(sinceDay)
-        .all();
       dailySummary = Array.isArray(summaryRes?.results)
         ? summaryRes.results.map(r => ({
             day: r.day_utc,
@@ -674,10 +692,6 @@ export async function queryD1TelemetrySummary(db, days = 30) {
               : Number(r.unique_sessions) || 0
           }))
         : [];
-      const perDayUnique = new Map();
-      for (const r of Array.isArray(archiveDailyRes?.results) ? archiveDailyRes.results : []) {
-        perDayUnique.set(r.day_utc, Number(r.uniq) || 0);
-      }
       for (const r of Array.isArray(summaryAllRes?.results) ? summaryAllRes.results : []) {
         if (r.unique_sessions === null || r.unique_sessions === undefined) {
           uniqueSessionsUnknownDays += 1;
@@ -685,12 +699,12 @@ export async function queryD1TelemetrySummary(db, days = 30) {
         }
         perDayUnique.set(r.day_utc, Math.max(perDayUnique.get(r.day_utc) || 0, Number(r.unique_sessions) || 0));
       }
-      if (perDayUnique.size > 0) {
-        uniqueDailySessions = [...perDayUnique.values()].reduce((sum, n) => sum + n, 0);
-      }
     } catch {
       dailySummary = [];
       uniqueSessionsUnknownDays = 0;
+    }
+    if (perDayUnique.size > 0) {
+      uniqueDailySessions = [...perDayUnique.values()].reduce((sum, n) => sum + n, 0);
     }
     return {
       available: true,
@@ -732,17 +746,20 @@ export async function queryD1ActivityLogs(db, { userId = null, eventType = "", s
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
   const clauses = [];
   const params = [];
+  // r163: cap filter lengths server-side (stored values are <=128
+  // chars); the LIMIT cap below bounds rows returned, and
+  // idx_activity_logs_created backs the ORDER BY.
   if (userId) {
     clauses.push("user_id = ?");
-    params.push(String(userId));
+    params.push(String(userId).slice(0, 128));
   }
   if (eventType) {
     clauses.push("event_type = ?");
-    params.push(String(eventType));
+    params.push(String(eventType).slice(0, 64));
   }
   if (source) {
     clauses.push("source = ?");
-    params.push(String(source));
+    params.push(String(source).slice(0, 64));
   }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   params.push(safeLimit);

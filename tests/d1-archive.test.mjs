@@ -41,6 +41,15 @@ function createMockD1({ failWith = null } = {}) {
           const unique = new Set(telemetryRows.filter(r => r.session_hash).map(r => `${r.day_utc}:${r.session_hash}`)).size;
           return { results: [{ raw_events: rawEvents, weighted_events: weightedEvents, unique_daily_sessions: unique }] };
         }
+        if (sql.includes("COUNT(DISTINCT session_hash) AS uniq")) {
+          const byDay = new Map();
+          for (const r of telemetryRows) {
+            if (!r.session_hash) continue;
+            if (!byDay.has(r.day_utc)) byDay.set(r.day_utc, new Set());
+            byDay.get(r.day_utc).add(r.session_hash);
+          }
+          return { results: [...byDay.entries()].map(([day_utc, set]) => ({ day_utc, uniq: set.size })) };
+        }
         if (sql.includes("GROUP BY event_type")) {
           const map = new Map();
           for (const r of telemetryRows) {

@@ -33,6 +33,13 @@ CREATE INDEX IF NOT EXISTS idx_activity_logs_user_created
 CREATE INDEX IF NOT EXISTS idx_activity_logs_source_created
   ON activity_logs (source, created_at DESC);
 
+-- r163 D1 hardening: queryD1ActivityLogs orders by created_at DESC with
+-- optional filters; without this index the unfiltered/event-filtered
+-- query was a full SCAN + sort (EXPLAIN-verified on prod). Reversible
+-- via DROP INDEX idx_activity_logs_created.
+CREATE INDEX IF NOT EXISTS idx_activity_logs_created
+  ON activity_logs (created_at DESC);
+
 CREATE TABLE IF NOT EXISTS telemetry_archive (
   id TEXT PRIMARY KEY,
   day_utc TEXT NOT NULL,
@@ -83,5 +90,6 @@ CREATE TABLE IF NOT EXISTS telemetry_daily_summary (
   PRIMARY KEY (day_utc, event_type, path)
 );
 
-CREATE INDEX IF NOT EXISTS idx_telemetry_daily_summary_day
-  ON telemetry_daily_summary (day_utc);
+-- No separate (day_utc) index on telemetry_daily_summary: the PRIMARY
+-- KEY (day_utc, event_type, path) already leads with day_utc, and the
+-- redundant index was never applied to prod (r163 audit).

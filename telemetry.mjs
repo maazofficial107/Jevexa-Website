@@ -501,6 +501,11 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
   const authResult = await authorizeAdmin(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;
 
+  // r163 D1 hardening: HEAD must not run the D1 summary scans or the
+  // Supabase summary RPC just to discard the body. Auth still runs
+  // first; headers/status match the GET response.
+  if (request.method === "HEAD") return new Response(null, { status: 200, headers: ADMIN_NO_STORE_HEADERS });
+
   const url = new URL(request.url);
   const rawDays = Number.parseInt(url.searchParams.get("days") || "30", 10);
   const days = Number.isFinite(rawDays) ? Math.min(Math.max(rawDays, 1), 90) : 30;

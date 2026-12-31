@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<link rel="preload" as="style" href="/assets/bundle.min.css?v=r149-20261231" fetchpriority="high">
+<link rel="preload" as="style" href="/assets/bundle.min.css?v=r150-20261231" fetchpriority="high">
 <title>JEVEXA | AI Automation Tools &amp; Workflow Studio</title>
 <meta name="description" content="JEVEXA AI automation tools workspace: 10 tools for chat, content, OCR, social, analytics and workflows. Try 6 free, no coding.">
 <meta name="author" content="Muhammad Maaz — Founder & Owner, JEVEXA AI Automation Studio">
@@ -83,10 +83,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r149-20261231">
-<link rel="stylesheet" href="/assets/icons.min.css?v=r149-20261231" media="print" fetchpriority="low" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r149-20261231"></noscript>
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r149-20261231">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r150-20261231">
+<link rel="stylesheet" href="/assets/icons.min.css?v=r150-20261231" media="print" fetchpriority="low" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r150-20261231"></noscript>
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r150-20261231">
 </head>
 <body data-page="home" class="flagship-home">
 <a class="skip-link" href="#main">Skip to main content</a>
@@ -1176,21 +1176,22 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <label for="ocrSampleSelect">Quick Sample Preset</label>
 <select id="ocrSampleSelect" class="crm-select">
 <option value="">-- Choose Sample Document --</option>
-<option value="saas_invoice" selected>Apex Cloud SaaS Invoice ($757.75)</option>
-<option value="office_receipt">Office Essentials Receipt ($381.77)</option>
-<option value="consulting_statement">Nexus Strategy SOW ($3,750.00)</option>
+<option value="saas_invoice" selected>Demo Cloud SaaS Invoice — Sample ($757.75)</option>
+<option value="office_receipt">Office Essentials Receipt — Sample ($381.77)</option>
+<option value="consulting_statement">Sample Advisory SOW — Sample ($3,750.00)</option>
 </select>
 </div>
-<div class="ocr-dropzone glass" id="ocrDropzone" role="group" aria-label="Upload document file or drag and drop">
+<div class="ocr-dropzone glass" id="ocrDropzone" role="button" tabindex="0" aria-label="Upload document file or drag and drop. One file at a time.">
 <i class="fas fa-cloud-arrow-up drop-icon" aria-hidden="true"></i>
 <div class="ocr-dropzone-copy">
 <span class="ocr-dropzone-main">Drag &amp; drop document, or <button type="button" class="ocr-browse-text" id="ocrBrowseBtn">browse files</button></span>
-<span class="ocr-dropzone-sub">Supports PDF, PNG, JPG, WebP, TXT, CSV, JSON, MD</span>
+<span class="ocr-dropzone-sub">One file at a time. PDF, PNG, JPG, WebP, GIF up to 3.5 MB for Vision OCR (Free plan file limit 2 MB). TXT, CSV, JSON, MD and pasted text parse locally — 0 credits. Vision OCR daily limits: Free 3, Lite 25, Pro 100, Max 300, Ultra 1,000 documents/day.</span>
 </div>
 </div>
-<input type="file" id="ocrFileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.json,.md,application/pdf,image/png,image/jpeg,image/webp,text/plain,text/csv,application/json,text/markdown" hidden>
+<input type="file" id="ocrFileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.json,.md,application/pdf,image/png,image/jpeg,image/webp,image/gif,text/plain,text/csv,application/json,text/markdown" hidden>
 <div id="ocrFileBadge" class="ocr-file-badge" hidden>
 <div class="ocr-file-badge-info">
+<img id="ocrFilePreview" class="ocr-file-preview" alt="Attached document preview" width="44" height="44" loading="lazy" decoding="async" hidden>
 <i class="fas fa-file-circle-check" aria-hidden="true"></i>
 <span id="ocrFileBadgeName"></span>
 <small id="ocrFileBadgeMeta"></small>
@@ -1202,6 +1203,13 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <div class="ocr-form-group">
 <label for="ocrTextInput">Document Text / OCR Content *</label>
 <textarea id="ocrTextInput" rows="7" placeholder="Paste invoice, receipt, contract, or shipping text here, or drop a file above..."></textarea>
+<small id="ocrTextCounter" class="ocr-text-counter" aria-live="polite"></small>
+<p class="ocr-storage-note">Signed-in Vision uploads and downloaded exports are stored in your account files.</p>
+<div id="ocrSourceChoice" class="ocr-source-choice" hidden>
+<span>Both a file and typed text are present. Which should be extracted?</span>
+<button type="button" class="btn btn-xs btn-outline" id="ocrUseFileBtn">Use file</button>
+<button type="button" class="btn btn-xs btn-outline" id="ocrUseTextBtn">Use text</button>
+</div>
 </div>
 <div class="crm-form-row">
 <div class="crm-form-col">
@@ -1244,7 +1252,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <div id="ocrResultCard" class="ocr-result-card glass">
 <div class="ocr-card-header">
 <div>
-<h3 id="ocrVendorName" class="ocr-vendor-title">Apex Cloud Computing Inc. (Sample Preset)</h3>
+<h3 id="ocrVendorName" class="ocr-vendor-title">Demo Cloud Computing Inc. (Sample)</h3>
 <span id="ocrDocTypeBadge" class="crm-stage-pill stage-won">Invoice</span>
 </div>
 <div class="ocr-card-meta">
@@ -1254,25 +1262,31 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </div>
 <div id="ocrPaneStructured" role="tabpanel" aria-labelledby="ocrTabStructured" class="ocr-tab-pane active">
 <div class="ocr-meta-grid">
-<div><span class="ocr-meta-label">Invoice #</span><strong id="ocrInvoiceNumber">INV-2026-0842</strong></div>
-<div><span class="ocr-meta-label">Date</span><span id="ocrDate">2026-10-15</span></div>
-<div><span class="ocr-meta-label">Due Date</span><span id="ocrDueDate">2026-11-15</span></div>
+<div><span class="ocr-meta-label">Invoice #</span><strong id="ocrInvoiceNumber">INV-2026-8842</strong></div>
+<div><span class="ocr-meta-label">Date</span><span id="ocrDate">2026-11-15</span></div>
+<div><span class="ocr-meta-label">Due Date</span><span id="ocrDueDate">2026-12-15</span></div>
+<div><span class="ocr-meta-label">Customer</span><span id="ocrCustomerName">Demo Tech Client Ltd.</span></div>
 </div>
 <div class="ocr-table-wrap" role="region" aria-label="Extracted line items" tabindex="0">
 <table class="ocr-table">
 <thead>
-<tr><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th></tr>
+<tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Rate</th><th scope="col">Total</th></tr>
 </thead>
 <tbody id="ocrLineItemsTableBody">
-<tr><td>Enterprise AI Cluster Hosting</td><td>1</td><td>$450.00</td><td>$450.00</td></tr>
-<tr><td>Dedicated API Support Tier</td><td>1</td><td>$250.00</td><td>$250.00</td></tr>
+<tr><td>Sample Compute Node (Nov 2026)</td><td>1</td><td>$450.00</td><td>$450.00</td></tr>
+<tr><td>Sample SSD Volume 2TB</td><td>2</td><td>$65.00</td><td>$130.00</td></tr>
+<tr><td>Sample Load Balancer Service</td><td>1</td><td>$120.00</td><td>$120.00</td></tr>
 </tbody>
 </table>
 </div>
 <div class="ocr-totals-box">
 <div class="ocr-total-row"><span>Subtotal:</span><strong id="ocrSubtotal">$700.00</strong></div>
 <div class="ocr-total-row"><span>Tax:</span><strong id="ocrTax">$57.75 (8.25%)</strong></div>
+<div class="ocr-total-row" id="ocrDiscountRow" hidden><span>Discount:</span><strong id="ocrDiscount">—</strong></div>
+<div class="ocr-total-row" id="ocrShippingRow" hidden><span>Shipping:</span><strong id="ocrShipping">—</strong></div>
 <div class="ocr-total-row grand"><span>Grand Total:</span><strong id="ocrTotal">$757.75</strong></div>
+<div class="ocr-total-row" id="ocrPaidRow" hidden><span>Amount Paid:</span><strong id="ocrAmountPaid">—</strong></div>
+<div class="ocr-total-row" id="ocrBalanceRow" hidden><span>Balance Due:</span><strong id="ocrBalanceDue">—</strong></div>
 </div>
 </div>
 <div id="ocrPaneJson" role="tabpanel" aria-labelledby="ocrTabJson" class="ocr-tab-pane" hidden>
@@ -1341,16 +1355,16 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <div class="ocr-form-group">
 <label for="socialPresetSelect">Quick Draft Preset</label>
 <select id="socialPresetSelect" class="crm-select">
-<option value="">-- Choose Preset --</option>
-<option value="product_launch" selected>Product Launch Announcement</option>
+<option value="">-- Choose a preset --</option>
+<option value="product_launch">Product Launch Announcement</option>
 <option value="founder_lesson">Founder Journey &amp; Lessons</option>
 <option value="industry_trends">Industry Trends Breakdown</option>
 <option value="relatable_meme">Relatable Industry Insight</option>
 </select>
 </div>
 <div class="ocr-form-group">
-<label for="socialTopic">Topic or Core Message *</label>
-<textarea id="socialTopic" rows="4" required placeholder="What is your post about? (e.g. Sharing key productivity takeaways from our weekly workspace review...)"></textarea>
+<label for="socialTopic">Topic or Core Message * <span class="social-input-count" id="socialTopicCount">0 / 2000</span></label>
+<textarea id="socialTopic" rows="4" required maxlength="2000" placeholder="What is your post about? (e.g. Sharing key productivity takeaways from our weekly workspace review...)"></textarea>
 </div>
 <div class="crm-form-row">
 <div class="crm-form-col">
@@ -1385,14 +1399,14 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </select>
 </div>
 <div class="crm-form-col">
-<label for="socialCta">Closing Question / Note</label>
-<input type="text" id="socialCta" placeholder="e.g. Your thoughts?">
+<label for="socialCta">Closing Question / Note <span class="social-input-count" id="socialCtaCount">0 / 300</span></label>
+<input type="text" id="socialCta" placeholder="e.g. Your thoughts?" maxlength="300">
 </div>
 </div>
 <button type="submit" class="btn btn-primary btn-generate" id="socialGenerateBtn">
 <i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft &amp; Ideas
 </button>
-<p id="socialStatus" class="social-status-msg" role="status" aria-live="polite"></p>
+<p id="socialStatus" class="social-status-msg" role="status" aria-live="polite" tabindex="-1"></p>
 </form>
 </div>
 <div class="tool-pane-preview glass" id="socialPreviewContainer">
@@ -1405,7 +1419,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <div class="social-editor-box">
 <div class="social-editor-header">
 <label for="socialPostBody">Post Draft</label>
-<span id="socialCharCount" class="social-char-count">0 / 3000 characters</span>
+<span id="socialCharCount" class="social-char-count" aria-live="polite">0 / 3000 characters (includes hashtags)</span>
 </div>
 <textarea id="socialPostBody" rows="8" placeholder="Your generated post copy and hashtags will appear here ready to edit or schedule..."></textarea>
 <div class="social-meta-bar">
@@ -1422,6 +1436,9 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <label class="social-schedule-date-label" for="socialScheduleDate">Schedule date
 <input type="date" id="socialScheduleDate" aria-label="Schedule date for calendar draft">
 </label>
+<label class="social-schedule-date-label" for="socialScheduleTime">Time (optional)
+<input type="time" id="socialScheduleTime" aria-label="Schedule time for calendar draft">
+</label>
 <button type="button" class="btn btn-outline" id="socialAddToCalendarBtn"><i class="fas fa-calendar-plus"></i> Add to Calendar</button>
 </div>
 </div>
@@ -1434,9 +1451,9 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span class="calendar-sub">Upcoming scheduled post drafts</span>
 </div>
 <div class="calendar-actions">
-<div class="social-view-toggles" role="tablist" style="display:inline-flex; gap:6px; margin-right:8px;">
-<button type="button" class="btn btn-xs btn-outline active" id="socialViewWeekBtn" role="tab" aria-selected="true"><i class="fas fa-calendar-week"></i> 7 Days</button>
-<button type="button" class="btn btn-xs btn-outline" id="socialViewMonthBtn" role="tab" aria-selected="false"><i class="fas fa-calendar-alt"></i> 30 Days</button>
+<div class="social-view-toggles" role="group" aria-label="Calendar view" style="display:inline-flex; gap:6px; margin-right:8px;">
+<button type="button" class="btn btn-xs btn-outline active" id="socialViewWeekBtn" aria-pressed="true"><i class="fas fa-calendar-week"></i> 7 Days</button>
+<button type="button" class="btn btn-xs btn-outline" id="socialViewMonthBtn" aria-pressed="false"><i class="fas fa-calendar-alt"></i> 30 Days</button>
 </div>
 <button type="button" class="btn btn-xs btn-outline" id="socialExportCalendarCsvBtn"><i class="fas fa-file-csv"></i> Export CSV</button>
 <button type="button" class="btn btn-xs btn-outline" id="socialExportCalendarJsonBtn"><i class="fas fa-file-code"></i> Export JSON</button>
@@ -2632,7 +2649,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" data-price-usd-monthly="49" data-price-usd-annual="470" data-price-template-monthly="Choose Ultra — {price}/mo" data-price-template-annual="Choose Ultra — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Ultra plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Ultra plan, {price}/yr annual billing" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout" data-charge-plan="ultra">Choose Ultra — $49/mo</a>
 </div>
 </div>
-<script defer src="/assets/js/boost.min.js?v=r149-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/boost.min.js?v=r150-20261231" fetchpriority="low"></script>
 <div class="boost-packs" role="region" aria-label="One-time credit packs">
 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
 <div class="boost-grid">
@@ -3875,11 +3892,11 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
 <script defer src="/config.js" onerror="this.remove()"></script>
-<script defer src="/assets/js/i18n.min.js?v=r149-20261231"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r149-20261231"></script>
-<script defer src="/assets/js/script.min.js?v=r149-20261231"></script>
-<script defer src="/assets/js/currency.min.js?v=r149-20261231"></script>
-<script defer src="/assets/js/content.min.js?v=r149-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/i18n.min.js?v=r150-20261231"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r150-20261231"></script>
+<script defer src="/assets/js/script.min.js?v=r150-20261231"></script>
+<script defer src="/assets/js/currency.min.js?v=r150-20261231"></script>
+<script defer src="/assets/js/content.min.js?v=r150-20261231" fetchpriority="low"></script>
 <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <div id="loginModal" class="login-modal" role="dialog" aria-modal="true" aria-labelledby="loginDialogTitle" tabindex="-1">
 <div class="login-box">
@@ -4068,7 +4085,7 @@ Create Account →
 </div>
 </div>
 </div>
-<script defer src="/assets/js/premium.min.js?v=r149-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r150-20261231" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
 <div class="upgrade-modal-card">
 <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4123,8 +4140,8 @@ Create Account →
 <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
 </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r149-20261231" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r149-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r150-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r150-20261231" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
 <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
 <span class="support-label">Support</span>

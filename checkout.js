@@ -541,7 +541,7 @@
                     text('summaryCredits', fmt(pack.credits) + ' credits');
                     text('summaryEngines', 'Current plan only');
                     text('summaryPerks', 'No changes to access or quotas');
-                    text('summarySeats', 'Unchanged — current plan roster');
+                    text('summarySeats', 'Unchanged — current plan team seats');
                     text('summaryTotalLabel', 'One-time price');
                     text('summaryTotalPrice', chargeLabelFor('boost_' + packKey, pack.cents / 100));
                     syncSummaryUsdBase(pack.cents / 100);
@@ -602,7 +602,7 @@
                 text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
                     (annual ? ' (' + fmt(plan.annualCredits) + ' over a year, granted and reset monthly)' : '') : '100 one-time welcome credits (no monthly reset)');
                 text('summaryEngines', plan.engines);
-                text('summarySeats', plan.teamSeats + ' workspace roster entries (not login accounts)');
+                text('summarySeats', key === 'ultra' ? '250 roster entries (not 250 login accounts; credits stay in the owner wallet)' : plan.teamSeats + ' team seats (owner included)');
                 text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
                 text('summaryTotalPrice', paid ? chargeLabelFor(key + '_' + cycle, price, annual ? '/yr' : '/mo') : displayPrice(price));
                 syncSummaryUsdBase(paid ? price : 0, annual ? '/yr' : '/mo');
@@ -860,7 +860,7 @@
                             // QA-N06: no routine verifying text; the
                             // dialog itself is the visible check, with
                             // checkout-context copy (NEW-01).
-                            const mod = await import('/assets/js/turnstile.min.js?v=r161-20270101');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r164-20270101');
                             turnstileToken = await mod.requestTurnstileToken('auth', undefined, { context: 'checkout' });
                             show('Creating your secure guest checkout…');
                         }

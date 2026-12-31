@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r159-20261231">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r160-20261231">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -7416,11 +7416,15 @@ test("Service 06 Dedicated: User & Admin Management member provisioning, role se
   assert.match(teamJs, /team-status-toggle/);
   assert.match(teamJs, /renderAuditLogs/);
 
-  // Role copy describes the account boundary accurately (r151: roles are
-  // server-enforced, invite is a copy-link, never an email).
-  assert.match(html, /Admin, Member and Viewer roles are enforced by the server/);
-  assert.match(html, /secure invite link to share yourself; no invite email is sent/);
-  assert.match(html, /Each colleague keeps a separate account and private data/);
+  // Role copy describes the account boundary accurately (DEF-01 r160:
+  // roster entries are role labels only, not login accounts; no invite
+  // email or invite link is sent; only the owner accesses the workspace).
+  assert.match(html, /Admin, Member and Viewer are role labels recorded on roster entries; they do not give anyone sign-in access/);
+  assert.match(html, /no invitation email or invite link is sent, and the entry is not a separate login account/);
+  assert.match(html, /Credits stay in the owner wallet/);
+  assert.doesNotMatch(html, /roles are enforced by the server/);
+  assert.doesNotMatch(html, /secure invite link to share yourself/);
+  assert.doesNotMatch(html, /Each colleague keeps a separate account/);
 
   // Seat enforcement in worker
   assert.match(workerJs, /teamMaxSeats/);

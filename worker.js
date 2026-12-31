@@ -110,24 +110,30 @@ const ALLOWED_CORS_ORIGINS = new Set([
   "https://www.jevexaai.com"
 ]);
 
-function resolveAllowedCorsOrigin(request) {
+// NEW-L2 (r160): local development origins are only honoured outside
+// production. In production a localhost Origin gets no CORS grant (and
+// fails the billing Origin check) — fail closed on the exact
+// JEVEXA_ENVIRONMENT value the public-config path already requires.
+function resolveAllowedCorsOrigin(request, env) {
   const origin = request?.headers?.get?.("Origin") || "";
   if (!origin) return "";
   try {
     const parsed = new URL(origin);
     if (ALLOWED_CORS_ORIGINS.has(parsed.origin)) return parsed.origin;
-    if (isLocalDevelopmentHost(parsed.hostname) && (parsed.protocol === "http:" || parsed.protocol === "https:")) {
+    const environment = String(env?.JEVEXA_ENVIRONMENT || "").trim().toLowerCase();
+    if (environment !== "production"
+        && isLocalDevelopmentHost(parsed.hostname) && (parsed.protocol === "http:" || parsed.protocol === "https:")) {
       return parsed.origin;
     }
   } catch { /* invalid Origin header */ }
   return "";
 }
 
-function applyStrictCors(response, request) {
+function applyStrictCors(response, request, env) {
   if (!response || !response.headers) return response;
   const headers = new Headers(response.headers);
   const currentAllow = headers.get("Access-Control-Allow-Origin");
-  const allowedOrigin = resolveAllowedCorsOrigin(request);
+  const allowedOrigin = resolveAllowedCorsOrigin(request, env);
   if (currentAllow === "*" || allowedOrigin) {
     headers.delete("Access-Control-Allow-Origin");
     if (allowedOrigin) {
@@ -306,12 +312,12 @@ ABOUT JEVEXA (company facts — quote exactly, never invent):
   Guest previews run locally on basic tools, while cloud AI runs, CRM/Team/Workflow/Outreach workspaces, and wallet credits require free account sign-in.
 - New accounts include a 100-credit welcome grant with zero daily credit spend caps.
 
-PRICING (facts — quote exactly; Team Admin seats include the owner, invited members link their own account via a secure copy-link invitation — JEVEXA does not email invites — and the owner's credit wallet is never shared):
-- Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Jevexa Fast (1.0x), Instant & Low reasoning, web search disabled, 3 Team Admin seats.
-- Lite: $5 monthly package = 1,000 credits (annual $48 = 1,000 credits/month reset monthly, 12,000 over a year not upfront, 20% off). Unlocks Jevexa Smart (2.5x), reasoning up to Medium, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
-- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Jevexa Fast (1.0x) + Jevexa Smart (2.5x) + Jevexa Deep (5.0x), reasoning up to High, Real-Time Web Search (max 15 searches/day, +2 credits per search query (a reply may run several)), 15 Team Admin seats.
-- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Jevexa Expert (8.0x), reasoning up to High, Real-Time Web Search (max 50 searches/day, +2 credits per search query (a reply may run several)), 50 Team Admin seats.
-- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Jevexa Expert (8.0x), Extended reasoning depth (Ultra exclusive), Real-Time Web Search (max 150 searches/day, +2 credits per search query (a reply may run several)), 250 Team Admin seats.
+PRICING (facts — quote exactly; Team Admin roster entries include the owner, are not separate login accounts, and the owner's credit wallet is never shared):
+- Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Jevexa Fast (1.0x), Instant & Low reasoning, web search disabled, 3 Team Admin roster entries.
+- Lite: $5 monthly package = 1,000 credits (annual $48 = 1,000 credits/month reset monthly, 12,000 over a year not upfront, 20% off). Unlocks Jevexa Smart (2.5x), reasoning up to Medium, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin roster entries.
+- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Jevexa Fast (1.0x) + Jevexa Smart (2.5x) + Jevexa Deep (5.0x), reasoning up to High, Real-Time Web Search (max 15 searches/day, +2 credits per search query (a reply may run several)), 15 Team Admin roster entries.
+- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Jevexa Expert (8.0x), reasoning up to High, Real-Time Web Search (max 50 searches/day, +2 credits per search query (a reply may run several)), 50 Team Admin roster entries.
+- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Jevexa Expert (8.0x), Extended reasoning depth (Ultra exclusive), Real-Time Web Search (max 150 searches/day, +2 credits per search query (a reply may run several)), 250 Team Admin roster entries.
 - AI Chat uses transparent token-weighted billing across Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) and Jevexa Expert (8.0x), with 1 credit per 1,000 Fast tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
 - Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
@@ -15477,6 +15483,13 @@ async function handleTeamInviteAction(request, env, action) {
     if ((user.email || "").toLowerCase() !== String(invite.email || "").toLowerCase()) {
       return json({ error: "Sign in with the invited email address to respond to this invitation.", code: "invite_email_mismatch", ...receipt }, 403);
     }
+    // NEW-L4 (r160): accepting links the account to the workspace, so
+    // the invited email must be confirmed on this account first
+    // (Supabase /auth/v1/user exposes email_confirmed_at). Declining
+    // stays allowed without confirmation.
+    if (action === "accept" && !user.email_confirmed_at) {
+      return json({ error: "Confirm your email address first, then accept this invitation.", code: "email_not_confirmed", ...receipt }, 403);
+    }
     // Single-use claim: only one concurrent accept/decline can win.
     const nextStatus = action === "accept" ? "accepted" : "declined";
     let claimed;
@@ -16096,7 +16109,7 @@ async function handleDataClean(request, env, ctx) {
   if (parsed.records.length > maxRows) {
     return json({
       ok: false,
-      error: `Dataset contains ${parsed.records.length} rows, which exceeds the ${userTier.toUpperCase()} plan server limit of ${maxRows} rows. Cleaning in your browser is free and not limited by your plan — use local cleaning for larger datasets, or upgrade for bigger server jobs.`,
+      error: `Dataset contains ${parsed.records.length} rows, which exceeds the ${userTier.toUpperCase()} plan server limit of ${maxRows} rows. Cleaning in your browser is free and not limited by your plan — use local cleaning in your browser for larger datasets.`,
       code: "data_rows_exceeded", maxRows, localCleaningFree: true, creditsUsed: 0
     }, 400);
   }
@@ -16186,6 +16199,29 @@ function parseCronExpression(raw) {
     expression: normalized, minute, hour, dayOfMonth, month, dayOfWeek,
     domRestricted: fields[2] !== "*", dowRestricted: fields[4] !== "*"
   };
+}
+
+// NEW-M1 (r160): minimum 15 minutes between schedule fires. Exact for
+// the daily pattern (minute x hour fire set, wrap-around gap included);
+// day/month restrictions only reduce frequency, so this is conservative
+// and never admits a sub-15-minute burst on a matching day.
+const MIN_SCHEDULE_INTERVAL_MINUTES = 15;
+function cronMinIntervalMinutes(parsed) {
+  if (!parsed?.minute?.size || !parsed?.hour?.size) return 0;
+  const fires = [];
+  for (const hour of parsed.hour) {
+    for (const minute of parsed.minute) fires.push(hour * 60 + minute);
+  }
+  fires.sort((a, b) => a - b);
+  let minGap = 1440;
+  for (let i = 0; i < fires.length; i++) {
+    const next = i + 1 < fires.length ? fires[i + 1] : fires[0] + 1440;
+    minGap = Math.min(minGap, next - fires[i]);
+  }
+  return minGap;
+}
+function scheduleIntervalTooFrequent(parsed) {
+  return cronMinIntervalMinutes(parsed) < MIN_SCHEDULE_INTERVAL_MINUTES;
 }
 
 function timezoneOffsetMs(instant, timezone) {
@@ -16328,6 +16364,12 @@ async function handleWorkflowsCrud(request, env, ctx) {
           code: "invalid_cron"
         }, 400);
       }
+      if (scheduleIntervalTooFrequent(cron)) {
+        return json({
+          error: "Schedules can run at most once every 15 minutes. Use every_15_minutes or a less frequent cron expression.",
+          code: "schedule_too_frequent", minIntervalMinutes: MIN_SCHEDULE_INTERVAL_MINUTES
+        }, 400);
+      }
       const timezone = typeof body.timezone === "string" && body.timezone.trim()
         ? body.timezone.trim().slice(0, 64) : "UTC";
       let nextRun;
@@ -16338,6 +16380,24 @@ async function handleWorkflowsCrud(request, env, ctx) {
       if (wf.missing) return persistencePending();
       if (!Array.isArray(wf.body) || !wf.body[0]) {
         return json({ error: "Saved workflow not found.", code: "workflow_not_found" }, 404);
+      }
+      // NEW-M1 (r160): per-plan schedule count cap, reusing the saved-
+      // workflow cap (Free 2 / Lite 5 / Pro 20 / Max 50 / Ultra 250);
+      // platform-config defines no separate schedules cap. Fail closed
+      // when the count cannot be read.
+      const scheduleCap = planCaps.workflowMaxActive;
+      const scheduleCount = await sbJson(
+        `/rest/v1/workflow_schedules?select=id&owner_id=eq.${owner}&limit=${scheduleCap + 1}`);
+      if (scheduleCount.missing) return persistencePending();
+      if (!scheduleCount.res.ok || !Array.isArray(scheduleCount.body)) {
+        return json({ error: "Schedules are unavailable." }, 502);
+      }
+      if (scheduleCount.body.length >= scheduleCap) {
+        return json({
+          ok: false,
+          error: `Schedule limit reached (${scheduleCap} on your ${userTier.toUpperCase()} plan). Delete a schedule or upgrade.`,
+          code: "schedule_limit_reached", limit: scheduleCap
+        }, 403);
       }
       const inserted = await sbJson("/rest/v1/workflow_schedules", {
         method: "POST", headers: { Prefer: "return=representation" },
@@ -16363,6 +16423,12 @@ async function handleWorkflowsCrud(request, env, ctx) {
       const cron = body.cron !== undefined || body.preset !== undefined
         ? parseCronExpression(body.cron || body.preset || "") : parseCronExpression(current.cron);
       if (!cron) return json({ error: "Schedule cron is not valid.", code: "invalid_cron" }, 400);
+      if ((body.cron !== undefined || body.preset !== undefined) && scheduleIntervalTooFrequent(cron)) {
+        return json({
+          error: "Schedules can run at most once every 15 minutes. Use every_15_minutes or a less frequent cron expression.",
+          code: "schedule_too_frequent", minIntervalMinutes: MIN_SCHEDULE_INTERVAL_MINUTES
+        }, 400);
+      }
       const timezone = typeof body.timezone === "string" && body.timezone.trim()
         ? body.timezone.trim().slice(0, 64) : current.timezone;
       let nextRun;
@@ -16550,12 +16616,24 @@ async function handleWorkflowsCrud(request, env, ctx) {
 async function processDueWorkflowSchedules(env, cfg, ctx) {
   const now = new Date();
   const dueRes = await sbRequest(cfg,
-    `/rest/v1/workflow_schedules?select=*&enabled=eq.true&next_run_at=lte.${encodeURIComponent(now.toISOString())}&order=next_run_at.asc&limit=20`);
-  const due = await readJsonResponse(dueRes);
-  if (!dueRes.ok && isMissingWorkflowTable(dueRes.status, due)) {
+    `/rest/v1/workflow_schedules?select=*&enabled=eq.true&next_run_at=lte.${encodeURIComponent(now.toISOString())}&order=next_run_at.asc&limit=100`);
+  const dueAll = await readJsonResponse(dueRes);
+  if (!dueRes.ok && isMissingWorkflowTable(dueRes.status, dueAll)) {
     return { ok: false, skipped: "persistence_pending", attempted: 0 };
   }
-  if (!dueRes.ok || !Array.isArray(due)) return { ok: false, skipped: "query_failed", attempted: 0 };
+  if (!dueRes.ok || !Array.isArray(dueAll)) return { ok: false, skipped: "query_failed", attempted: 0 };
+  // NEW-M1 (r160) sweep fairness: at most 20 runs per sweep and at most
+  // 5 per owner, so one owner's backlog cannot starve everyone else.
+  // Skipped schedules stay due and are picked up by later sweeps.
+  const due = [];
+  const perOwner = new Map();
+  for (const schedule of dueAll) {
+    if (due.length >= 20) break;
+    const ownerRuns = perOwner.get(schedule.owner_id) || 0;
+    if (ownerRuns >= 5) continue;
+    perOwner.set(schedule.owner_id, ownerRuns + 1);
+    due.push(schedule);
+  }
   let attempted = 0;
   for (const schedule of due) {
     const lockToken = crypto.randomUUID();
@@ -17183,7 +17261,10 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   // 429 webhook, so fail-closed cannot strand a paid order.
   "guest_checkout", "guest_checkout_email", "currency_rates",
   "billing_checkout", "billing_portal", "billing_status", "billing_plans", "billing_charge_quote",
-  "polar_webhook_ip"
+  "polar_webhook_ip",
+  // r160 NEW-H1: credit-release buckets fail closed like other
+  // money-adjacent endpoints.
+  "credit_release", "credit_release_ip"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -17338,11 +17419,11 @@ function sanitizeSupportReply(raw) {
 }
 
 const SUPPORT_PLAN_ANSWERS = Object.freeze({
-  free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• **Jevexa Fast (1.0x)** · **Reasoning: Instant & Low** · **3 Team Admin workspace seats** (owner included; members link their own account, wallet not shared)\n• **Live Web Search not included** · 6 guest tools to try\nCompare plans at /pricing.",
+  free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• **Jevexa Fast (1.0x)** · **Reasoning: Instant & Low** · **3 Team Admin workspace seats** (owner included; roster entries, not login accounts; wallet not shared)\n• **Live Web Search not included** · 6 guest tools to try\nCompare plans at /pricing.",
   lite: "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)** & **Jevexa Smart (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin workspace seats** (owner included; wallet not shared)\n• **Live Web Search not included** (starts on Pro)\nCompare plans at /pricing.",
   pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)** & **Jevexa Deep (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin workspace seats** (owner included; wallet not shared)\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing.",
   max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)**, **Jevexa Deep (5.0x)** & **Jevexa Expert (8.0x)** unlocked + High Thinking\n• **Reasoning up to High** · **50 Team Admin workspace seats** (owner included; wallet not shared)\n• **Live Web Search** (50 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing.",
-  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)**, **Jevexa Deep (5.0x)** & **Jevexa Expert (8.0x)** unlocked + Extended Thinking\n• **Reasoning up to Extended** · **250 Team Admin workspace seats** (owner included; members link their own account, wallet not shared)\n• **Live Web Search** (150 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing."
+  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)**, **Jevexa Deep (5.0x)** & **Jevexa Expert (8.0x)** unlocked + Extended Thinking\n• **Reasoning up to Extended** · **250 Team Admin workspace seats** (owner included; roster entries, not login accounts; wallet not shared)\n• **Live Web Search** (150 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing."
 });
 
 function generateContextualSupportResponse(message, history = [], opts = {}) {
@@ -17359,11 +17440,11 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   if (namedPlans.length === 1 && asksPriceOrCredits && !/boost|top[ -]?up|compare|\bvs\b|difference/.test(q)) {
     if (detectScriptAndLanguage(raw).code === "roman_urdu") {
       const ru = {
-        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Engines: Jevexa Fast (1.0x). Reasoning: Instant & Low. Team Admin seats: 3. Live Web Search shamil nahi. Details /pricing par hain.",
-        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x) & Jevexa Smart (2.5x). Reasoning: Medium tak. Team Admin seats: 5. Live Web Search shamil nahi (Pro se shuru). Details /pricing par hain.",
-        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x) & Jevexa Deep (5.0x). Reasoning: High tak. Team Admin seats: 15. Live Web Search: 15/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
-        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: High tak. Team Admin seats: 50. Live Web Search: 50/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
-        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: Extended tak. Team Admin seats: 250. Live Web Search: 150/day (+2 credits per search query (a reply may run several)). Details /pricing par hain."
+        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Engines: Jevexa Fast (1.0x). Reasoning: Instant & Low. Team Admin roster entries: 3. Live Web Search shamil nahi. Details /pricing par hain.",
+        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x) & Jevexa Smart (2.5x). Reasoning: Medium tak. Team Admin roster entries: 5. Live Web Search shamil nahi (Pro se shuru). Details /pricing par hain.",
+        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x) & Jevexa Deep (5.0x). Reasoning: High tak. Team Admin roster entries: 15. Live Web Search: 15/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
+        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: High tak. Team Admin roster entries: 50. Live Web Search: 50/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
+        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: Extended tak. Team Admin roster entries: 250. Live Web Search: 150/day (+2 credits per search query (a reply may run several)). Details /pricing par hain."
       };
       return ru[namedPlans[0]];
     }
@@ -17383,7 +17464,7 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
       return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
     }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 Team Admin seats\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Jevexa Smart (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Jevexa Deep (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo, $278/yr):** 7,500 credits/mo, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo, $470/yr):** 15,000 credits/mo, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 Team Admin seats\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 Team Admin roster entries\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Jevexa Smart (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin roster entries\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Jevexa Deep (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin roster entries\n• **Max ($29/mo, $278/yr):** 7,500 credits/mo, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin roster entries\n• **Ultra ($49/mo, $470/yr):** 15,000 credits/mo, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 Team Admin roster entries\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Jevexa Fast 1.0x, Jevexa Smart 2.5x, Jevexa Deep 5.0x, Jevexa Expert 8.0x; Web Search +2 credits; image attachment +2 / PDF +1 / ZIP +1; image generation Standard 12 / Quality 45 credits, paid plans, coming soon). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -17408,15 +17489,15 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   }
 
   if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
-    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Fast (1.0x)** & **Jevexa Smart (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats** · **Live Web Search not included**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Smart or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Smart + PDF/ZIP**.\nCompare plans at /pricing.";
+    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Fast (1.0x)** & **Jevexa Smart (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin roster entries** · **Live Web Search not included**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Smart or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Smart + PDF/ZIP**.\nCompare plans at /pricing.";
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)** & **Jevexa Deep (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin seats**\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)** & **Jevexa Deep (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin roster entries**\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
   if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 Team Admin seats, no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Smart (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Deep (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 Team Admin seats\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 Team Admin roster entries, no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Smart (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin roster entries\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Deep (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin roster entries\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin roster entries\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 Team Admin roster entries\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -18010,7 +18091,7 @@ async function handleClientConfig(request, env) {
     }
   })};`;
 
-  const allowedOrigin = resolveAllowedCorsOrigin(request);
+  const allowedOrigin = resolveAllowedCorsOrigin(request, env);
   const headers = new Headers({
     "Cache-Control": "no-store",
     "Content-Type": "application/javascript; charset=utf-8",
@@ -18618,13 +18699,18 @@ async function handleCreditRelease(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before releasing credits." }, 401);
+  // NEW-H1 (r160): bound release attempts per user and per IP.
+  if (!await allowEdgeRateLimit(env, "credit_release", user.id, 60_000, 10, meteredUserRequests)
+      || !await allowEdgeRateLimit(env, "credit_release_ip", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, meteredUserRequests)) {
+    return json({ error: "Too many credit release requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
+  }
   const parsedBody = await readRequestJson(request, 2048);
   const requestId = typeof parsedBody.body?.requestId === "string" ? parsedBody.body.requestId.trim() : "";
   if (!requestId || !REQUEST_ID_PATTERN.test(requestId)) {
     return json({ error: "Valid requestId is required for release." }, 400);
   }
   try {
-    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
+    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits,created_at&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
     const rows = await readJsonResponse(res);
     if (!res.ok || !Array.isArray(rows)) {
       return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
@@ -18645,6 +18731,20 @@ async function handleCreditRelease(request, env) {
     }
     if (status !== "reserved") {
       return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
+    }
+    // NEW-H1 (r160): a fresh reserved hold may still be mid-stream —
+    // releasing it now would let the delivered reply settle against a
+    // released reservation and go uncharged. Refuse releases younger
+    // than 10 minutes (chat cascade is capped at 120s + settle);
+    // unknown/unparseable created_at refuses fail-closed. Older
+    // stranded holds remain releasable (recovery path preserved).
+    const createdAtMs = Date.parse(rows[0].created_at || "");
+    if (!Number.isFinite(createdAtMs) || Date.now() - createdAtMs < 600_000) {
+      return json({
+        ok: false, requestId, status, released: false,
+        code: "reservation_in_flight",
+        error: "This credit reservation is still in flight and cannot be released yet. If it is stranded, retry after 10 minutes."
+      }, 409);
     }
     const receipt = await releaseChatReservation(cfg, user.id, requestId, true);
     if (!receipt) {
@@ -19592,7 +19692,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
     "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
-    "sha256-z/E+bp+kKu6Yq+JBr0bUFUssLAqZTDHg3U97w1KxeRM=", // admin.html inline config r158 (matches _headers)
+    "sha256-ivulTy9LQZ5UssxGn5UhuGqwKFoPezLeNTSWr6rLRog=", // admin.html inline config r160 (matches _headers)
     "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=", // CRM+Email r150 inline block (matches _headers)
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
@@ -20151,31 +20251,31 @@ const TOOL_SEO_ROUTES = Object.freeze({
     canonical: "/tools/team-admin",
     workspaceSectionId: "teamTool",
     title: "Team Directory & Roles | JEVEXA",
-    description: "Manage workspace seats, secure copy-link invitations, enforced Admin/Member/Viewer roles and the activity history for your workspace.",
+    description: "Manage your workspace roster, Admin/Member/Viewer role labels, plan seat limits and the activity history for your workspace.",
     h1: "Team Admin &amp; <span class=\"text-gradient\">Directory Roles</span>",
-    summary: "Invite colleagues with secure expiring copy-link invitations, enforce server-side Admin/Member/Viewer workspace permissions, respect tier seat allowances, and review paginated audit history. Invited members link their own JEVEXA account; the owner's credit wallet is never shared.",
+    summary: "Record colleagues in a workspace roster with Admin/Member/Viewer role labels, respect tier seat allowances, and review paginated audit history. Roster entries are not separate login accounts, and credits stay in the owner wallet.",
     bullets: [
       "Enforced seat caps per tier, owner included (Free: 3, Lite: 5, Pro: 15, Max: 50, Ultra: 250).",
-      "Admin, Member, or Viewer roles enforced on the server for workspace operations; only the Owner manages Admins, ownership and billing.",
+      "Admin, Member, or Viewer role labels recorded on each roster entry; only the signed-in workspace owner can view or change the roster.",
       "Search and filter paginated workspace audit events; export timestamped CSV activity logs."
     ],
     workflowSteps: [
       "Sign in with your free JEVEXA account (100 welcome credits included) to unlock your private workspace.",
-      "Create a secure invite link for a colleague and send it yourself — JEVEXA does not email invitations. They sign in with the invited email and accept to link their account.",
+      "Add a colleague's email and role label to record a pending roster entry — no invitation email or invite link is sent, and the entry does not create a login account.",
       "Track active vs. pending members against your plan seat allowance and review the audit history."
     ],
     faqs: [
       {
         q: "How many seats are included on each JEVEXA plan?",
-        a: "Workspace seats, owner included, scale by plan: Free 3, Lite 5, Pro 15, Max 50, and Ultra 250. Members link their own account; seats do not share the owner's credit wallet."
+        a: "Workspace roster entries, owner included, scale by plan: Free 3, Lite 5, Pro 15, Max 50, and Ultra 250. Roster entries are not separate login accounts; roster entries do not share the owner's credit wallet."
       },
       {
-        q: "Does JEVEXA email the invitation?",
-        a: "No. You receive a secure, expiring invite link to copy and send yourself; the invited person signs in with the invited email address and accepts it."
+        q: "Does adding a member invite them or give them access?",
+        a: "No. Adding a member only records a pending roster entry in your workspace. No invitation email or invite link is sent, and the entry does not give anyone sign-in access."
       },
       {
         q: "Who can view or edit my team records?",
-        a: "The workspace Owner, plus linked Admin/Member/Viewer accounts within their server-enforced role permissions. Records are scoped to that workspace."
+        a: "Only the signed-in workspace owner. Roster entries are directory records, not login accounts, and do not grant access to the workspace."
       }
     ],
     accessNote: "Free sign-in required (100 welcome credits included) to manage team rosters and audit records.",
@@ -20228,14 +20328,14 @@ const TOOL_SEO_ROUTES = Object.freeze({
     title: "CSV Data Cleanup & Phone/Date Normalization | JEVEXA",
     description: "Clean messy Shopify, CRM, and spreadsheet exports — normalize international phone numbers (E.164), standardize dates, deduplicate rows, and flag anomalies.",
     h1: "CSV & JSON Data <span class=\"text-gradient\">Cleanup</span>",
-    summary: "Clean messy spreadsheets, JSON arrays, NDJSON and nested records with international E.164 phone formatting, ISO/regional date normalization, deduplication, and explicit anomaly reasons — deterministic cleaning is free in your browser and on the server.",
+    summary: "Clean messy spreadsheets, JSON arrays, NDJSON and nested records with international E.164 phone formatting, ISO/regional date normalization, deduplication, and explicit anomaly reasons — deterministic cleaning is free in your browser.",
     bullets: [
       "Formats phones to E.164 (+1, +44, +971, +92, +61 presets) and standardizes dates to ISO, MM/DD/YYYY, or DD/MM/YYYY; ambiguous dates are flagged, never guessed.",
       "Accepts CSV, JSON arrays, a single JSON object, {records: [...]} exports and NDJSON; nested fields are flattened with dot keys. Malformed JSON returns a clear error instead of garbage rows.",
       "Every flagged anomaly includes a reason and value — empty cells and invalid emails included — and a missing deduplicate column warns instead of silently removing rows.",
       "Download normalized CSV or JSON in one click. CSV export neutralizes spreadsheet formula injection without corrupting negative numbers or phone numbers."
     ],
-    accessNote: "Try free — no sign-in for local CSV/JSON cleaning, and deterministic cleaning stays free (0 credits) when signed in. Local browser cleaning is not limited by your plan; server jobs keep plan row limits.",
+    accessNote: "Try free — no sign-in for local CSV/JSON cleaning, and deterministic cleaning stays free (0 credits) when signed in. Cleaning runs locally in your browser and is not limited by your plan.",
     guideHref: "/blog/pakistan-csv-data-cleanup-phone-dates",
     guideTitle: "Guide: E.164 Phone & ISO Date CSV Cleanup",
     workflowSteps: [
@@ -20244,7 +20344,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
       "Duplicate rows are removed and every flagged row shows its anomaly reason."
     ],
     faqs: [
-      { q: "Does cleaning cost credits?", a: "No. Data cleaning is deterministic rule-based work, so it is free (0 credits) for guests and signed-in users. Cleaning in your browser is not limited by your plan; optional server jobs keep plan row limits for transport safety." },
+      { q: "Does cleaning cost credits?", a: "No. Data cleaning is deterministic rule-based work, so it is free (0 credits) for guests and signed-in users. Cleaning runs locally in your browser and is not limited by your plan." },
       { q: "What formats are supported?", a: "CSV, JSON arrays, single JSON objects, {records: [...]} wrappers and NDJSON in; normalized CSV or JSON out." },
       { q: "Why was a row flagged?", a: "Every anomaly includes a non-empty reason — empty cell, invalid email, ambiguous or impossible date, phone or monetary issue — so you can check it yourself." }
     ]
@@ -20514,10 +20614,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r159-20261231" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r159-20261231">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r159-20261231" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r159-20261231" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r160-20261231" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r160-20261231">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r160-20261231" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r160-20261231" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -20541,7 +20641,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r159-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r160-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -20903,7 +21003,7 @@ export default {
       const headers = methods
         ? { ...JSON_HEADERS, "Access-Control-Allow-Methods": methods, "Allow": methods }
         : JSON_HEADERS;
-      return applyStrictCors(new Response(null, { status: 204, headers }), request);
+      return applyStrictCors(new Response(null, { status: 204, headers }), request, env);
     }
 
     if (url.pathname === "/api/chat" || url.pathname === "/api/ai/chat") {
@@ -21019,6 +21119,10 @@ export default {
       return handleAnalyticsFetchUrl(request, env);
     }
 
+    if (url.pathname === "/api/team/members/import-legacy") {
+      return handleTeamLegacyImport(request, env);
+    }
+
     if (url.pathname === "/api/team/members" || url.pathname.startsWith("/api/team/members/")) {
       return handleTeamMembers(request, env);
     }
@@ -21041,10 +21145,6 @@ export default {
 
     if (url.pathname === "/api/team/invite/resend") {
       return handleTeamInviteAction(request, env, "resend");
-    }
-
-    if (url.pathname === "/api/team/members/import-legacy") {
-      return handleTeamLegacyImport(request, env);
     }
 
     if (url.pathname === "/api/team/audit") {
@@ -21112,7 +21212,7 @@ export default {
     // below is the separate Polar billing webhook and is untouched).
     if (url.pathname.startsWith("/api/webhooks/") && url.pathname !== "/api/webhooks/polar") {
       if (env.JEVEXA_WEBHOOKS_ENABLED !== "true") {
-        return applyStrictCors(json({ ok: false, error: "webhooks_not_enabled" }, 503), request);
+        return applyStrictCors(json({ ok: false, error: "webhooks_not_enabled" }, 503), request, env);
       }
       const webhookResponse = await handleWebhooks(request, env, {
         json,
@@ -21127,7 +21227,7 @@ export default {
           runInboundWorkflowTriggers(env, getSupabaseConfig(env), ctx, { userId, eventType, data }),
         ctx
       });
-      return applyStrictCors(webhookResponse, request);
+      return applyStrictCors(webhookResponse, request, env);
     }
 
     // Canonical checkout always routes to Polar (B-02): when Polar is
@@ -21137,11 +21237,11 @@ export default {
     // Currency Converter rates (r133): server proxy + cache, display-only.
     if (url.pathname === "/api/currency/rates") {
       if (!await allowEdgeRateLimit(env, "currency_rates", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 60, guestRequests)) {
-        return applyStrictCors(json({ ok: false, error: "Too many rate requests. Please wait a minute and try again." }, 429), request);
+        return applyStrictCors(json({ ok: false, error: "Too many rate requests. Please wait a minute and try again." }, 429), request, env);
       }
       // Detected country comes from the CF edge only, is used for this
       // response's detectedCurrency, and is never stored or logged.
-      return applyStrictCors(await handleCurrencyRates(request, json, request.cf?.country), request);
+      return applyStrictCors(await handleCurrencyRates(request, json, request.cf?.country), request, env);
     }
 
     if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/charge-quote", "/api/billing/polar/status", "/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)) {
@@ -21154,8 +21254,8 @@ export default {
       // non-browser clients. Webhook origin is never checked (Polar
       // sends none; signature verification is the gate).
       if (request.method === "POST" && url.pathname !== "/api/webhooks/polar"
-          && request.headers.get("Origin") && !resolveAllowedCorsOrigin(request)) {
-        return applyStrictCors(json({ ok: false, code: "origin_not_allowed", error: "Origin not allowed." }, 403), request);
+          && request.headers.get("Origin") && !resolveAllowedCorsOrigin(request, env)) {
+        return applyStrictCors(json({ ok: false, code: "origin_not_allowed", error: "Origin not allowed." }, 403), request, env);
       }
       // Per-IP rate limits (fail-closed buckets, see
       // FAIL_CLOSED_RATE_BUCKETS). Guest checkout keeps its own
@@ -21169,7 +21269,7 @@ export default {
           ? ["billing_checkout", 20] : null;
       if (billingLimit && !await allowEdgeRateLimit(env, billingLimit[0],
           request.headers.get("CF-Connecting-IP") || "unknown", 60_000, billingLimit[1], guestRequests)) {
-        return applyStrictCors(json({ ok: false, code: "rate_limited", error: "Too many billing requests. Please wait a minute and try again." }, 429), request);
+        return applyStrictCors(json({ ok: false, code: "rate_limited", error: "Too many billing requests. Please wait a minute and try again." }, 429), request, env);
       }
       const polarResponse = await handlePolar(request, env, {
         config: getSupabaseConfig,
@@ -21239,10 +21339,10 @@ export default {
           for (const [key, offer] of Object.entries(listing.products)) {
             products[key] = { available: true, cents: Number.isInteger(offer?.cents) ? offer.cents : null };
           }
-          return applyStrictCors(json({ products, ready: listing.ready === true }), request);
+          return applyStrictCors(json({ products, ready: listing.ready === true }), request, env);
         }
       }
-      return applyStrictCors(polarResponse, request);
+      return applyStrictCors(polarResponse, request, env);
     }
 
     if (url.pathname === "/api/notifications/email-status") {

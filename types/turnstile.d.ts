@@ -32,7 +32,16 @@ interface Window {
         execute?(widgetId?: string): void;
         remove(widgetId: string): void;
     };
-    JEVEXA_REQUEST_TURNSTILE(action: "chat" | "content" | "auth", signal?: AbortSignal): Promise<string | undefined>;
+    JEVEXA_REQUEST_TURNSTILE(
+        action: "chat" | "content" | "auth",
+        signal?: AbortSignal,
+        options?: {
+            explicit?: boolean;
+            // Dialog/failure copy context (NEW-01): auth surfaces name
+            // their resubmit action; chat/content default to guest copy.
+            context?: "login" | "signup" | "forgot" | "checkout" | "guest" | "auth";
+        }
+    ): Promise<string | undefined>;
     JEVEXA_PREWARM_TURNSTILE?: (action?: "chat" | "content") => Promise<void>;
     JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?: (action?: "chat" | "content") => string | undefined;
     JEVEXA_IS_TURNSTILE_ACTIVE?: () => boolean;

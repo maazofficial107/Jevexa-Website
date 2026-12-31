@@ -127,13 +127,14 @@ test("Service 05, 06, 07, 08: Fetch lock reset, Team PATCH/DELETE validation, Wo
     assert.match(teamJs, /syncTeamMemberMutation\('DELETE'/);
     assert.match(workerJs, /method === "PATCH"[\s\S]*?Member id or email is required/);
 
-    // Service 07: clean logout storage key
-    assert.match(workflowsJs, /localStorage\.removeItem\(WORKFLOW_RUNS_STORAGE_KEY\)/);
-    assert.doesNotMatch(workflowsJs, /localStorage\.removeItem\(RUNS_STORAGE_KEY\)/);
+    // Service 07: r150 owner-scoped keys all swept on logout (incl. legacy)
+    assert.match(workflowsJs, /const prefixes = \[RUNS_KEY, STATE_KEY, LIBRARY_KEY, SCHEDULE_KEY\]/);
+    assert.match(workflowsJs, /localStorage\.removeItem\(`\$\{k\}:\$\{owner\}`\)/);
+    assert.match(workflowsJs, /localStorage\.removeItem\(k\)/);
 
-    // Service 08: header-only and empty export guards
-    assert.match(dataJs, /if\s*\(!looksLikeJson && nonEmptyLines\.length < 2\)/);
-    assert.match(dataJs, /function ensureCleanedRecordsForExport\(/);
+    // Service 08: header-only and empty export guards (r150 local-first)
+    assert.match(dataJs, /Dataset has a header row but no data rows/);
+    assert.match(dataJs, /async function ensureCurrentCleanedForExport\(/);
 });
 
 test("Service 09: CRM CSV guards and session cache sync", async () => {

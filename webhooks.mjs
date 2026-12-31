@@ -249,24 +249,38 @@ export function validateOutboundUrl(rawUrl) {
   if (url.port && url.port !== "443") return { ok: false, reason: "port_not_allowed" };
   let host = url.hostname.toLowerCase();
   if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
+  // Trailing-dot FQDN form (localhost. / 127.0.0.1. /
+  // metadata.google.internal.) resolves to the same host; strip trailing
+  // dots BEFORE every block check so it cannot bypass them (W12).
+  host = host.replace(/\.+$/, "");
   if (!host) return { ok: false, reason: "invalid_url" };
+  // Non-canonical numeric host forms (single integer, hex, dotted parts
+  // that are not a valid dotted quad) are resolver-dependent: fail closed.
+  if (/^0x[0-9a-f]+$/.test(host) || /^\d+$/.test(host)
+      || (/^[\d.]+$/.test(host) && !/^\d+\.\d+\.\d+\.\d+$/.test(host))) {
+    return { ok: false, reason: "blocked_host" };
+  }
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
       || host.endsWith(".internal") || host.endsWith(".arpa")
       || host === "metadata.google.internal" || host === "metadata") {
     return { ok: false, reason: "blocked_host" };
   }
+  const normalizedUrl = () => {
+    try { url.hostname = host.includes(":") ? `[${host}]` : host; } catch { /* keep href */ }
+    return url.href;
+  };
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
     if (isBlockedIPv4(host.split(".").map(Number))) return { ok: false, reason: "blocked_host" };
-    return { ok: true, url: url.href };
+    return { ok: true, url: normalizedUrl() };
   }
   if (host.includes(":")) {
     if (isBlockedIPv6(host)) return { ok: false, reason: "blocked_host" };
-    return { ok: true, url: url.href };
+    return { ok: true, url: normalizedUrl() };
   }
   // Public webhook receivers have a dotted hostname; single-label names are
   // intranet-style targets.
   if (!host.includes(".")) return { ok: false, reason: "blocked_host" };
-  return { ok: true, url: url.href };
+  return { ok: true, url: normalizedUrl() };
 }
 
 export function isSafeOutboundUrl(url) {
@@ -640,6 +654,122 @@ export async function processDueDeliveries(env, deps, { limit = 20 } = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Product event emission (workflow.completed / lead.created / ...)
+// ---------------------------------------------------------------------------
+
+/**
+ * Emit a genuine product event to the owner's enabled outbound
+ * subscriptions. Queues one delivery per matching subscription and kicks
+ * an immediate attempt (cron retries anything unfinished). Credit Rule A
+ * is untouched: quota is claimed inside attemptOutboundDelivery and only
+ * successful deliveries count. Never throws for missing tables / disabled
+ * webhooks — returns { ok:false, queued:0, error } so product actions
+ * (workflow runs, CRM creates) are never failed by event fan-out.
+ * idempotencyKey dedupes via webhook_events unique (endpoint_id, key);
+ * product events have no endpoint, so callers that need dedupe pass a key
+ * and we check for an existing event row with that key + user first
+ * (best-effort; the delivery rows remain the record).
+ */
+export async function emitEvent(deps, cfg, { userId, eventType, data = {}, idempotencyKey = null } = {}) {
+  if (!userId || !EVENT_TYPES.includes(eventType)) {
+    return { ok: false, queued: 0, error: "unknown_event_type" };
+  }
+  const payload = {
+    type: eventType,
+    data: { ...(data && typeof data === "object" ? data : {}), emittedAt: new Date().toISOString() }
+  };
+  if (encoder.encode(JSON.stringify(payload)).length > MAX_PAYLOAD_BYTES) {
+    return { ok: false, queued: 0, error: "payload_too_large" };
+  }
+  try {
+    if (idempotencyKey) {
+      const existing = await sb(deps, cfg,
+        `/rest/v1/webhook_events?select=id&user_id=eq.${encodeURIComponent(userId)}`
+        + `&event_type=eq.${encodeURIComponent(eventType)}`
+        + `&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&limit=1`);
+      if (existing.ok && Array.isArray(existing.body) && existing.body[0]) {
+        return { ok: true, queued: 0, duplicate: true, eventId: existing.body[0].id };
+      }
+    }
+    const eventInsert = await sb(deps, cfg, "/rest/v1/webhook_events", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        endpoint_id: null, user_id: userId, event_type: eventType,
+        payload, idempotency_key: idempotencyKey
+      })
+    });
+    const eventRow = Array.isArray(eventInsert.body) ? eventInsert.body[0] : null;
+    const subs = await sb(deps, cfg,
+      `/rest/v1/webhook_outbound?select=id,event_types&user_id=eq.${encodeURIComponent(userId)}&enabled=eq.true&limit=50`);
+    const targets = (Array.isArray(subs.body) ? subs.body : [])
+      .filter(o => Array.isArray(o.event_types) && o.event_types.includes(eventType));
+    let queued = 0;
+    const deliveryIds = [];
+    for (const target of targets) {
+      const row = await sb(deps, cfg, "/rest/v1/webhook_deliveries", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          user_id: userId, direction: "outbound", outbound_id: target.id,
+          event_id: eventRow?.id || null, event_type: eventType,
+          status: "pending", payload, next_attempt_at: new Date().toISOString()
+        })
+      });
+      if (row.ok && Array.isArray(row.body) && row.body[0]) {
+        queued += 1;
+        deliveryIds.push(row.body[0].id);
+        const attempt = attemptOutboundDelivery(deps, cfg, row.body[0]).catch(() => {});
+        if (deps.ctx?.waitUntil) deps.ctx.waitUntil(attempt);
+      }
+    }
+    return { ok: true, queued, deliveryIds, eventId: eventRow?.id || null };
+  } catch (err) {
+    if (err instanceof WebhooksNotReady) return { ok: false, queued: 0, error: "webhooks_not_ready" };
+    return { ok: false, queued: 0, error: "emit_failed" };
+  }
+}
+
+const WEBHOOK_ERROR_MESSAGES = Object.freeze({
+  webhooks_not_enabled: "Webhooks are not enabled yet.",
+  webhooks_not_ready: "Webhooks are not set up yet. Please try again later.",
+  webhooks_unavailable: "Webhooks are temporarily unavailable. Please try again shortly.",
+  sign_in_required: "Please sign in to manage webhooks.",
+  auth_unavailable: "Could not verify your session. Please sign in again.",
+  not_found: "That webhook resource was not found.",
+  endpoint_not_found: "That inbound endpoint was not found.",
+  outbound_not_found: "That outbound subscription was not found.",
+  delivery_not_found: "That delivery was not found.",
+  name_required: "A name is required.",
+  event_types_required: "Choose at least one event type.",
+  unsafe_url: "That URL is not allowed. Use a public https:// URL on port 443.",
+  endpoint_limit_reached: "You have reached the inbound endpoint limit for your account.",
+  outbound_limit_reached: "You have reached the outbound subscription limit for your account.",
+  endpoint_disabled: "That endpoint is disabled.",
+  outbound_disabled: "That subscription is disabled. Re-enable it before testing or retrying.",
+  rate_limited: "Too many requests. Please wait a minute and try again.",
+  payload_too_large: "That payload is too large.",
+  invalid_json: "The request body must be valid JSON.",
+  invalid_payload: "The request payload is not valid.",
+  method_not_allowed: "That method is not allowed here.",
+  usage_unavailable: "Webhook usage is temporarily unavailable.",
+  deliveries_unavailable: "The delivery log is temporarily unavailable.",
+  delivery_not_retryable: "Only pending, retrying or dead outbound deliveries can be retried."
+});
+
+/** Keep the stable machine code in `error`, add `code` + friendly `message`. */
+function enrichWebhookError(data) {
+  if (!data || typeof data !== "object" || data.ok !== false) return data;
+  const code = typeof data.error === "string" ? data.error : "webhooks_unavailable";
+  return {
+    ...data,
+    code,
+    message: data.message || WEBHOOK_ERROR_MESSAGES[code]
+      || "Something went wrong with webhooks. Please try again shortly."
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Inbound integration hooks (best-effort; the stored event is the record)
 // ---------------------------------------------------------------------------
 
@@ -734,39 +864,41 @@ async function runInboundHooks(deps, cfg, endpoint, eventRow, eventType, data, p
   }
 
   // Fan out to the owner's outbound subscriptions for this event type.
-  // workflow.completed / lead.* etc. are recorded in webhook_events (the
-  // trigger record); there is no separate workflow-runs table to fake.
+  // The inbound event row already exists, so emitEvent's own event row is
+  // skipped via a shared idempotency key check: we queue deliveries
+  // directly through emitEvent with the stored payload.
   try {
-    const subs = await sb(deps, cfg,
-      `/rest/v1/webhook_outbound?select=id,event_types&user_id=eq.${encodeURIComponent(endpoint.user_id)}&enabled=eq.true&limit=50`);
-    const targets = (Array.isArray(subs.body) ? subs.body : [])
-      .filter(o => Array.isArray(o.event_types) && o.event_types.includes(eventType));
-    for (const target of targets) {
-      const queued = await sb(deps, cfg, "/rest/v1/webhook_deliveries", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          user_id: endpoint.user_id,
-          direction: "outbound",
-          endpoint_id: endpoint.id,
-          outbound_id: target.id,
-          event_id: eventRow?.id || null,
-          event_type: eventType,
-          status: "pending",
-          payload,
-          next_attempt_at: new Date().toISOString()
-        })
-      });
-      if (queued.ok && Array.isArray(queued.body) && queued.body[0]) {
-        actions.outboundQueued += 1;
-        const delivery = queued.body[0];
-        const attempt = attemptOutboundDelivery(deps, cfg, delivery).catch(() => {});
-        if (deps.ctx?.waitUntil) deps.ctx.waitUntil(attempt);
-      }
-    }
+    const emitted = await emitEvent(deps, cfg, {
+      userId: endpoint.user_id, eventType, data: payload?.data ?? data,
+      idempotencyKey: eventRow?.id ? `inbound:${eventRow.id}` : null
+    });
+    actions.outboundQueued = emitted.queued || 0;
   } catch {
     // Fan-out failure never un-acks a stored inbound event; cron retries
     // anything that was queued, and the event row remains the record.
+  }
+  // A lead genuinely created from a form submission emits lead.created
+  // (inbound lead.created already fanned out above as itself).
+  if (actions.crm === "created" && leadId && eventType === "form.submitted") {
+    const leadEvent = await emitEvent(deps, cfg, {
+      userId: endpoint.user_id, eventType: "lead.created",
+      data: { leadId, name: name || null, email: validEmail, phone: phone || null, source: "webhook_form" },
+      idempotencyKey: eventRow?.id ? `lead:${eventRow.id}` : null
+    }).catch(() => null);
+    actions.leadEventQueued = leadEvent?.queued || 0;
+  }
+  // Workflow trigger hook (worker.js): runs saved workflows whose trigger
+  // matches this event. Best-effort; never un-acks the stored event and
+  // never blocks CRM capture above.
+  if (typeof deps.onInboundEvent === "function") {
+    try {
+      actions.workflow = await deps.onInboundEvent({
+        userId: endpoint.user_id, eventType, data, payload,
+        eventId: eventRow?.id || null
+      });
+    } catch {
+      actions.workflow = { ok: false, error: "workflow_trigger_failed" };
+    }
   }
   return actions;
 }
@@ -979,6 +1111,19 @@ async function handleEndpoints(request, env, deps, cfg, user, id, action) {
     });
     const row = Array.isArray(inserted.body) ? inserted.body[0] : null;
     if (!inserted.ok || !row) return json({ ok: false, error: "endpoint_create_failed" }, 502);
+    // Best-effort concurrent-limit enforcement: recount after insert; if a
+    // parallel create pushed us over the cap, roll back our own row.
+    // Residual: a brief overshoot window exists between insert and recount
+    // (PostgREST has no advisory-lock insert); the cap is eventually exact.
+    const recount = await sb(deps, cfg,
+      `/rest/v1/webhook_endpoints?select=id&user_id=eq.${owner}&order=created_at.asc&limit=${MAX_ENDPOINTS_PER_USER + 5}`);
+    if (Array.isArray(recount.body) && recount.body.length > MAX_ENDPOINTS_PER_USER
+        && recount.body.slice(MAX_ENDPOINTS_PER_USER).some(r => r.id === row.id)) {
+      await sb(deps, cfg,
+        `/rest/v1/webhook_endpoints?id=eq.${encodeURIComponent(row.id)}&user_id=eq.${owner}`,
+        { method: "DELETE" }).catch(() => {});
+      return json({ ok: false, error: "endpoint_limit_reached", limit: MAX_ENDPOINTS_PER_USER }, 403);
+    }
     const secretInsert = await sb(deps, cfg, "/rest/v1/webhook_secrets", {
       method: "POST",
       body: JSON.stringify({ endpoint_id: row.id, user_id: user.id, secret })
@@ -1117,6 +1262,17 @@ async function handleOutbound(request, env, deps, cfg, user, id, action) {
     });
     const row = Array.isArray(inserted.body) ? inserted.body[0] : null;
     if (!inserted.ok || !row) return json({ ok: false, error: "outbound_create_failed" }, 502);
+    // Same best-effort concurrent-limit compensation as endpoints (see
+    // residual note there): newest rows beyond the cap roll themselves back.
+    const recount = await sb(deps, cfg,
+      `/rest/v1/webhook_outbound?select=id&user_id=eq.${owner}&order=created_at.asc&limit=${MAX_OUTBOUND_PER_USER + 5}`);
+    if (Array.isArray(recount.body) && recount.body.length > MAX_OUTBOUND_PER_USER
+        && recount.body.slice(MAX_OUTBOUND_PER_USER).some(r => r.id === row.id)) {
+      await sb(deps, cfg,
+        `/rest/v1/webhook_outbound?id=eq.${encodeURIComponent(row.id)}&user_id=eq.${owner}`,
+        { method: "DELETE" }).catch(() => {});
+      return json({ ok: false, error: "outbound_limit_reached", limit: MAX_OUTBOUND_PER_USER }, 403);
+    }
     return json({
       ok: true,
       outbound: publicOutbound(row),
@@ -1233,22 +1389,66 @@ async function handleOutbound(request, env, deps, cfg, user, id, action) {
   );
 }
 
-async function handleDeliveries(request, deps, cfg, user) {
+async function handleDeliveries(request, env, deps, cfg, user, id, action) {
   const { json } = deps;
-  if (request.method !== "GET") return json({ ok: false, code: "method_not_allowed", error: "method_not_allowed" }, 405, { Allow: "GET, OPTIONS" });
+  const owner = encodeURIComponent(user.id);
+  if (id && action === "retry" && request.method === "POST") {
+    if (deps.allowRateLimit
+        && !await deps.allowRateLimit(env, "webhook_test", user.id, 60_000, 10)) {
+      return json({ ok: false, error: "rate_limited" }, 429);
+    }
+    const found = await sb(deps, cfg,
+      `/rest/v1/webhook_deliveries?select=id,direction,status,attempts&id=eq.${encodeURIComponent(id)}&user_id=eq.${owner}&limit=1`);
+    const delivery = Array.isArray(found.body) ? found.body[0] : null;
+    if (!delivery) return json({ ok: false, error: "delivery_not_found" }, 404);
+    if (delivery.direction !== "outbound"
+        || !["pending", "retrying", "dead"].includes(delivery.status)) {
+      return json({ ok: false, error: "delivery_not_retryable", status: delivery.status }, 409);
+    }
+    const reset = await sb(deps, cfg,
+      `/rest/v1/webhook_deliveries?id=eq.${encodeURIComponent(id)}&user_id=eq.${owner}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          status: "pending",
+          // A dead delivery gets a fresh attempt budget; a retrying one
+          // keeps its count so retry-now cannot loop forever.
+          ...(delivery.status === "dead" ? { attempts: 0 } : {}),
+          next_attempt_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+      });
+    const row = Array.isArray(reset.body) ? reset.body[0] : null;
+    if (!reset.ok || !row) return json({ ok: false, error: "deliveries_unavailable" }, 502);
+    const result = await attemptOutboundDelivery(deps, cfg, row);
+    return json({ ok: result.status === "delivered", delivery: result });
+  }
+  if (id || request.method !== "GET") {
+    return json({ ok: false, code: "method_not_allowed", error: "method_not_allowed" }, 405,
+      { Allow: id ? "POST, OPTIONS" : "GET, OPTIONS" });
+  }
   const params = new URL(request.url).searchParams;
   const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 50));
+  const offset = Math.min(10000, Math.max(0, Math.floor(Number(params.get("offset")) || 0)));
   let path = `/rest/v1/webhook_deliveries?select=${DELIVERY_COLUMNS}`
-    + `&user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=${limit}`;
+    + `&user_id=eq.${owner}&order=created_at.desc&limit=${limit + 1}&offset=${offset}`;
   const direction = params.get("direction");
   if (direction === "inbound" || direction === "outbound") path += `&direction=eq.${direction}`;
   const status = params.get("status");
   if (["pending", "sending", "retrying", "delivered", "received", "ignored", "dead"].includes(status)) {
     path += `&status=eq.${status}`;
   }
+  const eventType = params.get("eventType") || params.get("event_type");
+  if (EVENT_TYPES.includes(eventType)) path += `&event_type=eq.${encodeURIComponent(eventType)}`;
   const res = await sb(deps, cfg, path);
   if (!res.ok || !Array.isArray(res.body)) return json({ ok: false, error: "deliveries_unavailable" }, 502);
-  return json({ ok: true, deliveries: res.body });
+  const hasMore = res.body.length > limit;
+  return json({
+    ok: true,
+    deliveries: res.body.slice(0, limit),
+    pagination: { limit, offset, hasMore, nextOffset: hasMore ? offset + limit : null }
+  });
 }
 
 async function handleUsage(request, deps, cfg, user) {
@@ -1268,8 +1468,9 @@ async function handleUsage(request, deps, cfg, user) {
  * which worker.js keeps routing to polar.mjs). Never throws: a webhook
  * failure must not break any other route.
  */
-export async function handleWebhooks(request, env, deps) {
-  const { json } = deps;
+export async function handleWebhooks(request, env, rawDeps) {
+  const json = (data, status, headers) => rawDeps.json(enrichWebhookError(data), status, headers);
+  const deps = { ...rawDeps, json };
   try {
     if (!webhooksEnabled(env)) {
       return json({ ok: false, error: "webhooks_not_enabled" }, 503);
@@ -1288,7 +1489,8 @@ export async function handleWebhooks(request, env, deps) {
     if (!["endpoints", "outbound", "deliveries", "usage"].includes(section)) {
       return json({ ok: false, error: "not_found" }, 404);
     }
-    if ((section === "deliveries" || section === "usage") && id) return json({ ok: false, error: "not_found" }, 404);
+    if (section === "usage" && id) return json({ ok: false, error: "not_found" }, 404);
+    if (section === "deliveries" && id && action !== "retry") return json({ ok: false, error: "not_found" }, 404);
 
     let cfg;
     try {
@@ -1307,7 +1509,7 @@ export async function handleWebhooks(request, env, deps) {
     if (section === "endpoints") return await handleEndpoints(request, env, deps, cfg, user, id, action);
     if (section === "outbound") return await handleOutbound(request, env, deps, cfg, user, id, action);
     if (section === "usage") return await handleUsage(request, deps, cfg, user);
-    return await handleDeliveries(request, deps, cfg, user);
+    return await handleDeliveries(request, env, deps, cfg, user, id, action);
   } catch (err) {
     if (err instanceof WebhooksNotReady) {
       return json({ ok: false, error: "webhooks_not_ready" }, 503);

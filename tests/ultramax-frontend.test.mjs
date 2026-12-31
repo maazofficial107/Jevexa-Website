@@ -129,5 +129,5 @@ test("UltraMax A9: r70 scroll-pause / mobile-blur rules and click guards intact"
   assert.match(flagship, /html\.is-scrolling \.hero-ambient-aurora[^{]*\{animation-play-state:paused!important\}/);
   assert.match(flagship, /@media\(max-width:768px\)\{[\s\S]*?backdrop-filter:blur\(4px\) saturate\(120%\)/);
   assert.match(social, /if \(state\.isGenerating\) return;/);
-  assert.match(dataMgmt, /if \(state\.isProcessing\) return;/);
+  assert.match(dataMgmt, /if \(state\.isProcessing\) return null;/);
 });

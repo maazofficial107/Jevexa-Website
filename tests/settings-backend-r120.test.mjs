@@ -453,8 +453,8 @@ test("S-09 blog canonical redirects for the three ai-tools posts (.html, slash, 
 // ---------------------------------------------------------------- S-13
 test("S-13 duplicate CSP hash removed from worker.js (exactly one copy remains)", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  // r150: hash rotated — admin.html inline config embeds the asset version.
-  const hash = "sha256-HhGV6GfphKBmepiZvMlfdXsyIz/k/zg33RxSuzZtdZI=";
+  // r153: hash rotated — admin.html inline config embeds the asset version.
+  const hash = "sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=";
   assert.equal(src.split(hash).length - 1, 1);
 });
 
@@ -469,6 +469,8 @@ test("S-14 cron: telemetry prune runs even when collection disabled, p_keep_days
         pruneBodies.push(JSON.parse(init.body));
         return Response.json(3);
       }
+      // r150 workflow-schedule sweep: PostgREST list query returns an array.
+      if (url.pathname === "/rest/v1/workflow_schedules") return Response.json([]);
       return Response.json({ ok: true });
     }
   });

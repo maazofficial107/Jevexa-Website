@@ -11,8 +11,7 @@ test('B48 homepage Ultra roster qualifier, no 250 team seats shorthand',()=>{
   assert.doesNotMatch(support,/250 Team Admin seats/);
 });
 test('B48 webhook CSS marker matches r103',()=>{
-  assert.match(webhooks,/webhooks\.min\.css\?v=r152-20261231/);
-  assert.doesNotMatch(webhooks,/r98m/);
+  assert.match(webhooks,/webhooks\.min\.css\?v=r153-20261231/);  assert.doesNotMatch(webhooks,/r98m/);
 });
 test('B48 CRM activity log failure is surfaced, not silent',()=>{
   assert.doesNotMatch(crm,/api\/crm\/activities[\s\S]{0,600}\.catch\(\(\) => \{\}\)/);

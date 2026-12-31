@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r152-20261231">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r153-20261231">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -6850,7 +6850,7 @@ test("Credit system uses shared input estimates and measured settlement paramete
   assert.match(workerJs, /p_usage_tokens: usage\.settleTokens \?\? usage\.totalTokens/);
   assert.match(workerJs, /charged_credits: usage\.credits/);
 
-  for (const parser of ["Social", "Analytics", "Workflow", "DataClean"]) {
+  for (const parser of ["Social", "Analytics"]) {
     const body = workerJs.split("function parse" + parser + "Payload(")[1].split("\n}")[0];
     assert.match(body, /estimatedTokens = (?:Math\.max\(\d+, )?estimateTokens\(/);
   }
@@ -6858,6 +6858,13 @@ test("Credit system uses shared input estimates and measured settlement paramete
   // estimate; both + 1600 output allowance (hold only, settle actual).
   const ocrBody = workerJs.split("function parseOcrPayload(")[1].split("\n}")[0];
   assert.match(ocrBody, /estimatedTokens = \(inlineFilePart \? 2200 : estimateTokens\(documentText\)\) \+ 1600;/);
+  // r150: workflow estimate is AI-steps-only (deterministic steps free,
+  // no reserve); data cleaning is deterministic and estimates 0 tokens.
+  const wfBody = workerJs.split("function parseWorkflowPayload(")[1].split("\n}")[0];
+  assert.match(wfBody, /estimatedTokens: estimate\.maxTokens/);
+  assert.match(workerJs, /if \(!aiSteps\.length\) \{[\s\S]{0,200}estimatedCredits: 0, maxCredits: 0/);
+  const dataBody = workerJs.split("function parseDataCleanPayload(")[1].split("\n}")[0];
+  assert.match(dataBody, /estimatedTokens: 0/);
   assert.doesNotMatch(workerJs, /platformWeight|timeframeMultiplier|stepFactor|opMultiplier/);
 
   // Helper functions reserveServiceCredits and settleServiceCredits exist and handle fallback
@@ -6938,6 +6945,10 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
     if (url.pathname === "/rest/v1/user_credits" && options.method === "PATCH") {
       return Response.json([{ credits_balance: 496, plan: "pro" }]);
     }
+    if (url.pathname === "/rest/v1/workflow_runs") {
+      // r150 run-history persistence insert.
+      return Response.json([{ id: "00000000-0000-4000-8000-000000000104" }]);
+    }
     return null;
   }, () => Response.json({ id: userId }), "pro");
 
@@ -7015,15 +7026,17 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
     assert.equal(analyticsData.ok, true);
     assert.ok(analyticsData.kpis.mrr);
 
-    // 4. Workflow Automation
+    // 4. Workflow Automation (r150 typed steps; deterministic = free,
+    // no credit reserve, estimate 0)
     const workflowReq = makeRequest("/api/workflows/run", {
       body: {
         requestId: "00000000-0000-4000-8000-000000000104",
-        workflowId: "lead_conversion",
+        name: "Lead conversion",
+        inputData: { topic: "Inbound inquiry from Acme", name: "Alice", email: "alice@example.com", record: { name: "Alice", email: "alice@example.com", note: "urgent budget approved" } },
         steps: [
-          { name: "Capture Inbound Inquiry", action: "crm_capture" },
-          { name: "AI Account Triage", action: "ai_score" },
-          { name: "Draft Follow-Up Brief", action: "draft_content" }
+          { name: "Capture Inbound Inquiry", type: "transform", config: { template: "Inquiry: {{input.topic}}" } },
+          { name: "Rule-based Account Triage", type: "score_lead", config: { criteria: "urgent,budget" } },
+          { name: "Draft Follow-Up Brief", type: "email_draft", config: { to: "alice@example.com", subject: "Follow-up" } }
         ]
       }
     });
@@ -7032,6 +7045,9 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
     const workflowData = await workflowRes.json();
     assert.equal(workflowData.ok, true);
     assert.equal(workflowData.stepsExecuted.length, 3);
+    assert.equal(workflowData.creditsUsed, 0);
+    assert.equal(workflowData.estimate.aiSteps, 0);
+    assert.equal(workflowData.method, "deterministic_free");
 
     // 5. Data Management Clean
     const dataReq = makeRequest("/api/data/clean", {
@@ -7126,9 +7142,10 @@ test("Frontend Integration: credit managers, workspace synchronization, and moda
   assert.match(workflowsJs, /e\.key === 'Escape'/);
   assert.match(workflowsJs, /window\.JEVEXA_SHOW_UPGRADE_MODAL/);
 
-  // Data management triggers upgrade modal on 402 and syncs balance
-  assert.match(dataJs, /window\.JEVEXA_SHOW_UPGRADE_MODAL/);
-  assert.match(dataJs, /window\.JEVEXA_UPDATE_CREDIT_BALANCE/);
+  // r150 data cleaning is local + free: no upgrade modal, no balance sync,
+  // honest 0-credit receipt instead.
+  assert.doesNotMatch(dataJs, /window\.JEVEXA_SHOW_UPGRADE_MODAL/);
+  assert.match(dataJs, /JEVEXA_RENDER_USED_CREDITS_FOOTER[\s\S]{0,120}allowZero: true/);
 
   // Team has modal backdrop & Escape key handling and passes member count
   assert.doesNotMatch(teamJs, /currentMemberCount:/);
@@ -7544,7 +7561,7 @@ test("Audit & Hardening: Calendar toggles, Data Management upload/metrics, respo
   assert.match(html, /id="dataFileInput"/);
   assert.match(html, /id="dataCountEmails"/);
   assert.match(dataJs, /bindSafe\(fileInput,\s*'change'/);
-  assert.match(dataJs, /reader\.readAsText\(file\)/);
+  assert.match(dataJs, /file\.arrayBuffer\(\)/); // r150: bytes decoded locally (CSV/JSON/XLSX)
 
   // 3. Responsive table wrapper styles
   assert.match(styles, /\.table-responsive[\s\S]*?overflow-x:\s*auto/);
@@ -7600,8 +7617,10 @@ test("Architectural & Service Modernization: (Jevexa AI) removal, edge 304 handl
   assert.match(ocrJs, /handleOcrFile/);
   assert.match(ocrJs, /dropzone\.addEventListener\(eventName/);
   assert.match(dataJs, /handleDataFile/);
-  assert.match(dataJs, /dataDropzone\.addEventListener\(evt/);
-  assert.match(dataJs, /pasteInput\.addEventListener\(evt/);
+  // r150: shared wireDrop() binds dropzone + paste area drag/drop.
+  assert.match(dataJs, /wireDrop\(dataDropzone, true\)/);
+  assert.match(dataJs, /wireDrop\(pasteInput, false\)/);
+  assert.match(dataJs, /zone\.addEventListener\('drop'/);
 
   // 3. E.164 phone formatting & anomaly detection
   assert.match(workerJs, /operations\.formatPhones/);

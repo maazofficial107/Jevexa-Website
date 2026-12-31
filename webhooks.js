@@ -17,9 +17,13 @@
  *   PATCH/DEL  /api/webhooks/endpoints/:id        enable/disable, delete
  *   POST       /api/webhooks/endpoints/:id/rotate new secret (shown once)
  *   GET/POST   /api/webhooks/outbound             outbound subscriptions
- *   PATCH/DEL  /api/webhooks/outbound/:id
+ *   PATCH/DEL  /api/webhooks/outbound/:id         edit name/url/events, delete
+ *   POST       /api/webhooks/outbound/:id/rotate  new secret (shown once)
  *   POST       /api/webhooks/outbound/:id/test    send test.ping
- *   GET        /api/webhooks/deliveries           delivery log
+ *   GET        /api/webhooks/deliveries?status=&limit=&offset=  delivery log
+ *   POST       /api/webhooks/deliveries/:id/retry  retry a failed delivery
+ * Outbound create/rotate return the signing secret once (secret/signingSecret)
+ * and it is shown in the same shown-once dialog as inbound secrets.
  *   GET        /api/webhooks/usage                Credit Rule A quota usage
  *   Inbound URL: /api/webhooks/inbound/:endpointId
  *   Signature headers: x-jevexa-signature / x-jevexa-timestamp
@@ -34,10 +38,10 @@
         usage: '/api/webhooks/usage'
     };
     const EVENT_TYPES = [
-        { id: 'lead.created', label: 'Lead created', desc: 'A new lead is added (e.g. in Mini CRM or via an inbound form).' },
-        { id: 'lead.updated', label: 'Lead updated', desc: 'An existing lead changes status or details.' },
-        { id: 'form.submitted', label: 'Form submitted', desc: 'A connected form sends a submission to JEVEXA.' },
-        { id: 'workflow.completed', label: 'Workflow completed', desc: 'A workflow run finishes successfully.' },
+        { id: 'lead.created', label: 'Lead created', desc: 'A new lead is added in Mini CRM, by a workflow CRM step, or via a signed inbound form event.' },
+        { id: 'lead.updated', label: 'Lead updated', desc: 'An existing Mini CRM lead changes stage or details.' },
+        { id: 'form.submitted', label: 'Form submitted', desc: 'Your form sends a signed submission to an inbound endpoint; JEVEXA relays it to outbound subscriptions.' },
+        { id: 'workflow.completed', label: 'Workflow completed', desc: 'A workflow run finishes successfully in JEVEXA (partial or failed runs do not fire this event).' },
         { id: 'test.ping', label: 'Test ping', desc: 'Manual test events only. Use it to verify a connection safely.' }
     ];
     const EMAIL_DRAFT_PREF_KEY = 'jevexa_webhook_email_draft_trigger';
@@ -45,8 +49,7 @@
     if (!document.querySelector('link[data-jevexa-webhooks-css]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/webhooks.min.css?v=r152-20261231';
-        link.dataset.jevexaWebhooksCss = '1';
+        link.href = '/assets/webhooks.min.css?v=r153-20261231';        link.dataset.jevexaWebhooksCss = '1';
         link.onerror = () => { link.onerror = null; link.href = '/webhooks.css'; };
         document.head.appendChild(link);
     }
@@ -60,6 +63,10 @@
         usage: null,
         errorMessage: '',
         busy: false,
+        deliveryStatus: '',
+        deliveryLimit: 25,
+        deliveryOffset: 0,
+        deliveryTotal: null,
         lastFocus: null,
         owner: window.JEVEXA_WORKSPACE_OWNER?.() || 'guest'
     };
@@ -71,6 +78,42 @@
     }
     function eventLabel(id) {
         return EVENT_TYPES.find(e => e.id === id)?.label || id;
+    }
+    // Raw backend codes never reach the user.
+    const FRIENDLY_ERRORS = {
+        unsafe_url: 'That URL is not allowed — private, internal or local addresses are blocked. Use a public HTTPS URL.',
+        invalid_url: 'That URL does not look valid. Check it and try again.',
+        url_not_https: 'Destination must use HTTPS. Plain http:// URLs are not accepted.',
+        url_has_credentials: 'Remove the username/password from the URL.',
+        endpoint_limit_reached: 'Inbound endpoint limit reached for your plan. Delete an endpoint first.',
+        subscription_limit_reached: 'Outbound subscription limit reached for your plan. Delete a subscription first.',
+        limit_reached: 'Limit reached for your plan. Delete an item first.',
+        duplicate: 'An item like this already exists.',
+        quota_paused: 'Monthly webhook quota reached — deliveries pause until next month. No credits are used.',
+        quota_exceeded: 'Monthly webhook quota reached — deliveries pause until next month. No credits are used.',
+        rate_limited: 'Too many requests right now. Wait a minute and try again.',
+        webhooks_not_enabled: 'Webhooks are not enabled yet.',
+        signed_out: 'Your session has expired. Sign in again to continue.',
+        unauthorized: 'Your session has expired. Sign in again to continue.',
+        not_found: 'That item no longer exists. Refresh the panel.',
+        validation_error: 'Some fields are invalid. Check the form and try again.',
+        invalid_event_type: 'One of the selected event types is not supported.',
+        delivery_not_retryable: 'This delivery cannot be retried (it may already be delivered or still in progress).'
+    };
+    function friendlyError(err) {
+        if (err?.code && FRIENDLY_ERRORS[err.code]) return FRIENDLY_ERRORS[err.code];
+        if (err?.status === 401) return FRIENDLY_ERRORS.unauthorized;
+        if (err?.status === 429) return FRIENDLY_ERRORS.rate_limited;
+        const msg = String(err?.message || '');
+        if (FRIENDLY_ERRORS[msg]) return FRIENDLY_ERRORS[msg];
+        if (/^[a-z0-9_]+$/i.test(msg.trim())) return 'That action failed. Please try again.';
+        return msg || 'That action failed. Please try again.';
+    }
+    // Secret is returned once on create/rotate as secret or signingSecret,
+    // either on the item or at the top level of the payload.
+    function pickSecret(payload, item) {
+        return item?.secret || item?.signingSecret || item?.signing_secret
+            || payload?.secret || payload?.signingSecret || payload?.signing_secret || '';
     }
     // Backend public shapes are camelCase (eventTypes/secretHint/inboundUrl);
     // accept snake_case too so either naming renders correctly.
@@ -125,10 +168,10 @@
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-            const errorMessage = (typeof payload.error === 'string' ? payload.error : payload.error?.message) || payload.message || `Request failed (${res.status})`;
-            const err = new Error(errorMessage);
+            const err = new Error((typeof payload.error === 'object' ? payload.error?.message : '') || payload.message || `Request failed (${res.status})`);
             err.status = res.status;
             err.code = (typeof payload.error === 'string' ? payload.error : payload.error?.code) || payload.code || '';
+            err.message = friendlyError(err);
             throw err;
         }
         return payload;
@@ -326,6 +369,7 @@
                 ${(ep.secret_hint || ep.secretHint) ? ` · Secret <code>${escapeHtml(ep.secret_hint || ep.secretHint)}</code>` : ''}</p>
             </div>
             <div class="jv-wh-row-actions">
+                <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="edit-endpoint" data-id="${escapeHtml(ep.id)}">Edit</button>
                 <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="toggle-endpoint" data-id="${escapeHtml(ep.id)}" aria-pressed="${ep.enabled ? 'true' : 'false'}">${ep.enabled ? 'Disable' : 'Enable'}</button>
                 <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="rotate" data-id="${escapeHtml(ep.id)}">Rotate secret</button>
                 <button type="button" class="btn btn-outline btn-sm jv-wh-btn is-danger" data-wh-action="delete-endpoint" data-id="${escapeHtml(ep.id)}" aria-label="Delete endpoint ${escapeHtml(ep.name || '')}">Delete</button>
@@ -344,9 +388,12 @@
                     ${failures > 0 ? `<span class="jv-wh-badge is-warn">${failures} consecutive failure${failures === 1 ? '' : 's'}</span>` : ''}
                 </div>
                 <div class="jv-wh-url"><code title="${escapeHtml(ob.url || '')}">${escapeHtml(ob.url || '')}</code></div>
-                <p class="jv-wh-meta">Events: ${events.length ? events.map(e => `<code>${escapeHtml(e)}</code>`).join(' ') : 'none selected'}</p>
+                <p class="jv-wh-meta">Events: ${events.length ? events.map(e => `<code>${escapeHtml(e)}</code>`).join(' ') : 'none selected'}
+                ${(ob.secret_hint || ob.secretHint) ? ` · Signing secret <code>${escapeHtml(ob.secret_hint || ob.secretHint)}</code> (shown in full only on create/rotate)` : ''}</p>
             </div>
             <div class="jv-wh-row-actions">
+                <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="edit-outbound" data-id="${escapeHtml(ob.id)}">Edit</button>
+                <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="rotate-outbound" data-id="${escapeHtml(ob.id)}">Rotate secret</button>
                 <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="test-outbound" data-id="${escapeHtml(ob.id)}">Send test event</button>
                 <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="toggle-outbound" data-id="${escapeHtml(ob.id)}" aria-pressed="${ob.enabled ? 'true' : 'false'}">${ob.enabled ? 'Disable' : 'Enable'}</button>
                 <button type="button" class="btn btn-outline btn-sm jv-wh-btn is-danger" data-wh-action="delete-outbound" data-id="${escapeHtml(ob.id)}" aria-label="Delete subscription ${escapeHtml(ob.name || '')}">Delete</button>
@@ -354,28 +401,55 @@
         </li>`;
     }
 
+    function deliveryControlsHtml() {
+        const statuses = [['', 'All statuses'], ['delivered', 'Delivered'], ['failed', 'Failed'], ['pending', 'Pending / retrying'], ['dead', 'Dead (gave up)'], ['quota_paused', 'Quota paused']];
+        const from = state.deliveries.length ? state.deliveryOffset + 1 : 0;
+        const to = state.deliveryOffset + state.deliveries.length;
+        const totalText = state.deliveryTotal !== null ? ` of ${state.deliveryTotal}` : '';
+        const hasNext = state.deliveryTotal !== null
+            ? to < state.deliveryTotal
+            : state.deliveries.length >= state.deliveryLimit;
+        return `<div class="jv-wh-delivery-controls" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0;">
+            <div><label for="whDeliveryStatus" style="font-size:12px;display:block;margin-bottom:4px;">Status filter</label>
+                <select id="whDeliveryStatus" class="crm-select jv-wh-input" data-wh-delivery-status>
+                    ${statuses.map(([v, l]) => `<option value="${v}"${state.deliveryStatus === v ? ' selected' : ''}>${l}</option>`).join('')}
+                </select></div>
+            <div><label for="whDeliveryLimit" style="font-size:12px;display:block;margin-bottom:4px;">Per page</label>
+                <select id="whDeliveryLimit" class="crm-select jv-wh-input" data-wh-delivery-limit>
+                    ${[10, 25, 50].map(n => `<option value="${n}"${state.deliveryLimit === n ? ' selected' : ''}>${n}</option>`).join('')}
+                </select></div>
+            <span role="status" style="font-size:12.5px;">Showing ${from}–${to}${totalText}</span>
+            <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="deliveries-prev" ${state.deliveryOffset <= 0 ? 'disabled' : ''}>Previous</button>
+            <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="deliveries-next" ${hasNext ? '' : 'disabled'}>Next</button>
+        </div>`;
+    }
     function deliveriesHtml() {
+        const controls = deliveryControlsHtml();
         if (!state.deliveries.length) {
-            return `<div class="jv-wh-empty">
+            return `${controls}<div class="jv-wh-empty">
                 <i class="fas fa-envelope" aria-hidden="true"></i>
-                <p>No deliveries yet. Send a test event to an outbound subscription and it will appear here.</p>
+                <p>${state.deliveryStatus ? 'No deliveries with this status.' : 'No deliveries yet. Send a test event to an outbound subscription and it will appear here.'}</p>
             </div>`;
         }
         const rows = state.deliveries.map(d => {
             const status = String(d.status || 'unknown');
             const ok = /success|delivered|ok|2\d\d/i.test(status);
             const failed = /fail|error|dead/i.test(status);
+            const retryable = failed || /pending|quota_paused/i.test(status);
+            const rawError = d.error || d.last_error || d.lastError || '';
+            const errorText = rawError ? (FRIENDLY_ERRORS[String(rawError).trim()] || (/^[a-z0-9_]+$/i.test(String(rawError).trim()) ? 'Delivery failed.' : String(rawError))) : '—';
             return `<tr>
                 <td>${escapeHtml(formatTime(d.created_at || d.createdAt || d.time || d.timestamp))}</td>
                 <td><code>${escapeHtml(d.event_type || d.eventType || d.event || '—')}</code></td>
                 <td><span class="jv-wh-badge ${ok ? 'is-on' : failed ? 'is-warn' : 'is-off'}">${escapeHtml(status)}</span></td>
                 <td>${escapeHtml(String(d.attempts ?? d.attempt_count ?? '—'))}</td>
-                <td class="jv-wh-error-cell">${escapeHtml(d.error || d.last_error || d.lastError || '—')}</td>
+                <td class="jv-wh-error-cell">${escapeHtml(errorText)}</td>
+                <td>${retryable && d.id ? `<button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="retry-delivery" data-id="${escapeHtml(d.id)}">Retry now</button>` : ''}</td>
             </tr>`;
         }).join('');
-        return `<div class="table-responsive jv-wh-table-wrap" role="region" aria-label="Webhook delivery log" tabindex="0">
+        return `${controls}<div class="table-responsive jv-wh-table-wrap" role="region" aria-label="Webhook delivery log" tabindex="0">
             <table class="crm-table jv-wh-table">
-                <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Attempts</th><th>Error</th></tr></thead>
+                <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Attempts</th><th>Error</th><th>Action</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table>
         </div>`;
@@ -468,7 +542,7 @@
         } else if (e.key === 'Tab') {
             const dlg = state.mount?.querySelector('[data-wh-dialog]');
             if (!dlg) return;
-            const focusables = [...dlg.querySelectorAll('button:not([disabled]), input, [href], [tabindex]:not([tabindex="-1"])')];
+            const focusables = [...dlg.querySelectorAll('button:not([disabled]), input:not([disabled]), select, textarea, [href], [tabindex]:not([tabindex="-1"])')];
             if (!focusables.length) return;
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
@@ -490,27 +564,29 @@
             || wrap.querySelector('button')?.focus();
         return wrap;
     }
-    function showSecretDialog(title, endpointName, url, secret) {
+    function showSecretDialog(title, endpointName, url, secret, urlLabel = 'Inbound URL') {
         const wrap = openDialog(`
             <h4 id="whSecretTitle"><i class="fas fa-lock" aria-hidden="true"></i> ${escapeHtml(title)}</h4>
             <p class="jv-wh-warn" role="alert"><strong>Copy this secret now — it is shown only once.</strong>
             Store it somewhere safe. Anyone with this secret can sign events as this endpoint.
             If you lose it, rotate the secret to get a new one.</p>
-            ${endpointName ? `<p class="jv-wh-meta">Endpoint: <strong>${escapeHtml(endpointName)}</strong></p>` : ''}
-            ${url ? `<label class="jv-wh-dialog-label" for="whSecretUrl">Inbound URL</label>
+            ${endpointName ? `<p class="jv-wh-meta">${escapeHtml(urlLabel === 'Inbound URL' ? 'Endpoint' : 'Subscription')}: <strong>${escapeHtml(endpointName)}</strong></p>` : ''}
+            ${url ? `<label class="jv-wh-dialog-label" for="whSecretUrl">${escapeHtml(urlLabel)}</label>
             <div class="jv-wh-url"><code id="whSecretUrl">${escapeHtml(url)}</code>
             <button type="button" class="btn btn-outline btn-sm jv-wh-btn" data-wh-action="copy-dialog-url">Copy URL</button></div>` : ''}
             <label class="jv-wh-dialog-label" for="whSecretValue">Signing secret</label>
             <div class="jv-wh-url"><code id="whSecretValue" data-wh-secret></code>
             <button type="button" class="btn btn-primary btn-sm jv-wh-btn" data-wh-action="copy-secret" data-wh-dialog-initial>Copy secret</button></div>
-            <p class="jv-wh-note"><strong>Never send this secret itself.</strong> For each inbound request, compute <code>HMAC-SHA256(secret, timestamp + '.' + rawBody)</code> as hex and send it as <code>x-jevexa-signature: sha256=&lt;hex&gt;</code> with <code>x-jevexa-timestamp</code> (Unix seconds). Outbound events from JEVEXA are signed the same way — verify them with this secret.</p>
+            <p class="jv-wh-note"><strong>Never send this secret itself.</strong> ${urlLabel === 'Inbound URL'
+                ? `For each inbound request, compute <code>HMAC-SHA256(secret, timestamp + '.' + rawBody)</code> as hex and send it as <code>x-jevexa-signature: sha256=&lt;hex&gt;</code> with <code>x-jevexa-timestamp</code> (Unix seconds).`
+                : `JEVEXA signs every outbound event with this secret: verify <code>x-jevexa-signature: sha256=&lt;hex&gt;</code> equals <code>HMAC-SHA256(secret, x-jevexa-timestamp + '.' + rawBody)</code> before trusting the event.`}</p>
             <div class="jv-wh-form-actions">
                 <button type="button" class="btn btn-outline jv-wh-btn" data-wh-action="close-dialog">I saved it — close</button>
             </div>`, 'whSecretTitle');
         // Set via textContent so the secret never passes through innerHTML.
         wrap.querySelector('[data-wh-secret]').textContent = secret;
         wrap.querySelector('[data-wh-action="copy-secret"]').addEventListener('click', () => copyText(secret, 'Secret copied. Store it safely.'));
-        if (url) wrap.querySelector('[data-wh-action="copy-dialog-url"]').addEventListener('click', () => copyText(url, 'Inbound URL copied.'));
+        if (url) wrap.querySelector('[data-wh-action="copy-dialog-url"]').addEventListener('click', () => copyText(url, `${urlLabel} copied.`));
     }
     function showConfirmDialog({ title, body, confirmLabel, onConfirm }) {
         const wrap = openDialog(`
@@ -527,6 +603,44 @@
         });
     }
 
+    function showEditDialog(kind, item) {
+        const isEndpoint = kind === 'endpoint';
+        const wrap = openDialog(`
+            <h4 id="whEditTitle">${isEndpoint ? 'Edit endpoint' : 'Edit subscription'}</h4>
+            <form id="whEditForm" class="jv-wh-form" novalidate>
+                <label for="whEditName">${isEndpoint ? 'Endpoint name' : 'Subscription name'}</label>
+                <input id="whEditName" class="crm-input jv-wh-input" type="text" maxlength="80" required value="${escapeHtml(item.name || '')}" autocomplete="off" data-wh-dialog-initial>
+                ${isEndpoint ? '' : `<label for="whEditUrl">Destination URL (HTTPS only)</label>
+                <input id="whEditUrl" class="crm-input jv-wh-input" type="url" inputmode="url" required value="${escapeHtml(item.url || '')}" autocomplete="off" spellcheck="false">`}
+                ${eventCheckboxesHtml('edit', itemEvents(item))}
+                <p class="jv-wh-form-error" data-wh-form-error role="alert" hidden></p>
+                <div class="jv-wh-form-actions">
+                    <button type="submit" class="btn btn-primary jv-wh-btn">Save changes</button>
+                    <button type="button" class="btn btn-outline jv-wh-btn" data-wh-action="close-dialog">Cancel</button>
+                </div>
+            </form>`, 'whEditTitle');
+        wrap.querySelector('#whEditForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const name = form.querySelector('#whEditName').value.trim();
+            const events = selectedEvents(form, 'edit');
+            if (!name) return formError(form, 'Give it a name first.');
+            if (!events.length) return formError(form, 'Choose at least one event type.');
+            const body = { name, event_types: events, eventTypes: events };
+            if (!isEndpoint) {
+                const url = form.querySelector('#whEditUrl').value.trim();
+                const urlError = validateHttpsUrl(url);
+                if (urlError) return formError(form, urlError);
+                body.url = url;
+            }
+            formError(form, '');
+            const result = await mutate('edit',
+                () => api(`${isEndpoint ? API.endpoints : API.outbound}/${encodeURIComponent(item.id)}`, { method: 'PATCH', body }),
+                'Changes saved.');
+            if (result) { closeDialog(); loadAll(); }
+        });
+    }
+
     /* ------------------------------------------------ actions */
     function formError(form, msg) {
         const el = form.querySelector('[data-wh-form-error]');
@@ -538,7 +652,14 @@
         try { url = new URL(raw); } catch { return 'Enter a valid URL, for example https://example.com/hooks/jevexa.'; }
         if (url.protocol !== 'https:') return 'Destination must use HTTPS. Plain http:// URLs are not accepted.';
         if (url.username || url.password) return 'Remove the username/password from the URL.';
-        if (!url.hostname.includes('.')) return 'Enter a public hostname, for example example.com.';
+        const host = url.hostname.toLowerCase().replace(/\.+$/, '');
+        if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return FRIENDLY_ERRORS.unsafe_url;
+        const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+        if (ipv4) {
+            const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+            if (a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)) return FRIENDLY_ERRORS.unsafe_url;
+        }
+        if (!host.includes('.')) return 'Enter a public hostname, for example example.com.';
         return '';
     }
 
@@ -552,7 +673,7 @@
                 api(API.endpoints),
                 api(API.outbound),
                 api(API.usage).catch(() => null),
-                api(API.deliveries).catch(err => {
+                api(deliveriesPath()).catch(err => {
                     if (err.status === 503) throw err;
                     return { deliveries: [] };
                 })
@@ -560,6 +681,7 @@
             state.endpoints = pickList(eps, ['endpoints', 'items']);
             state.outbound = pickList(obs, ['outbound', 'subscriptions', 'items']);
             state.deliveries = pickList(dels, ['deliveries', 'items']);
+            state.deliveryTotal = Number.isFinite(Number(dels?.total ?? dels?.count)) ? Number(dels.total ?? dels.count) : null;
             state.usage = usage?.usage || null;
             renderReady();
         } catch (err) {
@@ -569,14 +691,22 @@
         }
     }
 
+    function deliveriesPath() {
+        const params = new URLSearchParams();
+        if (state.deliveryStatus) params.set('status', state.deliveryStatus);
+        params.set('limit', String(state.deliveryLimit));
+        params.set('offset', String(state.deliveryOffset));
+        return `${API.deliveries}?${params.toString()}`;
+    }
     async function refreshDeliveries() {
         try {
-            const dels = await api(API.deliveries);
+            const dels = await api(deliveriesPath());
             state.deliveries = pickList(dels, ['deliveries', 'items']);
+            state.deliveryTotal = Number.isFinite(Number(dels?.total ?? dels?.count)) ? Number(dels.total ?? dels.count) : null;
             if (state.mode === 'ready') renderReady();
         } catch (err) {
             if (err.status === 503 || err.code === 'webhooks_not_enabled') renderFlagOff();
-            else announce('Could not refresh the delivery log.');
+            else announce(`Could not refresh the delivery log. ${friendlyError(err)}`);
         }
     }
 
@@ -590,7 +720,7 @@
         } catch (err) {
             if (err.status === 503 || err.code === 'webhooks_not_enabled') { renderFlagOff(); return null; }
             if (err.status === 401) { renderGate(); return null; }
-            const msg = err.message && err.message !== 'signed_out' ? err.message : 'That action failed. Please try again.';
+            const msg = friendlyError(err);
             window.showToast?.(msg);
             announce(msg);
             return null;
@@ -600,6 +730,16 @@
     }
 
     function bindForms() {
+        state.mount.querySelector('[data-wh-delivery-status]')?.addEventListener('change', e => {
+            state.deliveryStatus = e.currentTarget.value;
+            state.deliveryOffset = 0;
+            refreshDeliveries();
+        });
+        state.mount.querySelector('[data-wh-delivery-limit]')?.addEventListener('change', e => {
+            state.deliveryLimit = Number(e.currentTarget.value) || 25;
+            state.deliveryOffset = 0;
+            refreshDeliveries();
+        });
         const inboundForm = state.mount.querySelector('#whInboundForm');
         inboundForm?.addEventListener('submit', async e => {
             e.preventDefault();
@@ -612,7 +752,7 @@
                 () => api(API.endpoints, { method: 'POST', body: { name, event_types: events, eventTypes: events, email_draft_enabled: emailDraftPref(), emailDraftEnabled: emailDraftPref() } }));
             if (!created) return;
             const ep = pickItem(created, ['endpoint', 'item']);
-            const secret = ep.secret || created.secret || '';
+            const secret = pickSecret(created, ep);
             await loadAll();
             if (secret) showSecretDialog('Endpoint created', ep.name || name, inboundUrl(ep), secret);
             else { window.showToast?.('Endpoint created.'); announce('Endpoint created.'); }
@@ -630,9 +770,13 @@
             if (!events.length) return formError(outboundForm, 'Choose at least one event type.');
             formError(outboundForm, '');
             const created = await mutate('create-outbound',
-                () => api(API.outbound, { method: 'POST', body: { name, url, event_types: events, eventTypes: events } }),
-                'Subscription created.');
-            if (created) await loadAll();
+                () => api(API.outbound, { method: 'POST', body: { name, url, event_types: events, eventTypes: events } }));
+            if (!created) return;
+            const ob = pickItem(created, ['subscription', 'outbound', 'item']);
+            const secret = pickSecret(created, ob);
+            await loadAll();
+            if (secret) showSecretDialog('Subscription created', ob.name || name, ob.url || url, secret, 'Destination URL');
+            else { window.showToast?.('Subscription created.'); announce('Subscription created.'); }
         });
     }
 
@@ -688,6 +832,49 @@
                 .then(r => { if (r) loadAll(); });
             return;
         }
+        if (action === 'edit-endpoint' || action === 'edit-outbound') {
+            const isEndpoint = action === 'edit-endpoint';
+            const item = (isEndpoint ? state.endpoints : state.outbound).find(x => String(x.id) === String(id));
+            if (item) showEditDialog(isEndpoint ? 'endpoint' : 'outbound', item);
+            return;
+        }
+        if (action === 'deliveries-prev') {
+            state.deliveryOffset = Math.max(0, state.deliveryOffset - state.deliveryLimit);
+            refreshDeliveries();
+            return;
+        }
+        if (action === 'deliveries-next') {
+            state.deliveryOffset += state.deliveryLimit;
+            refreshDeliveries();
+            return;
+        }
+        if (action === 'retry-delivery') {
+            btn.disabled = true;
+            mutate('retry-delivery',
+                () => api(`${API.deliveries}/${encodeURIComponent(id)}/retry`, { method: 'POST', body: {} }),
+                'Retry queued. Refresh the log in a moment to see the result.')
+                .then(r => { btn.disabled = false; if (r) refreshDeliveries(); });
+            return;
+        }
+        if (action === 'rotate-outbound') {
+            const ob = state.outbound.find(x => String(x.id) === String(id));
+            showConfirmDialog({
+                title: 'Rotate signing secret?',
+                body: `A new secret will be created for "${ob?.name || 'this subscription'}" and the old secret will stop working immediately. Update your receiver's verification secret right after rotating.`,
+                confirmLabel: 'Rotate secret',
+                onConfirm: async () => {
+                    const result = await mutate('rotate-outbound',
+                        () => api(`${API.outbound}/${encodeURIComponent(id)}/rotate`, { method: 'POST', body: {} }));
+                    if (!result) return;
+                    const item = pickItem(result, ['subscription', 'outbound', 'item']);
+                    const secret = pickSecret(result, item);
+                    await loadAll();
+                    if (secret) showSecretDialog('New signing secret', ob?.name, ob?.url || item.url || '', secret, 'Destination URL');
+                    else window.showToast?.('Secret rotated.');
+                }
+            });
+            return;
+        }
         if (action === 'rotate') {
             const ep = state.endpoints.find(x => String(x.id) === String(id));
             showConfirmDialog({
@@ -699,7 +886,7 @@
                         () => api(`${API.endpoints}/${encodeURIComponent(id)}/rotate`, { method: 'POST', body: {} }));
                     if (!result) return;
                     const item = pickItem(result, ['endpoint', 'item']);
-                    const secret = item.secret || result.secret || '';
+                    const secret = pickSecret(result, item);
                     await loadAll();
                     if (secret) showSecretDialog('New signing secret', ep?.name, inboundUrl(ep || item), secret);
                     else window.showToast?.('Secret rotated.');
@@ -730,7 +917,7 @@
             mutate('test', async () => {
                     const r = await api(`${API.outbound}/${encodeURIComponent(id)}/test`, { method: 'POST', body: { event_type: 'test.ping' } });
                     const status = r?.delivery?.status;
-                    if (status === 'quota_paused') throw new Error('Monthly webhook quota reached — test paused until next month. No credits used.');
+                    if (status === 'quota_paused') throw new Error(FRIENDLY_ERRORS.quota_paused);
                     if (status !== 'delivered') throw new Error('Test event was not delivered. Check the delivery log below.');
                     return r;
                 }, 'Test event sent. Check the delivery log below.')
@@ -765,9 +952,13 @@
         state.outbound = [];
         state.deliveries = [];
         state.usage = null;
+        state.deliveryStatus = '';
+        state.deliveryOffset = 0;
+        state.deliveryTotal = null;
         state.owner = 'guest';
         if (state.mount) renderGate();
     }
+    window.jevexaWebhooksReset = resetOnLogout;
 
     window.addEventListener('jevexa:auth-changed', event => {
         const next = event.detail?.user?.id || 'guest';
@@ -778,8 +969,11 @@
         state.outbound = [];
         state.deliveries = [];
         state.usage = null;
+        state.deliveryStatus = '';
+        state.deliveryOffset = 0;
+        state.deliveryTotal = null;
         if (state.mount) loadAll();
     });
 
-    window.JEVEXA_WEBHOOKS = { init, refresh: loadAll, resetOnLogout, EVENT_TYPES };
+    window.JEVEXA_WEBHOOKS = { init, refresh: loadAll, resetOnLogout, EVENT_TYPES, _test: { friendlyError, pickSecret, validateHttpsUrl } };
 })();

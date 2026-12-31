@@ -104,7 +104,8 @@ test("Round5 OCR: single-line Vendor: label extracts clean vendor", async () => 
     globalThis.fetch = originalFetch;
   }
   const ocrJs = await read("ocr.js");
-  assert.match(ocrJs, /\\b\(\?:from\|vendor\|company\|merchant\|seller\)\\s\*:\\s\*/);
+  // r150: vendor label alternatives extended (dukaandaar/dukandar) for Roman Urdu.
+  assert.match(ocrJs, /\\b\(\?:from\|vendor\|company\|merchant\|seller\|dukaandaar\|dukandar\)\\s\*:\\s\*/);
 });
 
 test("Round5 social: snippet never dangles currency, calendar starts today", async () => {
@@ -112,7 +113,10 @@ test("Round5 social: snippet never dangles currency, calendar starts today", asy
   const workerJs = await read("worker.js");
   // Repeated strip loop in both snippet formatters.
   assert.match(socialJs, /while \(snippet !== prev\)/);
-  assert.match(workerJs, /while \(snippet !== prev\)/);
+  // r150: the server snippet formatter moved into the shared
+  // social-copy.mjs generator (one implementation, frontend + server).
+  assert.match(await read("social-copy.mjs"), /while \(snippet !== prev\)/);
+  assert.match(workerJs, /buildLocalSocialDraft/);
   // Calendar first slot is today.
   assert.match(socialJs, /slotDate\.setDate\(slotDate\.getDate\(\) \+ index\);/);
   assert.match(socialJs, /index === 0 \? 'Today'/);
@@ -127,7 +131,7 @@ test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing
   const index = await read("index.html");
   assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
   assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
-  assert.match(index, /\?v=r150-20261231/);
+  assert.match(index, /\?v=r151-20261231/);
   assert.doesNotMatch(index, /\?v=r4-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);

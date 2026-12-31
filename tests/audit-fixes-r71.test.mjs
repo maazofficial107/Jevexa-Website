@@ -29,10 +29,13 @@ test('r71: social sample draft is labelled until user generates', () => {
 });
 
 test('r71: social fallback names concrete facts, hashtags spaced', () => {
-  const social = read('social.js');
+  // r150: the local fallback lives in shared social-copy.mjs (worker +
+  // client); the Free bullet uses the localized frame label.
+  const social = read('social-copy.mjs');
   assert.match(social, /firstCountMatch/);
-  assert.match(social, /• Free:/);
+  assert.match(social, /detailBullets\.push\(`• \$\{L\.free\}: \$\{freePhrase\}/);
   assert.match(social, /announcementOpener/);
+  assert.match(read('social.js'), /buildLocalSocialDraft/);
   const css = read('flagship.css');
   assert.match(css, /#socialHashtags\{display:inline-flex;flex-wrap:wrap;gap:6px/);
 });
@@ -97,6 +100,6 @@ test('r71: boost/checkout unready state is honest, not "coming soon"', () => {
 });
 
 test('r71: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r150-20261231"/);
-  assert.match(read('index.html'), /r150-20261231/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r151-20261231"/);
+  assert.match(read('index.html'), /r151-20261231/);
 });

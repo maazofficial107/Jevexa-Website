@@ -627,7 +627,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
         render(mount, opts) {
           window.__checks.push(opts.action);
           if (window.__checks.length === 1) document.querySelector('#securityCheckDialog button').click();
-          else if (window.__checks.length === 3) opts['expired-callback']();
+          else if (window.__checks.length >= 3 && window.__checks.length <= 7) setTimeout(() => opts['expired-callback'](), 0); // NEW-01: async like real Turnstile; draft send expires x3 (recreate x2, terminal), later sends get a token
           else opts.callback('chat-proof');
           return 'fixture-id';
         },
@@ -638,7 +638,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       input.value = 'Keep this draft';
       input.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
-      for (let i = 0; i < 100 && window.__checks.length < 4; i++) await new Promise(r => setTimeout(r, 25));
+      for (let i = 0; i < 100 && window.__checks.length < 8; i++) await new Promise(r => setTimeout(r, 25));
       // Failed bubble + Retry keep the message; composer stays empty so
       // the text never appears in both places (audit 2026-12-25).
       let failedBubble = null;
@@ -654,7 +654,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
         checks: window.__checks };
     })()`);
     assert.deepEqual(challenge, { disabled: true, cancelled: true, draft: "", failedKept: true, retryOffered: true, closed: true,
-      checks: ["chat", "removed", "chat", "removed"] });
+      checks: ["chat", "removed", "chat", "removed", "chat", "removed", "chat", "removed"] }); // cancel, then expired x3 (initial + 2 recreations) terminal
     assert.deepEqual(chatProofs, []);
     await cdp.eval('new Promise(r => setTimeout(r, 400))');
     await cdp.eval(`
@@ -708,7 +708,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.equal(await cdp.eval(`(() => {
       window.JEVEXA_SUPABASE_CONFIG.turnstileEnabled = false;
       delete window.turnstile;
-      return window.__checks.length === 6 && !document.getElementById('securityCheckDialog') &&
+      return window.__checks.length === 10 && // NEW-01: 8 challenge checks + clean send render/remove !document.getElementById('securityCheckDialog') &&
         ![JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(s => s.includes('chat-proof'));
     })()`), true);
 

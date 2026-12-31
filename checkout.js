@@ -857,9 +857,11 @@
                         show('Creating your secure guest checkout…');
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
-                            show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r159-20261231');
-                            turnstileToken = await mod.requestTurnstileToken('auth');
+                            // QA-N06: no routine verifying text; the
+                            // dialog itself is the visible check, with
+                            // checkout-context copy (NEW-01).
+                            const mod = await import('/assets/js/turnstile.min.js?v=r160-20261231');
+                            turnstileToken = await mod.requestTurnstileToken('auth', undefined, { context: 'checkout' });
                             show('Creating your secure guest checkout…');
                         }
                         const guestRes = await fetch('/api/billing/guest-checkout', {
@@ -942,7 +944,9 @@
                     location.assign(data.checkoutUrl);
                 } catch (e) {
                     track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'error' });
-                    show(e.name === 'TimeoutError' ? 'Checkout timed out. Please try again.' :
+                    show(e?.code === 'turnstile_cancelled'
+                        ? "Security check cancelled — your details are kept. Continue to checkout again when you're ready."
+                        : e.name === 'TimeoutError' ? 'Checkout timed out. Please try again.' :
                         e instanceof TypeError ? 'Could not connect. Check your connection and retry.' : e.message);
                     busy = false;
                     render();

@@ -2938,8 +2938,7 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
 }
-/* r150: never stretch/balloon in the flex-column form during loading. */
-#contentGenerate { min-height: 48px; flex: 0 0 auto; }
+#contentGenerate { min-height: 48px; }
 #contentGenerate:disabled,
 .content-output-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 #contentStatus {
@@ -2983,9 +2982,7 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     overflow-wrap: anywhere;
 }
 #contentOutput:empty::before {
-    /* r150: text comes from data-empty-text so i18n.js can translate it
-       (CSS content strings are invisible to the dictionary engine). */
-    content: attr(data-empty-text, "Your generated content will appear here.");
+    content: "Your generated content will appear here.";
     color: var(--text-muted);
 }
 /* Continuous Color-Changing Animation for all 'Try ... ->' Action Links */
@@ -14355,3 +14352,144 @@ body #settingsPanel.flagship-settings {
     }
 }
 
+
+/* OCR r150: attach-only flow, honest limits, sample/stale guards */
+.ocr-file-badge-info span {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.ocr-file-preview {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    flex-shrink: 0;
+}
+.ocr-file-preview[hidden] { display: none !important; }
+.ocr-text-counter {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #94a3b8;
+    text-align: right;
+}
+.ocr-text-counter.is-over-limit { color: #f87171; font-weight: 600; }
+.ocr-storage-note {
+    margin: 6px 0 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #94a3b8;
+}
+.ocr-source-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    font-size: 12.5px;
+    color: #fde68a;
+}
+.ocr-source-choice[hidden] { display: none !important; }
+.ocr-status-pill.status-overdue {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+}
+#ocrExtractBtn {
+    flex: 0 0 auto;
+    align-self: stretch;
+    white-space: normal;
+    min-height: 44px;
+}
+.ocr-dropzone:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+@media print {
+    #ocrWorkspace,
+    #ocrWorkspace * {
+        visibility: visible;
+    }
+    #ocrWorkspace {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #ffffff !important;
+        color: #0f172a !important;
+    }
+    #ocrWorkspace .tool-pane-setup,
+    #ocrWorkspace .workspace-top-bar,
+    #ocrWorkspace .ocr-tabs,
+    #ocrWorkspace .ocr-actions-bar {
+        display: none !important;
+    }
+    #ocrResultCard {
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #0f172a !important;
+        box-shadow: none !important;
+    }
+    #ocrResultCard * { color: #0f172a !important; }
+}
+/* r150 Social Media Assistant fixes (design unchanged) */
+#socialWorkspace .social-input-count {
+    float: right;
+    font-size: 11px;
+    font-weight: 600;
+    color: #94a3b8;
+    letter-spacing: 0;
+}
+#socialWorkspace .social-hooks-empty {
+    font-size: 12.5px;
+    color: #94a3b8;
+    margin: 0;
+}
+#socialWorkspace .social-char-count.is-over-limit { color: #ef4444; }
+#socialWorkspace .social-cal-entry-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+#socialWorkspace .social-cal-entry:focus-visible {
+    outline: 2px solid #a855f7;
+    outline-offset: 2px;
+}
+#socialWorkspace .social-calendar-note {
+    font-size: 12px;
+    color: #fbbf24;
+    margin: 10px 0 0;
+}
+/* Copy/Export/Add buttons must never balloon after click (live bug r149):
+   keep them content-sized in the actions bar on desktop. */
+#socialWorkspace .ocr-actions-bar .btn {
+    flex: 0 1 auto;
+    align-self: center;
+    width: auto;
+    height: auto;
+}
+#socialWorkspace .social-schedule-date-label input[type="time"] {
+    min-height: 40px;
+    padding: 8px 10px;
+}
+/* iOS Safari auto-zooms focused inputs under 16px — mobile inputs/selects
+   in the Social workspace render at 16px (desktop r146 sizing unchanged). */
+@media (max-width: 767px) {
+    body #socialWorkspace select,
+    body #socialWorkspace input[type="text"],
+    body #socialWorkspace input[type="date"],
+    body #socialWorkspace input[type="time"],
+    body #socialWorkspace textarea {
+        font-size: 16px;
+    }
+    #socialWorkspace .ocr-actions-bar .btn {
+        flex: 1 1 calc(50% - 4px);
+    }
+}

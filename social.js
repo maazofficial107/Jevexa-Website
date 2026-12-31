@@ -1,8 +1,21 @@
-import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from './social-copy.mjs';
+import {
+    extractSocialCues, buildLocalSocialDraft, canonicalSocialPlatform,
+    socialPlatformLimit, socialHashtagCap, capSocialHashtags, countSocialChars,
+    composedSocialText, normalizeSocialHooks, validateScheduleDate,
+    buildCalendarEntry, calendarEntryComposed, isDuplicateCalendarEntry,
+    removeCalendarEntry, updateCalendarEntry, calendarCsvText,
+    applyHookToBody, socialDraftUseState, serializeSocialDraft, parseSocialDraft,
+    SOCIAL_TOPIC_MAX, SOCIAL_CTA_MAX
+} from './social-copy.mjs';
 /**
  * JEVEXA AI Studio - Social Media Assistant Workspace Controller
  * Handles viral hooks generation, platform-optimized post drafts, hashtag sets,
  * optimal posting times, interactive Content Calendar (Week & Month views), and schedule export.
+ * r150: sample inertness, composed character counting against canonical
+ * platform limits, full-copy calendar with edit/delete/dedupe, draft
+ * autosave/restore, honest timeout/settlement messaging with a stable
+ * idempotency requestId per generation intent, Roman Urdu/Urdu local
+ * fallback (shared with the server via social-copy.mjs).
  */
 (() => {
     'use strict';
@@ -11,6 +24,9 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
     const scopedKey = key => `${key}:${workspaceOwner}`;
 
     if (window.JEVEXA_SOCIAL) return; // single authoritative calendar handler
+
+    const t = (source, params) => (typeof window.JEVEXA_I18N?.t === 'function'
+        ? window.JEVEXA_I18N.t(source, params) : source);
 
     const bindSafe = (target, type, handler, options) => {
         if (!target) return;
@@ -44,9 +60,10 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
     }
 
     const CALENDAR_STORAGE_KEY = 'jevexa_social_calendar_cache';
+    const DRAFT_STORAGE_KEY = 'jevexa_social_draft_cache';
 
-    // Local calendar date (YYYY-MM-DD) — never toISOString(), which is UTC
-    // and shifts the date back a day in Asia/Karachi mornings.
+    // Local calendar date (YYYY-MM-DD) — never UTC-derived, which shifts
+    // the date back a day in Asia/Karachi mornings.
     function localDateKey(date = new Date()) {
         const d = new Date(date);
         const pad = n => String(n).padStart(2, '0');
@@ -67,11 +84,21 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         if (!dateMatch) return null;
         const isSeed = /^cal_\d+$/.test(String(entry.id || ''))
             || /Unified credit wallet metering|Stop paying 6 different AI subscriptions|Product launch teaser/i.test(String(entry.content || ''));
+        const hashtags = Array.isArray(entry.hashtags)
+            ? entry.hashtags.filter(tag => typeof tag === 'string') : [];
+        const content = String(entry.content || '');
         return {
             id: entry.id || generateUuid(),
             platform: String(entry.platform || 'linkedin').toLowerCase(),
-            content: String(entry.content || ''),
+            content,
+            hashtags,
+            composed_content: typeof entry.composed_content === 'string' && entry.composed_content.trim()
+                ? entry.composed_content
+                : [content.trim(), hashtags.join(' ')].filter(Boolean).join('\n\n'),
             scheduledFor: dateMatch[1],
+            scheduledTime: /^\d{2}:\d{2}$/.test(String(entry.scheduledTime || '')) ? String(entry.scheduledTime) : '',
+            cta: String(entry.cta || ''),
+            best_time: String(entry.best_time || ''),
             status: entry.status || 'Draft',
             is_sample: entry.is_sample === true || isSeed
         };
@@ -103,28 +130,35 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         } catch (_) {}
     }
 
+    function sampleCalendar() {
+        return [
+            buildCalendarEntry({
+                id: 'cal_1', platform: 'linkedin',
+                body: 'Launching an AI tool stack should accelerate your team, not create more friction. Here is how we solved unified credit wallet metering across 10 business tools...',
+                hashtags: ['#BusinessAI', '#Productivity'],
+                scheduledFor: localDateKeyPlusDays(1), status: 'Scheduled', isSample: true
+            }),
+            buildCalendarEntry({
+                id: 'cal_2', platform: 'twitter',
+                body: 'Stop paying 6 different AI subscriptions. Unified credit wallet metering is the future of enterprise software efficiency.',
+                hashtags: ['#SaaS'],
+                scheduledFor: localDateKeyPlusDays(3), status: 'Draft', isSample: true
+            })
+        ];
+    }
+
     const state = {
         currentPost: null,
-        scheduledCalendar: loadCachedCalendar() || [
-            {
-                id: 'cal_1',
-                platform: 'linkedin',
-                content: 'Launching an AI tool stack should accelerate your team, not create more friction. Here is how we solved unified credit wallet metering across 10 business tools...',
-                scheduledFor: localDateKeyPlusDays(1),
-                status: 'Scheduled',
-                is_sample: true
-            },
-            {
-                id: 'cal_2',
-                platform: 'twitter',
-                content: 'Stop paying 6 different AI subscriptions. Unified credit wallet metering is the future of enterprise software efficiency.',
-                scheduledFor: localDateKeyPlusDays(3),
-                status: 'Draft',
-                is_sample: true
-            }
-        ],
+        scheduledCalendar: loadCachedCalendar() || sampleCalendar(),
         calendarView: 'week',
-        isGenerating: false
+        isGenerating: false,
+        editingCalendarId: null,
+        // Stable idempotency: one requestId per generation intent, reused
+        // on retry after timeout/unconfirmed settlement (never double-charge).
+        pendingRequest: null,
+        undoSnapshot: null,
+        lastGeneratedBody: '',
+        sampleConverted: false
     };
 
     // DOM Elements
@@ -133,10 +167,12 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
 
     const form = document.getElementById('socialForm');
     const topicInput = document.getElementById('socialTopic');
+    const topicCountEl = document.getElementById('socialTopicCount');
     const platformSelect = document.getElementById('socialPlatform');
     const toneSelect = document.getElementById('socialTone');
     const goalSelect = document.getElementById('socialGoal');
     const ctaInput = document.getElementById('socialCta');
+    const ctaCountEl = document.getElementById('socialCtaCount');
     const presetSelect = document.getElementById('socialPresetSelect');
     const generateBtn = document.getElementById('socialGenerateBtn');
     const statusEl = document.getElementById('socialStatus');
@@ -152,6 +188,7 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
 
     // Preview actions
     const scheduleDateInput = document.getElementById('socialScheduleDate');
+    const scheduleTimeInput = document.getElementById('socialScheduleTime');
     const copyPostBtn = document.getElementById('socialCopyPostBtn');
     const exportDraftBtn = document.getElementById('socialExportDraftBtn');
     const addToCalendarBtn = document.getElementById('socialAddToCalendarBtn');
@@ -187,7 +224,8 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
 
     const DEFAULT_POST = {
         // Pre-filled preview only: always labelled "Sample" in the UI until
-        // the user generates their own draft.
+        // the user generates their own draft. Inert: Copy/Export/Calendar
+        // are blocked while the body is still the untouched sample.
         is_sample: true,
         platform: 'linkedin',
         platform_limit: 3000,
@@ -201,6 +239,7 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         best_time: 'Mid-morning in your audience\'s local time (Tue–Thu)',
         strategy_tip: 'Ask an open-ended question in the final line to invite thoughtful replies from your audience.'
     };
+    DEFAULT_POST.sample_body = DEFAULT_POST.post_body;
 
     const PRESETS = {
         product_launch: {
@@ -233,9 +272,10 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         }
     };
 
-    function capitalizeSentence(str = '') {
-        const s = String(str || '').trim();
-        return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    function setStatus(message, kind = 'info') {
+        if (!statusEl) return;
+        statusEl.textContent = message;
+        statusEl.className = `social-status-msg ${kind}`;
     }
 
     // An explicit weekday in the brief (e.g. "opens Saturday") wins over the
@@ -253,169 +293,16 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
     }
 
     function deterministicClientSocial(topic, platform, tone, goal, cta) {
-        const normPlatform = (platform || 'linkedin').toLowerCase();
-        const normTone = (tone || 'professional').toLowerCase();
-        const cues = extractSocialCues(topic);
-        // The CTA is part of the caption: strip echoed instructions and any
-        // word the user told us not to mention from it too.
-        const cleanedCta = removeExcludedTerms(
-            stripPromptInstructions((cta || '').trim(), {
-                terms: cues.excludedTerms,
-                noHashtags: cues.noHashtags,
-                noEmojis: cues.noEmojis
-            }),
-            cues.excludedTerms
-        );
-        const normCta = cleanedCta || 'Let us know what you think in the comments!';
-        const cleanTopic = cues.clean;
-        const capTopic = capitalizeSentence(cleanTopic);
-        const topicSnippet = formatTopicSnippet(cleanTopic, 54);
-        const isCasual = normTone === 'casual' || normTone === 'storytelling' || normTone === 'friendly';
-        const normGoal = (goal || 'engagement').toLowerCase();
-        // Stable per-input variation: same prompt -> same draft, different
-        // prompts/tones/goals -> different structure instead of one template.
-        let seed = 0;
-        for (const ch of `${cleanTopic}|${normTone}|${normGoal}|${normPlatform}`) {
-            seed = ((seed * 31) + ch.charCodeAt(0)) >>> 0;
-        }
-        const variant = seed % 3;
-        const sentence = (t) => /[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`;
-        const topicSentence = sentence(capTopic);
-
-        // Pull the concrete facts out of the brief so hooks and detail
-        // bullets can name them instead of repeating the whole sentence.
-        // Facts are copied verbatim; nothing is invented.
-        const timeMatch = cleanTopic.match(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i);
-        const timePhrase = timeMatch ? timeMatch[0].replace(/\s+/g, '').toLowerCase() : '';
-        const firstCountMatch = cleanTopic.match(/\bfirst\s+(\d+)\s+([a-z]+)/i);
-        const freeMatch = cleanTopic.match(/\bfree\s+([a-z][a-z\s]{2,40}?)(?=\s+for\b|[.,;!?]|$)/i);
-        const priceMatch = cleanTopic.match(/(?:Rs\.?|PKR|[$€£])\s*[\d,]+(?:\.\d+)?/i);
-        const opensMatch = cleanTopic.match(/\bopens?\b/i);
-        const whenPhrase = [cues.dayPhrase, timePhrase ? `at ${timePhrase}` : ''].filter(Boolean).join(' ');
-        const freePhrase = freeMatch ? `free ${freeMatch[1].trim()}` : '';
-        const firstPhrase = firstCountMatch ? `first ${firstCountMatch[1]} ${firstCountMatch[2]}` : '';
-
-        const hookList = [
-            {
-                text: whenPhrase && freePhrase
-                    ? `${whenPhrase} — ${freePhrase}${firstPhrase ? ` for the ${firstPhrase}` : ''}.`
-                    : whenPhrase
-                        ? `${whenPhrase}: ${topicSnippet} — see you there.`
-                        : cues.dayPhrase && cues.location
-                            ? `${cues.dayPhrase} in ${cues.location}: ${topicSentence}`
-                            : topicSentence,
-                label: 'Direct Announcement'
-            },
-            {
-                text: firstPhrase && freePhrase
-                    ? `Be one of the ${firstPhrase} — ${freePhrase} ${whenPhrase ? `(${whenPhrase})` : 'on the day'}.`
-                    : cues.audience
-                        ? `${capitalizeSentence(cues.audience)}${cues.location ? ` in ${cues.location}` : ''} — this one is for you.`
-                        : (cues.location
-                            ? `${cues.location}, take note: ${topicSnippet} — details below.`
-                            : `Worth a look: ${topicSnippet} — details below.`),
-                label: 'Audience Focus'
-            },
-            {
-                text: /\?$/.test(normCta)
-                    ? normCta
-                    : (isCasual
-                        ? `Quick update${cues.location ? ` from ${cues.location}` : ''} — details below!`
-                        : normGoal === 'clicks'
-                            ? `${topicSnippet} — details below.`
-                            : 'What are your thoughts on this?'),
-                label: 'Conversation Starter'
-            }
-        ];
-
-        const detailBullets = [];
-        if (whenPhrase) detailBullets.push(`• When: ${whenPhrase}`);
-        if (cues.location) detailBullets.push(`• Where: ${cues.location}`);
-        if (freePhrase) detailBullets.push(`• Free: ${freePhrase}${firstPhrase ? ` for the ${firstPhrase}` : ''}`);
-        if (priceMatch) detailBullets.push(`• Price: ${priceMatch[0].replace(/\s+/g, ' ')}`);
-        if (cues.audience) detailBullets.push(`• For ${cues.audience}`);
-        if (!detailBullets.length) detailBullets.push(`• ${topicSnippet}`);
-
-        // Announcement-style opener for opening/launch briefs so the draft
-        // reads like a post, not a copy of the brief. Facts stay verbatim.
-        const announcementOpener = opensMatch && whenPhrase
-            ? `${whenPhrase} — we open our doors${cues.location ? ` in ${cues.location}` : ''}!`
-            : '';
-
-        // Framing varies by variant/tone/goal; the user's own wording above
-        // stays intact and no offer, metric, or brand line is added.
-        const leadIns = isCasual
-            ? ['', 'Quick update — ', 'Some news to share: ']
-            : normGoal === 'awareness'
-                ? ['', 'An update worth sharing: ', 'Now sharing: ']
-                : ['', 'Sharing an update: ', 'A note for our audience: '];
-        const leadIn = leadIns[variant];
-        const detailHeadings = ['The details:', 'At a glance:', 'What to know:'];
-        const detailBlock = `${detailHeadings[variant]}\n${detailBullets.join('\n')}`;
-
-        let postBody = '';
-        let platformLimit = 3000;
-        let hashtags = cues.hashtags;
-        let bestTime = 'Mid-morning or early evening (audience local time)';
-
-        if (normPlatform === 'twitter' || normPlatform === 'x') {
-            platformLimit = 280;
-            const shortBody = `${leadIn}${topicSentence}\n\n${normCta}`;
-            postBody = shortBody.length <= 280 ? shortBody : `${formatTopicSnippet(topicSentence, 190)}\n\n${formatTopicSnippet(normCta, 75)}`;
-            hashtags = hashtags.slice(0, 3);
-            bestTime = 'Weekdays around midday (audience local time)';
-        } else if (normPlatform === 'threads') {
-            platformLimit = 500;
-            postBody = variant === 1
-                ? `${leadIn}${topicSentence}\n\n${normCta}`
-                : `${leadIn}${topicSentence}\n\n${detailBullets.join('\n')}\n\n${normCta}`;
-            hashtags = hashtags.slice(0, 3);
-            bestTime = 'Tue & Thu late morning (audience local time)';
-        } else if (normPlatform === 'facebook') {
-            platformLimit = 2500;
-            postBody = announcementOpener
-                ? `${announcementOpener}\n\n${topicSentence}\n\n${detailBlock}\n\n${normCta}`
-                : `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
-            bestTime = 'Mid-week early afternoon (audience local time)';
-        } else if (normPlatform === 'instagram') {
-            platformLimit = 2200;
-            const opener = announcementOpener
-                ? `${cues.noEmojis ? '' : '🎉 '}${announcementOpener}\n\n${topicSentence}`
-                : cues.noEmojis
-                    ? topicSentence
-                    : isCasual
-                        ? `${['✨', '🌿', '📸'][variant]} ${sentence(capTopic).replace(/\.$/, '!')}`
-                        : `📣 ${topicSentence}`;
-            postBody = `${opener}\n\n${detailBullets.join('\n')}\n\n${cues.noEmojis ? '' : '💬 '}${normCta}`;
-            bestTime = 'Mid-week early evening (audience local time)';
-        } else {
-            postBody = announcementOpener
-                ? `${announcementOpener}\n\n${topicSentence}\n\n${detailBlock}\n\n${normCta}`
-                : variant === 2
-                    ? `${leadIn}${topicSentence}\n\n${normCta}`
-                    : `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
-            bestTime = 'Tuesday mid-morning (audience local time)';
-        }
-
+        // Shared generator (social-copy.mjs) — identical logic on the server.
+        // Honest labelling: a basic local template draft, not a cloud AI
+        // result, so its quality score is capped accordingly.
+        const draft = buildLocalSocialDraft(topic, platform, tone, goal, cta);
+        const bestTime = draft.best_time;
         return {
-            platform: normPlatform,
-            hooks: hookList,
-            post_body: postBody,
-            hashtags: hashtags,
+            ...draft,
             best_time: respectExplicitWeekday(bestTime, topic),
-            char_count: postBody.length,
-            platform_limit: platformLimit,
-            call_to_action: normCta,
-            // Honest labelling: this is a basic local template draft, not a
-            // cloud AI result, so its quality score is capped accordingly.
-            is_local_fallback: true,
-            generation_mode: 'local_fallback',
             quality_score: 50,
-            quality_label: 'Basic',
-            strategy_tip: removeExcludedTerms(
-                'Basic local template draft (0 credits). Review it against your exact offer, schedule, and location before posting; nothing beyond your prompt was added.',
-                cues.excludedTerms
-            )
+            quality_label: 'Basic'
         };
     }
 
@@ -448,7 +335,6 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
                 || /\btry\s+jevexa\b/i.test(last)
                 || /^[\s—\-–·|]*(?:jevexa(?:\s+ai(?:\s+studio)?)?)[\s.!]*$/i.test(last);
             if (!isPromo) break;
-            // Promo sentence sharing a line with user copy: keep the copy.
             const sentenceSplit = last.match(/^(.*[.!?])\s+[^.!?]*jevexa[^.!?]*[.!?]?$/i);
             if (sentenceSplit && !/jevexa/i.test(sentenceSplit[1])) {
                 lines[lines.length - 1] = sentenceSplit[1];
@@ -459,24 +345,147 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
             changed = true;
         }
         const hashtags = Array.isArray(data.hashtags)
-            ? data.hashtags.filter(t => !/^#?jevexa/i.test(String(t).trim()))
+            ? data.hashtags.filter(tag => !/^#?jevexa/i.test(String(tag).trim()))
             : data.hashtags;
         if (!changed && hashtags === data.hashtags) return data;
         if (Array.isArray(hashtags) && hashtags.length !== (data.hashtags || []).length) changed = true;
         return changed ? { ...data, post_body: lines.join('\n').replace(/\s+$/, ''), hashtags } : data;
     }
 
+    // --- Draft autosave / restore (user-scoped) ---------------------------
+    function currentDraftSnapshot() {
+        return {
+            topic: topicInput?.value || '',
+            platform: state.currentPost?.platform || platformSelect?.value || 'linkedin',
+            tone: toneSelect?.value || 'professional',
+            goal: goalSelect?.value || 'engagement',
+            cta: ctaInput?.value || '',
+            post_body: postBodyEl?.value || '',
+            hashtags: state.currentPost?.hashtags || [],
+            hooks: state.currentPost?.hooks || [],
+            best_time: state.currentPost?.best_time || '',
+            strategy_tip: state.currentPost?.strategy_tip || '',
+            is_sample: state.currentPost?.is_sample === true
+                && (postBodyEl?.value || '').trim() === String(state.currentPost?.sample_body || '').trim()
+        };
+    }
+
+    function saveDraft() {
+        try {
+            const snapshot = currentDraftSnapshot();
+            if (!snapshot.topic.trim() && !snapshot.post_body.trim()) return;
+            if (snapshot.is_sample && !snapshot.topic.trim()) return; // never persist the untouched sample
+            localStorage.setItem(scopedKey(DRAFT_STORAGE_KEY), serializeSocialDraft(snapshot));
+        } catch (_) {}
+    }
+
+    function loadDraft() {
+        try {
+            return parseSocialDraft(localStorage.getItem(scopedKey(DRAFT_STORAGE_KEY)));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function restoreDraft(draft) {
+        if (!draft) return false;
+        if (topicInput) topicInput.value = draft.topic || '';
+        if (platformSelect) platformSelect.value = draft.platform;
+        if (toneSelect) toneSelect.value = draft.tone;
+        if (goalSelect) goalSelect.value = draft.goal;
+        if (ctaInput) ctaInput.value = draft.cta || '';
+        updateInputCounters();
+        if (draft.post_body) {
+            renderPostPreview({
+                platform: draft.platform,
+                platform_limit: socialPlatformLimit(draft.platform),
+                post_body: draft.post_body,
+                hashtags: draft.hashtags,
+                hooks: draft.hooks,
+                best_time: draft.best_time,
+                strategy_tip: draft.strategy_tip,
+                is_sample: draft.is_sample === true,
+                sample_body: draft.is_sample ? draft.post_body : undefined
+            });
+        }
+        return true;
+    }
+
+    function snapshotForUndo() {
+        state.undoSnapshot = currentDraftSnapshot();
+        showUndoButton();
+    }
+
+    function showUndoButton() {
+        if (!statusEl?.parentNode) return;
+        let wrap = document.getElementById('socialUndoAction');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'socialUndoAction';
+            wrap.className = 'content-retry-action';
+            wrap.innerHTML = '<button type="button" class="btn btn-secondary retry-btn"><i class="fas fa-rotate-left"></i> Undo — restore previous draft</button>';
+            statusEl.parentNode.insertBefore(wrap, statusEl.nextSibling);
+            bindSafe(wrap.querySelector('button'), 'click', () => {
+                if (state.undoSnapshot) {
+                    restoreDraft(parseSocialDraft(serializeSocialDraft(state.undoSnapshot)));
+                    setStatus(t('Previous draft restored.'), 'success');
+                    saveDraft();
+                }
+                wrap.remove();
+            });
+        }
+    }
+
+    function draftIsEdited() {
+        const body = (postBodyEl?.value || '').trim();
+        if (!body) return false;
+        if (state.currentPost?.is_sample === true) {
+            return body !== String(state.currentPost.sample_body || '').trim();
+        }
+        return body !== String(state.lastGeneratedBody || '').trim();
+    }
+
+    async function confirmOverwrite(actionLabel) {
+        if (!draftIsEdited()) return true;
+        // In-app confirmation (never a native blocking dialog); if the
+        // confirm UI is unavailable, keep the edited draft (fail safe).
+        if (typeof window.JEVEXA_CONFIRM !== 'function') return false;
+        return window.JEVEXA_CONFIRM({
+            title: t('Replace edited draft?'),
+            message: t('You have edited the current draft. {action} will replace it. Continue?', { action: actionLabel }),
+            confirmText: t('Replace Draft'),
+            danger: false,
+            iconClass: 'fa-pen-to-square'
+        });
+    }
+
     function renderPostPreview(rawData) {
-        const data = stripInjectedPromo(rawData);
+        const stripped = stripInjectedPromo(rawData);
+        const platform = canonicalSocialPlatform(stripped.platform || platformSelect?.value);
+        const data = {
+            ...stripped,
+            platform,
+            platform_limit: socialPlatformLimit(platform),
+            hooks: normalizeSocialHooks(stripped.hooks),
+            hashtags: capSocialHashtags(stripped.hashtags || [], platform)
+        };
         state.currentPost = data;
+        state.lastGeneratedBody = data.post_body || '';
+        state.sampleConverted = false;
         if (previewContainer) previewContainer.hidden = false;
         const sampleBadge = document.getElementById('socialSampleBadge');
         if (sampleBadge) sampleBadge.hidden = data.is_sample !== true;
 
-        // Render Hooks
+        // Render Hooks (object {text,label} and string shapes both work)
         if (hooksContainer) {
             hooksContainer.innerHTML = '';
-            const hooks = Array.isArray(data.hooks) ? data.hooks : [];
+            const hooks = data.hooks;
+            if (!hooks.length) {
+                const empty = document.createElement('p');
+                empty.className = 'social-hooks-empty';
+                empty.textContent = t('No opening angle ideas for this draft yet — generate again to get hook variations.');
+                hooksContainer.appendChild(empty);
+            }
             hooks.forEach((hook, i) => {
                 const angleLabel = hook.label || ['Opening Angle', 'Takeaway Hook', 'Narrative Hook'][i] || `Angle #${i + 1}`;
                 const div = document.createElement('div');
@@ -493,47 +502,42 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
                 hooksContainer.appendChild(div);
             });
 
-            // Wire "Use Hook" buttons
             hooksContainer.querySelectorAll('.social-use-hook-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     const idx = Number(e.currentTarget.dataset.hookIndex);
                     const selectedHook = data.hooks[idx];
                     if (selectedHook && postBodyEl) {
-                        const hookText = selectedHook.text.trim();
-                        const currentVal = postBodyEl.value.trim();
-                        if (!currentVal) {
-                            postBodyEl.value = hookText;
-                        } else {
-                            const lines = postBodyEl.value.split('\n');
-                            lines[0] = hookText;
-                            postBodyEl.value = lines.join('\n');
-                        }
+                        postBodyEl.value = applyHookToBody(postBodyEl.value, selectedHook.text);
                         if (state.currentPost) {
                             state.currentPost.post_body = postBodyEl.value;
                         }
-                        updateCharCount();
+                        handleBodyEdited();
                         postBodyEl.focus();
-                        window.showToast?.(`Hook #${idx + 1} applied to post draft!`);
+                        window.showToast?.(t('Hook #{n} applied to post draft!', { n: idx + 1 }));
                     }
                 });
             });
         }
 
-        // Post body & character counter
         if (postBodyEl) {
             postBodyEl.value = data.post_body || '';
             updateCharCount();
         }
 
-        // Hashtags
-        if (hashtagsEl) {
-            const tags = Array.isArray(data.hashtags) ? data.hashtags : ['#BusinessAI', '#Productivity'];
-            hashtagsEl.innerHTML = tags.map(t => `<span class="social-tag-pill">${escapeHtml(t)}</span>`).join(' ');
+        renderHashtags();
+        if (bestTimeEl) {
+            bestTimeEl.textContent = respectExplicitWeekday(data.best_time || 'Mid-morning (audience local time)', topicInput?.value || '')
+                + ` (${t('generic suggestion')})`;
         }
-
-        // Best time & strategy tip
-        if (bestTimeEl) bestTimeEl.textContent = respectExplicitWeekday(data.best_time || 'Mid-morning (audience local time)', topicInput?.value || '');
         if (strategyTipEl) strategyTipEl.textContent = data.strategy_tip || 'Post with an engaging question to spark early comments.';
+    }
+
+    function renderHashtags() {
+        if (!hashtagsEl) return;
+        const tags = state.currentPost?.hashtags || [];
+        hashtagsEl.innerHTML = tags.length
+            ? tags.map(tag => `<span class="social-tag-pill">${escapeHtml(tag)}</span>`).join(' ')
+            : `<span class="social-no-hashtags">${escapeHtml(t('None'))}</span>`;
     }
 
     function updateCharCount() {
@@ -541,10 +545,27 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         if (state.currentPost) {
             state.currentPost.post_body = postBodyEl.value;
         }
-        const len = postBodyEl.value.length;
-        const limit = state.currentPost?.platform_limit || 3000;
-        charCountEl.textContent = `${len} / ${limit} characters`;
-        charCountEl.style.color = len > limit ? '#ef4444' : '';
+        const platform = canonicalSocialPlatform(state.currentPost?.platform || platformSelect?.value);
+        const limit = socialPlatformLimit(platform);
+        // Count the COMPOSED copy (body + hashtags) the user will paste,
+        // grapheme/emoji-aware, X URLs = 23.
+        const composed = composedSocialText(postBodyEl.value, state.currentPost?.hashtags || []);
+        const len = countSocialChars(composed, platform);
+        const over = len > limit;
+        charCountEl.textContent = over
+            ? `${len} / ${limit} characters — over the ${platform} limit (includes hashtags)`
+            : `${len} / ${limit} characters (includes hashtags)`;
+        charCountEl.style.color = over ? '#ef4444' : '';
+        charCountEl.classList.toggle('is-over-limit', over);
+    }
+
+    function updateInputCounters() {
+        if (topicCountEl && topicInput) {
+            topicCountEl.textContent = `${topicInput.value.length} / ${SOCIAL_TOPIC_MAX}`;
+        }
+        if (ctaCountEl && ctaInput) {
+            ctaCountEl.textContent = `${ctaInput.value.length} / ${SOCIAL_CTA_MAX}`;
+        }
     }
 
     function escapeHtml(str) {
@@ -552,87 +573,118 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
     }
 
+    // Manual edit of the sample converts it to the user's own draft and
+    // drops the sample hashtags/hooks so they can never leak into copy.
+    function handleBodyEdited() {
+        const post = state.currentPost;
+        if (post?.is_sample === true && !state.sampleConverted
+            && (postBodyEl?.value || '').trim() !== String(post.sample_body || '').trim()) {
+            state.sampleConverted = true;
+            post.is_sample = false;
+            post.hashtags = [];
+            post.hooks = [];
+            const sampleBadge = document.getElementById('socialSampleBadge');
+            if (sampleBadge) sampleBadge.hidden = true;
+            if (hooksContainer) hooksContainer.innerHTML = '';
+            renderHashtags();
+            setStatus(t('Sample edited — this is now your own draft (sample hashtags removed).'), 'info');
+        }
+        updateCharCount();
+        saveDraft();
+    }
+
+    function guardUsableDraft() {
+        const use = socialDraftUseState(state.currentPost, postBodyEl?.value || '');
+        if (use.allowed) return use;
+        const message = use.reason === 'sample'
+            ? t('This is the sample draft — generate your own post or edit the text first.')
+            : t('Generate or enter post copy first.');
+        window.showToast?.(message);
+        setStatus(message, 'error');
+        statusEl?.focus?.();
+        return null;
+    }
+
+    function finishGenerating() {
+        state.isGenerating = false;
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
+        }
+    }
+
+    function renderLocalDraft(topic, platform, tone, goal, cta, statusMessage, kind = 'success') {
+        const localPost = deterministicClientSocial(topic, platform, tone, goal, cta);
+        renderPostPreview(localPost);
+        window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
+            id: 'socialCreditReceipt',
+            allowZero: true,
+            note: 'Local fallback (basic template)'
+        });
+        finishGenerating();
+        setStatus(statusMessage, kind);
+        saveDraft();
+        window.showToast?.(t('Social post generated!'));
+    }
+
     async function generateSocialPost(e) {
         if (e) e.preventDefault();
         if (state.isGenerating) return;
         const topic = topicInput ? topicInput.value.trim() : '';
         if (!extractSocialCues(topic).clean) {
-            if (statusEl) {
-                statusEl.textContent = 'Please provide a topic or core message.';
-                statusEl.className = 'social-status-msg error';
-            }
+            setStatus(t('Please provide a topic or core message.'), 'error');
+            statusEl?.focus?.();
             return;
         }
+        if (!await confirmOverwrite(t('Generating a new post'))) return;
+        snapshotForUndo();
 
         const platform = platformSelect ? platformSelect.value : 'linkedin';
         const tone = toneSelect ? toneSelect.value : 'professional';
         const goal = goalSelect ? goalSelect.value : 'engagement';
-        const cta = ctaInput ? ctaInput.value.trim() : 'Drop your thoughts below!';
+        const cta = ctaInput ? ctaInput.value.trim() : '';
 
         state.isGenerating = true;
         if (generateBtn) {
             generateBtn.disabled = true;
             generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating Post & Hooks...';
         }
-        if (statusEl) {
-            statusEl.textContent = 'Crafting platform-tailored hooks, body copy, and hashtags...';
-            statusEl.className = 'social-status-msg loading';
-        }
+        setStatus(t('Crafting platform-tailored hooks, body copy, and hashtags...'), 'loading');
 
         const session = await getSession();
         if (!session) {
-            // Instant local generator for guests
+            const wasSignedIn = workspaceOwner !== 'guest';
             setTimeout(() => {
-                const localPost = deterministicClientSocial(topic, platform, tone, goal, cta);
-                renderPostPreview(localPost);
-                window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
-                    id: 'socialCreditReceipt',
-                    allowZero: true,
-                    note: 'Local fallback (basic template)'
-                });
-                state.isGenerating = false;
-                if (generateBtn) {
-                    generateBtn.disabled = false;
-                    generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
-                }
-                if (statusEl) {
-                    statusEl.textContent = 'Basic local fallback draft ready (0 credits — copy or schedule in the calendar below; no auto-publishing).';
-                    statusEl.className = 'social-status-msg success';
-                }
-                window.showToast?.('Social post generated!');
+                renderLocalDraft(topic, platform, tone, goal, cta, wasSignedIn
+                    ? t('Your session has expired — sign in again for Cloud AI. Basic local fallback draft ready (0 credits).')
+                    : t('Basic local fallback draft ready (0 credits — copy or schedule in the calendar below; no auto-publishing).'),
+                    wasSignedIn ? 'info' : 'success');
             }, 300);
             return;
         }
 
         if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            const offlinePost = deterministicClientSocial(topic, platform, tone, goal, cta);
-            renderPostPreview(offlinePost);
-            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
-                id: 'socialCreditReceipt',
-                allowZero: true,
-                note: 'Local fallback (basic template, no charge)'
-            });
-            state.isGenerating = false;
-            if (generateBtn) {
-                generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
-            }
-            if (statusEl) {
-                statusEl.textContent = 'You are currently offline — generated locally (0 credits charged). Reconnect for Cloud AI.';
-                statusEl.className = 'social-status-msg info';
-            }
-            window.showToast?.('⚠️ You are currently offline. Reconnect to use Cloud Social AI.');
+            renderLocalDraft(topic, platform, tone, goal, cta,
+                t('You are currently offline — generated locally (0 credits charged). Reconnect for Cloud AI.'), 'info');
+            window.showToast?.(t('You are currently offline. Reconnect to use Cloud Social AI.'));
             return;
         }
 
-        const requestId = generateUuid();
+        // Stable idempotency key per generation intent: retrying the same
+        // topic/settings reuses it, so a lost response can never double-charge.
+        const fingerprint = [topic, platform, tone, goal, cta].join('|');
+        if (!state.pendingRequest || state.pendingRequest.fingerprint !== fingerprint) {
+            state.pendingRequest = { requestId: generateUuid(), fingerprint };
+        }
+        const requestId = state.pendingRequest.requestId;
         const payload = {
             requestId,
             topic,
             platform,
             tone,
             goal,
-            cta
+            cta,
+            customSettings: { language: window.JEVEXA_I18N?.getLanguage?.() || 'auto' }
         };
 
         const socialController = new AbortController();
@@ -651,15 +703,17 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
 
             const result = await res.json().catch(() => ({}));
             if (!res.ok) {
-                if (res.status === 402) {
-                    window.JEVEXA_SHOW_UPGRADE_MODAL?.('Pro', 'Social Media Assistant credits');
-                }
                 const err = new Error(result.error || 'Failed to generate social media content.');
                 err.status = res.status;
+                err.code = result.code || '';
                 err.unconfirmedSettlement = result?.unconfirmedSettlement === true;
+                err.creditsDeducted = Number.isFinite(result.creditsDeducted)
+                    ? result.creditsDeducted
+                    : (Number.isFinite(result.charged_credits) ? result.charged_credits : null);
                 throw err;
             }
 
+            state.pendingRequest = null;
             document.getElementById('socialRetryAction')?.remove();
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderPostPreview(result.data);
@@ -677,26 +731,54 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
             }
             window.JEVEXA_CREDITS?.fetchBalance?.();
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
+            saveDraft();
 
-            if (statusEl) {
+            const isBasic = result.data?.is_local_fallback === true || result.generation_mode === 'local_fallback';
+            const hooksCount = normalizeSocialHooks(result.data?.hooks).length;
+            if (isBasic) {
+                setStatus(t('Basic local template draft ready (0 credits — Cloud AI was not used).'), 'info');
+            } else {
                 const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Jevexa Fast') || 'Jevexa Fast';
                 const costText = socialCharged !== null && socialRemaining !== undefined
                     ? ` (${engineLabel}   Used credit: ${socialCharged}   Remaining credit: ${socialRemaining})`
                     : (socialCharged ? ` (${engineLabel}   Used credit: ${socialCharged})` : '');
-                statusEl.textContent = `Post draft and viral hooks generated!${costText}`;
-                statusEl.className = 'social-status-msg success';
+                const truncatedNote = result.data?.truncated
+                    ? ` ${t('Trimmed to fit the {platform} limit.', { platform })}` : '';
+                setStatus(hooksCount
+                    ? `${t('Post draft and opening hooks generated!')}${costText}${truncatedNote}`
+                    : `${t('Post draft generated (no hook variations returned this time).')}${costText}${truncatedNote}`,
+                    'success');
             }
-            window.showToast?.('Social post generated!');
+            if (window.innerWidth > 768) postBodyEl?.focus?.();
+            window.showToast?.(t('Social post generated!'));
         } catch (err) {
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(previewContainer, 'socialCreditReceipt');
             const isTimeout = err?.name === 'AbortError';
-            const errMsg = isTimeout
-                ? 'Social Media AI timed out — no credits were deducted. Please retry.'
-                : (err?.message || 'Social Media AI could not complete this request. No credits were deducted — please retry.');
-            if (statusEl) {
-                statusEl.textContent = errMsg;
-                statusEl.className = 'social-status-msg error';
+            const isNetwork = err instanceof TypeError;
+            const unconfirmed = isTimeout || isNetwork || err?.unconfirmedSettlement === true;
+            let errMsg;
+            if (err?.status === 402) {
+                // Insufficient credits is a balance problem, not a forced
+                // Pro upgrade: point at Boost top-ups as well as plans.
+                state.pendingRequest = null;
+                errMsg = t('Not enough credits for this generation. Add a Boost top-up or upgrade your plan, then try again.');
+            } else if (err?.status === 401) {
+                state.pendingRequest = null;
+                errMsg = t('Your session has expired — sign in again for Cloud AI.');
+            } else if (unconfirmed) {
+                // Honest settlement state: never claim "no credits deducted"
+                // when the server may still have settled after the abort.
+                errMsg = t('We could not confirm whether credits were deducted. Checking your balance — please check your credit history before retrying. Retry uses the same request, so you will not be charged twice for this draft.');
+                window.JEVEXA_CREDITS?.fetchBalance?.();
+                window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
+            } else if (err?.creditsDeducted === 0) {
+                state.pendingRequest = null;
+                errMsg = err?.message || t('Social Media AI could not complete this request. No credits were deducted — please retry.');
+            } else {
+                errMsg = err?.message || t('Social Media AI could not complete this request. Please check your credit balance, then retry.');
             }
+            setStatus(errMsg, 'error');
+            statusEl?.focus?.();
             if (statusEl?.parentNode) {
                 let retryWrap = document.getElementById('socialRetryAction');
                 if (!retryWrap) {
@@ -714,48 +796,132 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
             window.showToast?.(errMsg);
         } finally {
             clearTimeout(socialTimeoutId);
-            state.isGenerating = false;
-            if (generateBtn) {
-                generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
-            }
+            finishGenerating();
         }
     }
 
     function addToCalendar() {
+        if (!guardUsableDraft()) return;
         const content = postBodyEl ? postBodyEl.value.trim() : '';
-        if (!state.currentPost || !content) {
-            window.showToast?.('Generate or enter post copy before scheduling.');
-            if (statusEl) {
-                statusEl.textContent = 'Enter or generate post copy before adding to the calendar.';
-                statusEl.className = 'social-status-msg error';
-            }
-            return;
-        }
-
-        const platform = state.currentPost.platform || 'linkedin';
+        const platform = canonicalSocialPlatform(state.currentPost?.platform || platformSelect?.value);
         // Honour the date the user picked (local YYYY-MM-DD from the date
         // input); fall back to tomorrow. Never derive the date from the
         // number of existing drafts.
         const picked = scheduleDateInput?.value || '';
         const scheduledFor = /^\d{4}-\d{2}-\d{2}$/.test(picked) ? picked : localDateKeyPlusDays(1);
-        const entry = {
-            id: generateUuid(),
+        const validation = validateScheduleDate(scheduledFor, localDateKey(), 365);
+        if (!validation.ok) {
+            const message = validation.error === 'past'
+                ? t('That date is in the past — pick today or a future date.')
+                : validation.error === 'too_far'
+                    ? t('That date is more than a year ahead — pick a date within the next 365 days.')
+                    : t('Please pick a valid schedule date.');
+            window.showToast?.(message);
+            setStatus(message, 'error');
+            scheduleDateInput?.focus?.();
+            return;
+        }
+        const entry = buildCalendarEntry({
+            id: state.editingCalendarId || generateUuid(),
             platform,
-            content,
+            body: content,
+            hashtags: state.currentPost?.hashtags || [],
             scheduledFor,
+            scheduledTime: scheduleTimeInput?.value || '',
+            cta: ctaInput?.value?.trim() || state.currentPost?.call_to_action || '',
+            bestTime: state.currentPost?.best_time || '',
             status: 'Scheduled',
-            is_sample: false
-        };
+            isSample: false
+        });
 
+        if (state.editingCalendarId) {
+            const others = state.scheduledCalendar.filter(item => item.id !== state.editingCalendarId);
+            if (isDuplicateCalendarEntry(others, entry)) {
+                const message = t('An identical draft is already in the calendar for that date.');
+                window.showToast?.(message);
+                setStatus(message, 'info');
+                return;
+            }
+            state.scheduledCalendar = updateCalendarEntry(state.scheduledCalendar, state.editingCalendarId, entry);
+            state.editingCalendarId = null;
+            if (addToCalendarBtn) addToCalendarBtn.innerHTML = '<i class="fas fa-calendar-plus"></i> Add to Calendar';
+            saveCachedCalendar();
+            renderCalendar();
+            setStatus(t('Calendar draft updated for {date}.', { date: entry.scheduledFor }), 'success');
+            window.showToast?.(t('Calendar draft updated!'));
+            return;
+        }
+
+        if (isDuplicateCalendarEntry(state.scheduledCalendar, entry)) {
+            const message = t('An identical draft is already in the calendar for that date.');
+            window.showToast?.(message);
+            setStatus(message, 'info');
+            return;
+        }
         state.scheduledCalendar.push(entry);
         saveCachedCalendar();
         renderCalendar();
-        window.showToast?.(`Post added to Content Calendar for ${entry.scheduledFor} (${platform.toUpperCase()})!`);
-        if (statusEl) {
-            statusEl.textContent = `Added draft to calendar for ${entry.scheduledFor}.`;
-            statusEl.className = 'social-status-msg success';
+        const beyondView = entry.scheduledFor > localDateKeyPlusDays(state.calendarView === 'month' ? 29 : 6);
+        window.showToast?.(t('Post added to Content Calendar for {date} ({platform})!', {
+            date: entry.scheduledFor, platform: platform.toUpperCase()
+        }));
+        setStatus(beyondView
+            ? t('Added draft to calendar for {date}. It is beyond the current view but included in exports.', { date: entry.scheduledFor })
+            : t('Added draft to calendar for {date}.', { date: entry.scheduledFor }), 'success');
+    }
+
+    async function editCalendarEntry(id) {
+        const entry = state.scheduledCalendar.find(item => item.id === id);
+        if (!entry) return;
+        if (entry.is_sample) {
+            const message = t('Sample calendar entries cannot be edited — generate your own draft first.');
+            window.showToast?.(message);
+            setStatus(message, 'info');
+            return;
         }
+        if (!await confirmOverwrite(t('Loading this calendar draft'))) return;
+        snapshotForUndo();
+        state.editingCalendarId = entry.id;
+        if (platformSelect) platformSelect.value = canonicalSocialPlatform(entry.platform);
+        if (scheduleDateInput) scheduleDateInput.value = entry.scheduledFor;
+        if (scheduleTimeInput) scheduleTimeInput.value = entry.scheduledTime || '';
+        if (ctaInput && entry.cta) ctaInput.value = entry.cta;
+        renderPostPreview({
+            platform: entry.platform,
+            post_body: entry.content,
+            hashtags: entry.hashtags || [],
+            hooks: [],
+            best_time: entry.best_time || '',
+            strategy_tip: '',
+            call_to_action: entry.cta || ''
+        });
+        if (addToCalendarBtn) addToCalendarBtn.innerHTML = '<i class="fas fa-check"></i> Save Calendar Changes';
+        updateInputCounters();
+        setStatus(t('Editing calendar draft for {date} — change the copy or date, then Save Calendar Changes.', { date: entry.scheduledFor }), 'info');
+        postBodyEl?.focus?.();
+    }
+
+    async function deleteCalendarEntry(id) {
+        const entry = state.scheduledCalendar.find(item => item.id === id);
+        if (!entry) return;
+        const confirmed = typeof window.JEVEXA_CONFIRM === 'function'
+            ? await window.JEVEXA_CONFIRM({
+                title: t('Delete calendar draft?'),
+                message: t('Delete this calendar draft for {date}?', { date: entry.scheduledFor }),
+                confirmText: t('Delete'),
+                danger: true,
+                iconClass: 'fa-trash-can'
+            })
+            : false;
+        if (!confirmed) return;
+        state.scheduledCalendar = removeCalendarEntry(state.scheduledCalendar, id);
+        if (state.editingCalendarId === id) {
+            state.editingCalendarId = null;
+            if (addToCalendarBtn) addToCalendarBtn.innerHTML = '<i class="fas fa-calendar-plus"></i> Add to Calendar';
+        }
+        saveCachedCalendar();
+        renderCalendar();
+        setStatus(t('Calendar draft deleted.'), 'success');
     }
 
     function renderCalendar() {
@@ -763,8 +929,12 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         calendarGrid.innerHTML = '';
 
         const isMonth = state.calendarView === 'month';
-        const count = isMonth ? 28 : 7;
+        const count = isMonth ? 30 : 7;
         const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const safePlatformIcon = (platform) => {
+            const plat = canonicalSocialPlatform(platform);
+            return plat === 'twitter' ? 'x-twitter' : plat;
+        };
 
         calendarGrid.classList.toggle('is-month-grid', isMonth);
 
@@ -783,15 +953,89 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
                 </div>
                 <div class="social-cal-day-body" style="display:flex; flex-direction:column; gap:6px;">
                     ${dayPosts.length ? dayPosts.map(scheduledPost => `
-                        <div class="social-cal-entry status-${escapeHtml(String(scheduledPost.status || 'Draft').toLowerCase())}" style="padding:6px 8px; border-radius:6px; background:rgba(168,85,247,0.15); border:1px solid rgba(168,85,247,0.3);">
-                            <span class="social-cal-platform" style="font-size:11px; font-weight:700; color:#c084fc;"><i class="fab fa-${escapeHtml(scheduledPost.platform)}"></i> ${escapeHtml(scheduledPost.platform)}${scheduledPost.is_sample ? ' <span class="social-cal-sample" style="color:#fbbf24;">(Sample)</span>' : ''}</span>
-                            <p class="social-cal-snippet" style="font-size:11.5px; margin:4px 0 0; line-height:1.3; color:#f1f5f9;">${escapeHtml(String(scheduledPost.content || '').slice(0, isMonth ? 45 : 75))}...</p>
+                        <div class="social-cal-entry status-${escapeHtml(String(scheduledPost.status || 'Draft').toLowerCase())}" tabindex="0" data-entry-id="${escapeHtml(String(scheduledPost.id))}" aria-label="${escapeHtml(`${scheduledPost.platform} draft for ${scheduledPost.scheduledFor}${scheduledPost.is_sample ? ' (Sample)' : ''}`)}" style="padding:6px 8px; border-radius:6px; background:rgba(168,85,247,0.15); border:1px solid rgba(168,85,247,0.3);">
+                            <span class="social-cal-platform" style="font-size:11px; font-weight:700; color:#c084fc;"><i class="fab fa-${safePlatformIcon(scheduledPost.platform)}"></i> ${escapeHtml(scheduledPost.platform)}${scheduledPost.scheduledTime ? ` ${escapeHtml(scheduledPost.scheduledTime)}` : ''}${scheduledPost.is_sample ? ' <span class="social-cal-sample" style="color:#fbbf24;">(Sample)</span>' : ''}</span>
+                            <p class="social-cal-snippet" style="font-size:11.5px; margin:4px 0 0; line-height:1.3; color:#f1f5f9;">${escapeHtml(formatTopicSnippet(calendarEntryComposed(scheduledPost), isMonth ? 60 : 90))}...</p>
+                            ${(scheduledPost.hashtags || []).length ? `<p class="social-cal-hashtags" style="font-size:11px; margin:2px 0 0; color:#38bdf8;">${escapeHtml((scheduledPost.hashtags || []).join(' '))}</p>` : ''}
+                            <span class="social-cal-entry-actions">
+                                <button type="button" class="btn btn-xs btn-outline social-cal-edit-btn" data-entry-id="${escapeHtml(String(scheduledPost.id))}">${escapeHtml(t('Edit'))}</button>
+                                <button type="button" class="btn btn-xs btn-outline social-cal-delete-btn" data-entry-id="${escapeHtml(String(scheduledPost.id))}">${escapeHtml(t('Delete'))}</button>
+                            </span>
                         </div>
-                    `).join('') : '<span class="social-cal-empty" style="font-size:11px; color:#64748b;">No post scheduled</span>'}
+                    `).join('') : `<span class="social-cal-empty" style="font-size:11px; color:#64748b;">${escapeHtml(t('No post scheduled'))}</span>`}
                 </div>
             `;
             calendarGrid.appendChild(dayCard);
         }
+
+        calendarGrid.querySelectorAll('.social-cal-edit-btn').forEach(btn => {
+            btn.addEventListener('click', () => editCalendarEntry(btn.dataset.entryId));
+        });
+        calendarGrid.querySelectorAll('.social-cal-delete-btn').forEach(btn => {
+            btn.addEventListener('click', () => deleteCalendarEntry(btn.dataset.entryId));
+        });
+
+        // Entries outside the visible window are never invisible-without-note.
+        const windowEnd = localDateKeyPlusDays(count - 1);
+        const outside = state.scheduledCalendar.filter(entry =>
+            entry.scheduledFor < localDateKey() || entry.scheduledFor > windowEnd);
+        let note = document.getElementById('socialCalendarNote');
+        if (outside.length) {
+            if (!note) {
+                note = document.createElement('p');
+                note.id = 'socialCalendarNote';
+                note.className = 'social-calendar-note';
+                calendarGrid.parentNode?.insertBefore(note, calendarGrid.nextSibling);
+            }
+            note.textContent = t('{n} draft(s) fall outside this view (past or further ahead) — they are still included in CSV/JSON exports.', { n: outside.length });
+            note.hidden = false;
+        } else if (note) {
+            note.hidden = true;
+        }
+    }
+
+    function eraseSocialStorage() {
+        try {
+            const prefixes = [`${CALENDAR_STORAGE_KEY}:`, `${DRAFT_STORAGE_KEY}:`];
+            const keys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && (prefixes.some(prefix => key.startsWith(prefix))
+                    || key === CALENDAR_STORAGE_KEY || key === DRAFT_STORAGE_KEY)) {
+                    keys.push(key);
+                }
+            }
+            keys.forEach(key => localStorage.removeItem(key));
+        } catch (_) {}
+    }
+
+    function migrateGuestCalendar() {
+        // Guest -> login: carry the guest's own (non-sample) drafts into the
+        // signed-in calendar instead of letting them vanish.
+        try {
+            const raw = localStorage.getItem(`${CALENDAR_STORAGE_KEY}:guest`);
+            const guestEntries = (raw ? (JSON.parse(raw) || []) : [])
+                .map(normalizeCalendarEntry).filter(Boolean)
+                .filter(entry => !entry.is_sample);
+            let merged = 0;
+            for (const entry of guestEntries) {
+                if (!isDuplicateCalendarEntry(state.scheduledCalendar, entry)) {
+                    state.scheduledCalendar.push(entry);
+                    merged++;
+                }
+            }
+            if (merged) {
+                saveCachedCalendar();
+                setStatus(t('{n} guest calendar draft(s) moved to your account calendar.', { n: merged }), 'success');
+            }
+            // Carry the guest draft over too when the account has none.
+            const guestDraft = localStorage.getItem(`${DRAFT_STORAGE_KEY}:guest`);
+            if (guestDraft && !localStorage.getItem(scopedKey(DRAFT_STORAGE_KEY))) {
+                localStorage.setItem(scopedKey(DRAFT_STORAGE_KEY), guestDraft);
+            }
+            localStorage.removeItem(`${CALENDAR_STORAGE_KEY}:guest`);
+            localStorage.removeItem(`${DRAFT_STORAGE_KEY}:guest`);
+        } catch (_) {}
     }
 
     let initialized = false;
@@ -801,68 +1045,67 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         bindSafe(backBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(closeBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(form, 'submit', generateSocialPost);
-        if (scheduleDateInput && !scheduleDateInput.value) {
+        if (scheduleDateInput) {
             scheduleDateInput.min = localDateKey();
-            scheduleDateInput.value = localDateKeyPlusDays(1);
+            scheduleDateInput.max = localDateKeyPlusDays(365);
+            if (!scheduleDateInput.value) scheduleDateInput.value = localDateKeyPlusDays(1);
         }
+        updateInputCounters();
 
         if (postBodyEl) {
-            postBodyEl.addEventListener('input', updateCharCount);
+            postBodyEl.addEventListener('input', handleBodyEdited);
         }
+        [topicInput, ctaInput].forEach(input => {
+            input?.addEventListener('input', () => { updateInputCounters(); saveDraft(); });
+        });
+        [toneSelect, goalSelect].forEach(select => {
+            select?.addEventListener('change', saveDraft);
+        });
 
-        // View toggle (Week vs Month)
-        if (calendarViewWeekBtn) {
-            bindSafe(calendarViewWeekBtn, 'click', () => {
-                state.calendarView = 'week';
-                calendarViewWeekBtn.classList.add('active');
-                calendarViewWeekBtn.setAttribute('aria-selected', 'true');
-                calendarViewMonthBtn?.classList.remove('active');
-                calendarViewMonthBtn?.setAttribute('aria-selected', 'false');
-                renderCalendar();
-            });
-        }
-        if (calendarViewMonthBtn) {
-            bindSafe(calendarViewMonthBtn, 'click', () => {
-                state.calendarView = 'month';
-                calendarViewMonthBtn.classList.add('active');
-                calendarViewMonthBtn.setAttribute('aria-selected', 'true');
-                calendarViewWeekBtn?.classList.remove('active');
-                calendarViewWeekBtn?.setAttribute('aria-selected', 'false');
-                renderCalendar();
-            });
-        }
+        // View toggle (7 Days vs 30 Days) — toggle buttons, not fake tabs.
+        const setCalendarView = (view) => {
+            state.calendarView = view;
+            const isMonth = view === 'month';
+            calendarViewWeekBtn?.classList.toggle('active', !isMonth);
+            calendarViewWeekBtn?.setAttribute('aria-pressed', String(!isMonth));
+            calendarViewMonthBtn?.classList.toggle('active', isMonth);
+            calendarViewMonthBtn?.setAttribute('aria-pressed', String(isMonth));
+            renderCalendar();
+        };
+        bindSafe(calendarViewWeekBtn, 'click', () => setCalendarView('week'));
+        bindSafe(calendarViewMonthBtn, 'click', () => setCalendarView('month'));
 
-        // Preset selector
+        // Preset selector. Do not prefill a preset topic/CTA: a leftover
+        // JEVEXA promo closing note must never leak into a user's own post.
+        // The placeholder is the default and the select resets after each
+        // load, so re-choosing the same preset always fires again.
         if (presetSelect) {
-            bindSafe(presetSelect, 'change', () => {
-                const p = PRESETS[presetSelect.value];
-                if (p) {
-                    if (topicInput) topicInput.value = p.topic;
-                    if (platformSelect) platformSelect.value = p.platform;
-                    if (toneSelect) toneSelect.value = p.tone;
-                    if (goalSelect) goalSelect.value = p.goal;
-                    if (ctaInput) ctaInput.value = p.cta;
-                    const preview = deterministicClientSocial(p.topic, p.platform, p.tone, p.goal, p.cta);
-                    renderPostPreview(preview);
-                    if (statusEl) {
-                        statusEl.textContent = `Loaded preset "${presetSelect.value.replace(/_/g, ' ')}". Ready to generate or edit.`;
-                        statusEl.className = 'social-status-msg info';
-                    }
-                }
+            bindSafe(presetSelect, 'change', async () => {
+                const presetKey = presetSelect.value;
+                const p = PRESETS[presetKey];
+                presetSelect.value = '';
+                if (!p) return;
+                if (!await confirmOverwrite(t('Loading this preset'))) return;
+                snapshotForUndo();
+                if (topicInput) topicInput.value = p.topic;
+                if (platformSelect) platformSelect.value = p.platform;
+                if (toneSelect) toneSelect.value = p.tone;
+                if (goalSelect) goalSelect.value = p.goal;
+                if (ctaInput) ctaInput.value = p.cta;
+                updateInputCounters();
+                const preview = deterministicClientSocial(p.topic, p.platform, p.tone, p.goal, p.cta);
+                renderPostPreview(preview);
+                setStatus(t('Loaded preset "{name}" as a Basic local draft. Generate for Cloud AI or edit it directly.', {
+                    name: presetKey.replace(/_/g, ' ')
+                }), 'info');
+                saveDraft();
             });
-            // Do not prefill a preset topic/CTA: a leftover JEVEXA promo
-            // closing note must never leak into a user's own post.
         }
 
-        // Copy Post
+        // Copy Post (composed copy incl. hashtags; sample is inert)
         bindSafe(copyPostBtn, 'click', async () => {
-            if (!postBodyEl) return;
-            const tags = (state.currentPost?.hashtags || []).join(' ').trim();
-            const fullContent = [postBodyEl.value.trim(), tags].filter(Boolean).join('\n\n');
-            if (!fullContent) {
-                window.showToast?.('Generate or enter post copy first.');
-                return;
-            }
+            if (!postBodyEl || !guardUsableDraft()) return;
+            const fullContent = composedSocialText(postBodyEl.value, state.currentPost?.hashtags || []);
             const ok = typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function'
                 ? await window.JEVEXA_COPY_TO_CLIPBOARD(fullContent, {
                     button: copyPostBtn,
@@ -878,79 +1121,79 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
                         return false;
                     }
                 })();
-            if (statusEl) {
-                statusEl.textContent = ok ? 'Post copied to clipboard.' : 'Copy failed \u2014 select the post text and copy it manually.';
-                statusEl.className = ok ? 'social-status-msg success' : 'social-status-msg error';
-            }
+            setStatus(ok ? t('Post copied to clipboard.') : 'Copy failed \u2014 select the post text and copy it manually.',
+                ok ? 'success' : 'error');
             if (!ok) window.showToast?.('Copy failed \u2014 copy the post text manually.');
         });
 
         // Export Draft directly
         if (exportDraftBtn) {
             bindSafe(exportDraftBtn, 'click', () => {
-                if (!postBodyEl) return;
-                const fullContent = `${postBodyEl.value}\n\nHashtags: ${(state.currentPost?.hashtags || []).join(' ')}\n\nSuggested Posting Window: ${bestTimeEl?.textContent || 'Peak engagement window'}`;
-                const filename = `Social_Draft_${platformSelect?.value || 'post'}_${localDateKey()}.txt`;
+                if (!postBodyEl || !guardUsableDraft()) return;
+                const platform = canonicalSocialPlatform(state.currentPost?.platform || platformSelect?.value);
+                const fullContent = `${postBodyEl.value.trim()}\n\nHashtags: ${(state.currentPost?.hashtags || []).join(' ')}\n\nPlatform: ${platform}\nSuggested Posting Window: ${bestTimeEl?.textContent || 'Peak engagement window'}`;
+                const filename = `Social_Draft_${platform}_${localDateKey()}.txt`;
                 downloadFile(filename, fullContent, 'text/plain;charset=utf-8;');
-                window.showToast?.('Draft exported as text file!');
-                if (statusEl) {
-                    statusEl.textContent = `Draft exported to ${filename}.`;
-                    statusEl.className = 'social-status-msg success';
-                }
+                window.showToast?.(t('Draft exported as text file!'));
+                setStatus(t('Draft exported to {filename}.', { filename }), 'success');
             });
         }
 
-        // Reactive Platform change
+        // Reactive Platform change: honest — text is not rewritten.
         if (platformSelect) {
             bindSafe(platformSelect, 'change', () => {
-                const limits = { twitter: 280, threads: 500, linkedin: 3000, instagram: 2200, facebook: 63206 };
-                const plat = platformSelect.value;
+                const plat = canonicalSocialPlatform(platformSelect.value);
+                const limit = socialPlatformLimit(plat);
+                let trimmedNote = '';
                 if (state.currentPost) {
                     state.currentPost.platform = plat;
-                    state.currentPost.platform_limit = limits[plat] || 2200;
+                    state.currentPost.platform_limit = limit;
+                    const before = (state.currentPost.hashtags || []).length;
+                    state.currentPost.hashtags = capSocialHashtags(state.currentPost.hashtags || [], plat);
+                    if (state.currentPost.hashtags.length < before) {
+                        trimmedNote = ` ${t('Hashtags trimmed to the {platform} maximum of {n}.', { platform: plat, n: socialHashtagCap(plat) })}`;
+                        renderHashtags();
+                    }
                 }
                 updateCharCount();
-                if (statusEl) {
-                    statusEl.textContent = `Target platform switched to ${plat.toUpperCase()} (limit: ${limits[plat] || 2200} chars).`;
-                    statusEl.className = 'social-status-msg info';
-                }
+                saveDraft();
+                setStatus(t('Target platform switched to {platform} (limit: {limit} chars). Your draft text was not rewritten — review it or Generate again to re-optimize.', {
+                    platform: plat.toUpperCase(), limit
+                }) + trimmedNote, 'info');
             });
         }
 
         // Add to calendar
         bindSafe(addToCalendarBtn, 'click', addToCalendar);
 
-        // Calendar export actions
+        // Calendar export actions (full composed copy + sample flag)
         bindSafe(exportCalendarCsvBtn, 'click', () => {
             if (!state.scheduledCalendar.length) {
-                window.showToast?.('No scheduled posts to export. Add drafts to calendar first.');
+                window.showToast?.(t('No scheduled posts to export. Add drafts to calendar first.'));
                 return;
             }
-            const headers = ['Platform', 'Date', 'Status', 'Content'];
-            const csvCell = (val) => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
-            const rows = state.scheduledCalendar.map(c => [
-                csvCell(c.platform),
-                csvCell(c.scheduledFor),
-                csvCell(c.status),
-                csvCell(c.content || '')
-            ].join(','));
-            const csv = [headers.join(','), ...rows].join('\n');
-            downloadFile(`Jevexa_Content_Calendar_${localDateKey()}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
-            window.showToast?.('Content Calendar exported to CSV!');
+            downloadFile(`Jevexa_Content_Calendar_${localDateKey()}.csv`,
+                '\uFEFF' + calendarCsvText(state.scheduledCalendar), 'text/csv;charset=utf-8;');
+            window.showToast?.(t('Content Calendar exported to CSV!'));
         });
 
         bindSafe(exportCalendarJsonBtn, 'click', () => {
             if (!state.scheduledCalendar.length) {
-                window.showToast?.('No scheduled posts to export. Add drafts to calendar first.');
+                window.showToast?.(t('No scheduled posts to export. Add drafts to calendar first.'));
                 return;
             }
-            downloadFile(`Jevexa_Content_Calendar_${localDateKey()}.json`, JSON.stringify(state.scheduledCalendar, null, 2), 'application/json');
-            window.showToast?.('Content Calendar exported to JSON!');
+            downloadFile(`Jevexa_Content_Calendar_${localDateKey()}.json`,
+                JSON.stringify(state.scheduledCalendar, null, 2), 'application/json');
+            window.showToast?.(t('Content Calendar exported to JSON!'));
         });
 
-        // Initial default render
+        // Restore the autosaved draft, or show the labelled sample.
+        const restored = restoreDraft(loadDraft());
         if (!state.currentPost) {
             renderPostPreview(DEFAULT_POST);
+        }
+        if (restored) {
+            setStatus(t('Draft restored from your last session.'), 'info');
         }
         renderCalendar();
     }
@@ -965,11 +1208,18 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         renderCalendar,
         renderPostPreview,
         resetOnLogout: () => {
+            // Logout erases user-scoped calendar + draft keys from this
+            // device (shared-device privacy), not just the unscoped legacy key.
             state.isGenerating = false;
-            state.scheduledCalendar = [];
-            try { localStorage.removeItem('jevexa_social_calendar_cache'); } catch (_) {}
+            state.pendingRequest = null;
+            state.undoSnapshot = null;
+            state.editingCalendarId = null;
+            eraseSocialStorage();
+            state.scheduledCalendar = sampleCalendar();
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(previewContainer, 'socialCreditReceipt');
             if (statusEl) { statusEl.textContent = ''; statusEl.className = 'social-status-msg'; }
+            document.getElementById('socialRetryAction')?.remove();
+            document.getElementById('socialUndoAction')?.remove();
             renderPostPreview(DEFAULT_POST);
             renderCalendar();
         }
@@ -978,9 +1228,23 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
     window.addEventListener('jevexa:auth-changed', event => {
         const next = event.detail?.user?.id || 'guest';
         if (next === workspaceOwner) return;
+        const previous = workspaceOwner;
         workspaceOwner = next;
-        window.JEVEXA_SOCIAL.resetOnLogout();
-        state.scheduledCalendar = loadCachedCalendar() || [];
+        state.pendingRequest = null;
+        state.editingCalendarId = null;
+        if (next === 'guest') {
+            // Logout: erase the previous user's scoped data from this device.
+            eraseSocialStorage();
+            state.scheduledCalendar = sampleCalendar();
+            renderPostPreview(DEFAULT_POST);
+        } else {
+            state.scheduledCalendar = loadCachedCalendar() || [];
+            if (previous === 'guest') migrateGuestCalendar();
+            const restored = restoreDraft(loadDraft());
+            if (!restored && state.currentPost?.is_sample !== true) {
+                renderPostPreview(DEFAULT_POST);
+            }
+        }
         renderCalendar();
     });
 

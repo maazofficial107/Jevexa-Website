@@ -74,14 +74,19 @@ test("disposable SQL suite covers owner/cross-user/idempotent/null/grants", () =
 test("worker releases the quota claim on every pre-settlement failure path", () => {
   const worker = read("worker.js");
   const calls = worker.match(/await releaseFeatureQuotaClaim\(cfg, user\.id, (ocrQuota|socialQuota|analyticsQuota|wfQuota)\)/g) || [];
-  // 2 original OCR + 5 OCR validation/no-text + 4 reserve failures.
-  assert.equal(calls.length, 11);
-  for (const q of ["ocrQuota", "socialQuota", "analyticsQuota", "wfQuota"]) {
+  // r150: 10 OCR (file/storage/reserve/safety/no-text/fallback/settlement)
+  // + 1 Social wrapper + analytics/workflow reserve failures = 13 direct
+  // releaseFeatureQuotaClaim calls.
+  assert.equal(calls.length, 13);
+  for (const q of ["ocrQuota", "analyticsQuota", "wfQuota"]) {
     assert.match(worker, new RegExp(
       `if \\(reserveResult\\.errorResponse\\) \\{ await releaseFeatureQuotaClaim\\(cfg, user\\.id, ${q}\\); return reserveResult\\.errorResponse; \\}`));
   }
-  // Settlement paths untouched (money-adjacent): no release next to settle.
-  assert.doesNotMatch(worker, /settlement\.errorResponse\) \{ await releaseFeatureQuotaClaim/);
+  // Social releases via its idempotent wrapper on reserve failure.
+  assert.match(worker, /if \(reserveResult\.errorResponse\) \{ await releaseSocialQuota\(\); return reserveResult\.errorResponse; \}/);
+  // r150 OCR settlement error releases quota only when the charge did
+  // not land (unconfirmed settlement keeps the quota consumed).
+  assert.match(worker, /if \(!unconfirmed\) await releaseFeatureQuotaClaim\(cfg, user\.id, ocrQuota\);/);
 });
 
 test("Resend logs are structured and carry no PII or key material", () => {

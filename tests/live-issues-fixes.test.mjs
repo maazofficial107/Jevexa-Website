@@ -39,7 +39,10 @@ test("Issue 1: Document AI & OCR browse files trigger, external file input, and 
   assert.match(ocrJs, /fileInput\.addEventListener\('click',\s*\(e\)\s*=>\s*\{\s*e\.stopPropagation\(\);/);
   assert.match(ocrJs, /browseBtn\.addEventListener\('click'/);
   assert.match(ocrJs, /dropzone\.addEventListener\('click'/);
-  assert.match(ocrJs, /if\s*\(textInput\s*&&\s*state\.textIsAutoLoaded\)\s*\{\s*textInput\.value\s*=\s*'';/);
+  // r150: upload is attach-only (no auto paid extraction, H-1); a new file
+  // clears the stale/sample result instead of clearing the text box.
+  assert.match(ocrJs, /clearResultForNewInput\(\);/);
+  assert.doesNotMatch(ocrJs, /Analyzing with OCR/);
   assert.match(css, /\.ocr-browse-text\s*\{/);
   assert.match(css, /\.ocr-file-badge\s*\{/);
 });

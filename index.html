@@ -808,7 +808,7 @@
                                     <button id="contentHistoryBtn" type="button" class="btn btn-outline"><i class="fas fa-clock-rotate-left"></i> History <span id="contentHistoryCount"></span></button>
                                 </div>
                             </div>
-                            <pre id="contentOutput" role="region" tabindex="0" aria-label="Generated content output" data-empty-text="Your generated content will appear here."></pre>
+                            <pre id="contentOutput" role="region" tabindex="0" aria-label="Generated content output"></pre>
                         </div>
                     </div>
                 </div>
@@ -827,7 +827,7 @@
                 </div>
                 <div class="crm-record-drawer-footer" style="padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-size:12px; color:var(--text-muted);" id="contentHistoryFooterCount">0 saved items</span>
-                    <button type="button" id="contentClearHistoryBtn" class="btn btn-xs btn-outline" style="color:#ef4444;" disabled><i class="fas fa-trash-can"></i> Clear History</button>
+                    <button type="button" id="contentClearHistoryBtn" class="btn btn-xs btn-outline" style="color:#ef4444;"><i class="fas fa-trash-can"></i> Clear History</button>
                 </div>
             </div>
         </div>
@@ -1392,21 +1392,22 @@
                                 <label for="ocrSampleSelect">Quick Sample Preset</label>
                                 <select id="ocrSampleSelect" class="crm-select">
                                     <option value="">-- Choose Sample Document --</option>
-                                    <option value="saas_invoice" selected>Apex Cloud SaaS Invoice ($757.75)</option>
-                                    <option value="office_receipt">Office Essentials Receipt ($381.77)</option>
-                                    <option value="consulting_statement">Nexus Strategy SOW ($3,750.00)</option>
+                                    <option value="saas_invoice" selected>Demo Cloud SaaS Invoice — Sample ($757.75)</option>
+                                    <option value="office_receipt">Office Essentials Receipt — Sample ($381.77)</option>
+                                    <option value="consulting_statement">Sample Advisory SOW — Sample ($3,750.00)</option>
                                 </select>
                             </div>
-                            <div class="ocr-dropzone glass" id="ocrDropzone" role="group" aria-label="Upload document file or drag and drop">
+                            <div class="ocr-dropzone glass" id="ocrDropzone" role="button" tabindex="0" aria-label="Upload document file or drag and drop. One file at a time.">
                                 <i class="fas fa-cloud-arrow-up drop-icon" aria-hidden="true"></i>
                                 <div class="ocr-dropzone-copy">
                                     <span class="ocr-dropzone-main">Drag &amp; drop document, or <button type="button" class="ocr-browse-text" id="ocrBrowseBtn">browse files</button></span>
-                                    <span class="ocr-dropzone-sub">Supports PDF, PNG, JPG, WebP, TXT, CSV, JSON, MD</span>
+                                    <span class="ocr-dropzone-sub">One file at a time. PDF, PNG, JPG, WebP, GIF up to 3.5 MB for Vision OCR (Free plan file limit 2 MB). TXT, CSV, JSON, MD and pasted text parse locally — 0 credits. Vision OCR daily limits: Free 3, Lite 25, Pro 100, Max 300, Ultra 1,000 documents/day.</span>
                                 </div>
                             </div>
-                            <input type="file" id="ocrFileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.json,.md,application/pdf,image/png,image/jpeg,image/webp,text/plain,text/csv,application/json,text/markdown" hidden>
+                            <input type="file" id="ocrFileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.json,.md,application/pdf,image/png,image/jpeg,image/webp,image/gif,text/plain,text/csv,application/json,text/markdown" hidden>
                             <div id="ocrFileBadge" class="ocr-file-badge" hidden>
                                 <div class="ocr-file-badge-info">
+                                    <img id="ocrFilePreview" class="ocr-file-preview" alt="Attached document preview" width="44" height="44" loading="lazy" decoding="async" hidden>
                                     <i class="fas fa-file-circle-check" aria-hidden="true"></i>
                                     <span id="ocrFileBadgeName"></span>
                                     <small id="ocrFileBadgeMeta"></small>
@@ -1418,6 +1419,13 @@
                             <div class="ocr-form-group">
                                 <label for="ocrTextInput">Document Text / OCR Content *</label>
                                 <textarea id="ocrTextInput" rows="7" placeholder="Paste invoice, receipt, contract, or shipping text here, or drop a file above..."></textarea>
+                                <small id="ocrTextCounter" class="ocr-text-counter" aria-live="polite"></small>
+                                <p class="ocr-storage-note">Signed-in Vision uploads and downloaded exports are stored in your account files.</p>
+                                <div id="ocrSourceChoice" class="ocr-source-choice" hidden>
+                                    <span>Both a file and typed text are present. Which should be extracted?</span>
+                                    <button type="button" class="btn btn-xs btn-outline" id="ocrUseFileBtn">Use file</button>
+                                    <button type="button" class="btn btn-xs btn-outline" id="ocrUseTextBtn">Use text</button>
+                                </div>
                             </div>
                             <div class="crm-form-row">
                                 <div class="crm-form-col">
@@ -1460,7 +1468,7 @@
                             <div id="ocrResultCard" class="ocr-result-card glass">
                                 <div class="ocr-card-header">
                                     <div>
-                                        <h3 id="ocrVendorName" class="ocr-vendor-title">Apex Cloud Computing Inc. (Sample Preset)</h3>
+                                        <h3 id="ocrVendorName" class="ocr-vendor-title">Demo Cloud Computing Inc. (Sample)</h3>
                                         <span id="ocrDocTypeBadge" class="crm-stage-pill stage-won">Invoice</span>
                                     </div>
                                     <div class="ocr-card-meta">
@@ -1470,25 +1478,31 @@
                                 </div>
                                 <div id="ocrPaneStructured" role="tabpanel" aria-labelledby="ocrTabStructured" class="ocr-tab-pane active">
                                     <div class="ocr-meta-grid">
-                                        <div><span class="ocr-meta-label">Invoice #</span><strong id="ocrInvoiceNumber">INV-2026-0842</strong></div>
-                                        <div><span class="ocr-meta-label">Date</span><span id="ocrDate">2026-10-15</span></div>
-                                        <div><span class="ocr-meta-label">Due Date</span><span id="ocrDueDate">2026-11-15</span></div>
+                                        <div><span class="ocr-meta-label">Invoice #</span><strong id="ocrInvoiceNumber">INV-2026-8842</strong></div>
+                                        <div><span class="ocr-meta-label">Date</span><span id="ocrDate">2026-11-15</span></div>
+                                        <div><span class="ocr-meta-label">Due Date</span><span id="ocrDueDate">2026-12-15</span></div>
+                                        <div><span class="ocr-meta-label">Customer</span><span id="ocrCustomerName">Demo Tech Client Ltd.</span></div>
                                     </div>
                                     <div class="ocr-table-wrap" role="region" aria-label="Extracted line items" tabindex="0">
                                         <table class="ocr-table">
                                             <thead>
-                                                <tr><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th></tr>
+                                                <tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Rate</th><th scope="col">Total</th></tr>
                                             </thead>
                                             <tbody id="ocrLineItemsTableBody">
-                                                <tr><td>Enterprise AI Cluster Hosting</td><td>1</td><td>$450.00</td><td>$450.00</td></tr>
-                                                <tr><td>Dedicated API Support Tier</td><td>1</td><td>$250.00</td><td>$250.00</td></tr>
+                                                <tr><td>Sample Compute Node (Nov 2026)</td><td>1</td><td>$450.00</td><td>$450.00</td></tr>
+                                                <tr><td>Sample SSD Volume 2TB</td><td>2</td><td>$65.00</td><td>$130.00</td></tr>
+                                                <tr><td>Sample Load Balancer Service</td><td>1</td><td>$120.00</td><td>$120.00</td></tr>
                                             </tbody>
                                         </table>
                                     </div>
                                     <div class="ocr-totals-box">
                                         <div class="ocr-total-row"><span>Subtotal:</span><strong id="ocrSubtotal">$700.00</strong></div>
                                         <div class="ocr-total-row"><span>Tax:</span><strong id="ocrTax">$57.75 (8.25%)</strong></div>
+                                        <div class="ocr-total-row" id="ocrDiscountRow" hidden><span>Discount:</span><strong id="ocrDiscount">—</strong></div>
+                                        <div class="ocr-total-row" id="ocrShippingRow" hidden><span>Shipping:</span><strong id="ocrShipping">—</strong></div>
                                         <div class="ocr-total-row grand"><span>Grand Total:</span><strong id="ocrTotal">$757.75</strong></div>
+                                        <div class="ocr-total-row" id="ocrPaidRow" hidden><span>Amount Paid:</span><strong id="ocrAmountPaid">—</strong></div>
+                                        <div class="ocr-total-row" id="ocrBalanceRow" hidden><span>Balance Due:</span><strong id="ocrBalanceDue">—</strong></div>
                                     </div>
                                 </div>
                                 <div id="ocrPaneJson" role="tabpanel" aria-labelledby="ocrTabJson" class="ocr-tab-pane" hidden>
@@ -1559,16 +1573,16 @@
                                 <div class="ocr-form-group">
                                     <label for="socialPresetSelect">Quick Draft Preset</label>
                                     <select id="socialPresetSelect" class="crm-select">
-                                        <option value="">-- Choose Preset --</option>
-                                        <option value="product_launch" selected>Product Launch Announcement</option>
+                                        <option value="">-- Choose a preset --</option>
+                                        <option value="product_launch">Product Launch Announcement</option>
                                         <option value="founder_lesson">Founder Journey &amp; Lessons</option>
                                         <option value="industry_trends">Industry Trends Breakdown</option>
                                         <option value="relatable_meme">Relatable Industry Insight</option>
                                     </select>
                                 </div>
                                 <div class="ocr-form-group">
-                                    <label for="socialTopic">Topic or Core Message *</label>
-                                    <textarea id="socialTopic" rows="4" required placeholder="What is your post about? (e.g. Sharing key productivity takeaways from our weekly workspace review...)"></textarea>
+                                    <label for="socialTopic">Topic or Core Message * <span class="social-input-count" id="socialTopicCount">0 / 2000</span></label>
+                                    <textarea id="socialTopic" rows="4" required maxlength="2000" placeholder="What is your post about? (e.g. Sharing key productivity takeaways from our weekly workspace review...)"></textarea>
                                 </div>
                                 <div class="crm-form-row">
                                     <div class="crm-form-col">
@@ -1603,14 +1617,14 @@
                                         </select>
                                     </div>
                                     <div class="crm-form-col">
-                                        <label for="socialCta">Closing Question / Note</label>
-                                        <input type="text" id="socialCta" placeholder="e.g. Your thoughts?">
+                                        <label for="socialCta">Closing Question / Note <span class="social-input-count" id="socialCtaCount">0 / 300</span></label>
+                                        <input type="text" id="socialCta" placeholder="e.g. Your thoughts?" maxlength="300">
                                     </div>
                                 </div>
                                 <button type="submit" class="btn btn-primary btn-generate" id="socialGenerateBtn">
                                     <i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft &amp; Ideas
                                 </button>
-                                <p id="socialStatus" class="social-status-msg" role="status" aria-live="polite"></p>
+                                <p id="socialStatus" class="social-status-msg" role="status" aria-live="polite" tabindex="-1"></p>
                             </form>
                         </div>
                         <div class="tool-pane-preview glass" id="socialPreviewContainer">
@@ -1623,7 +1637,7 @@
                             <div class="social-editor-box">
                                 <div class="social-editor-header">
                                     <label for="socialPostBody">Post Draft</label>
-                                    <span id="socialCharCount" class="social-char-count">0 / 3000 characters</span>
+                                    <span id="socialCharCount" class="social-char-count" aria-live="polite">0 / 3000 characters (includes hashtags)</span>
                                 </div>
                                 <textarea id="socialPostBody" rows="8" placeholder="Your generated post copy and hashtags will appear here ready to edit or schedule..."></textarea>
                                 <div class="social-meta-bar">
@@ -1640,6 +1654,9 @@
                                     <label class="social-schedule-date-label" for="socialScheduleDate">Schedule date
                                         <input type="date" id="socialScheduleDate" aria-label="Schedule date for calendar draft">
                                     </label>
+                                    <label class="social-schedule-date-label" for="socialScheduleTime">Time (optional)
+                                        <input type="time" id="socialScheduleTime" aria-label="Schedule time for calendar draft">
+                                    </label>
                                     <button type="button" class="btn btn-outline" id="socialAddToCalendarBtn"><i class="fas fa-calendar-plus"></i> Add to Calendar</button>
                                 </div>
                             </div>
@@ -1654,9 +1671,9 @@
                                 <span class="calendar-sub">Upcoming scheduled post drafts</span>
                             </div>
                             <div class="calendar-actions">
-                                <div class="social-view-toggles" role="tablist" style="display:inline-flex; gap:6px; margin-right:8px;">
-                                    <button type="button" class="btn btn-xs btn-outline active" id="socialViewWeekBtn" role="tab" aria-selected="true"><i class="fas fa-calendar-week"></i> 7 Days</button>
-                                    <button type="button" class="btn btn-xs btn-outline" id="socialViewMonthBtn" role="tab" aria-selected="false"><i class="fas fa-calendar-alt"></i> 30 Days</button>
+                                <div class="social-view-toggles" role="group" aria-label="Calendar view" style="display:inline-flex; gap:6px; margin-right:8px;">
+                                    <button type="button" class="btn btn-xs btn-outline active" id="socialViewWeekBtn" aria-pressed="true"><i class="fas fa-calendar-week"></i> 7 Days</button>
+                                    <button type="button" class="btn btn-xs btn-outline" id="socialViewMonthBtn" aria-pressed="false"><i class="fas fa-calendar-alt"></i> 30 Days</button>
                                 </div>
                                 <button type="button" class="btn btn-xs btn-outline" id="socialExportCalendarCsvBtn"><i class="fas fa-file-csv"></i> Export CSV</button>
                                 <button type="button" class="btn btn-xs btn-outline" id="socialExportCalendarJsonBtn"><i class="fas fa-file-code"></i> Export JSON</button>

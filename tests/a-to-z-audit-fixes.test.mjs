@@ -20,7 +20,9 @@ test("A-to-Z Audit 1: outreach.js uses server-accepted 'Opened in Gmail' status 
 
 test("A-to-Z Audit 2: worker.js invalid OCR fileData 400, image SSRF & error hygiene, retired-gateway stub preserved, CRLF strip", async () => {
   const workerSrc = read("worker.js");
-  assert.match(workerSrc, /if \(fileData && !inlineFilePart && !documentText\)/);
+  // r150: invalid fileData is rejected even when text is present (never
+  // silently ignored), so the guard no longer exempts documentText.
+  assert.match(workerSrc, /if \(fileData && !inlineFilePart\) \{\n    return \{ error: "Unsupported or invalid file format\./);
   assert.match(workerSrc, /if \(isBlockedSsrfHost\(parsedUrl\)\) return null;/);
   assert.match(workerSrc, /redirect:\s*"error"/);
   assert.ok(!workerSrc.includes('return releaseWithError(lastProviderError?.message || "Image generation failed. Reserved credits were released.", 502);'));
@@ -109,9 +111,14 @@ test("A-to-Z Audit 4: Client-side correctness fixes (credits, ocr, premium, turn
   assert.ok(credits.includes("if (!getPersistedUserId()) void syncGuestChatIndicator();"));
 
   const ocr = read("ocr.js");
-  assert.ok(ocr.includes("it.quantity ?? 'Not found'"));
-  assert.ok(ocr.includes("it.unit_price ?? 'Not found'"));
-  assert.ok(ocr.includes("it.total ?? 'Not found'"));
+  // r150: missing line-item numbers render as an em dash (never a
+  // fabricated value) via cleanOcrNumber null checks.
+  assert.ok(ocr.includes("const qtyNum = cleanOcrNumber(item.quantity);"));
+  assert.ok(ocr.includes("qtyNum === null ? '—'"));
+  assert.ok(ocr.includes("const unitNum = cleanOcrNumber(item.unit_price);"));
+  assert.ok(ocr.includes("unitNum === null ? '—'"));
+  assert.ok(ocr.includes("const totNum = cleanOcrNumber(item.total);"));
+  assert.ok(ocr.includes("totNum === null ? '—'"));
 
   const premium = read("premium.js");
   const errIdx = premium.indexOf("toastEl.classList.add('toast-error')");
@@ -171,7 +178,7 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r149-20261231"), `${rel} nav-auth version mismatch`);
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r150-20261231"), `${rel} nav-auth version mismatch`);
     }
   }
 });

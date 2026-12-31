@@ -30,8 +30,9 @@ test("r58 preserves 44px targets and accessible names", () => {
 });
 
 test("r58 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r154-20261231"/);
-  assert.ok(index.includes("r154-20261231"));});
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r155-20261231"/);
+  assert.ok(index.includes("r155-20261231"));
+});
 
 test("r59 voice icon: glyph sized by font-size, mic optically compensated", () => {
   // Owner screenshot 2026-12-24: mic tiny beside paperclip. FA glyphs scale

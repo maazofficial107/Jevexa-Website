@@ -166,7 +166,8 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r154-20261231/);  assert.doesNotMatch(index, /\?v=r[67]-20261210/);
+  assert.match(index, /\?v=r155-20261231/);
+  assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);
   const headers = await read("_headers");

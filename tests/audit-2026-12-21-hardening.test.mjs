@@ -171,6 +171,11 @@ test("HI-03: daily/monthly feature quota enforcement blocks OCR, Social, Analyti
     if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "u@example.test" });
+    if (u.pathname === "/rest/v1/rpc/jevexa_feature_quota_claim") {
+      // enforceFeatureQuota claims atomically via this RPC first; at the
+      // limit it returns allowed:false and the handler answers 429.
+      return Response.json({ allowed: false, used: 20, count: 20, remaining: 0 });
+    }
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/credit_transactions") {
       // Return 20 usage rows (hits free OCR=3, Social=5, Analytics=3, Workflows=20 limits)
@@ -183,6 +188,7 @@ test("HI-03: daily/monthly feature quota enforcement blocks OCR, Social, Analyti
   const headers = { "Content-Type": "application/json", Authorization: "Bearer user-jwt" };
   // r150 local-first: pasted text parses locally at 0 credits and does
   // not burn daily quota, even when the Vision quota is exhausted.
+  // The paid Vision quota leg (real image file) follows below.
   const localOcrRes = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
     method: "POST", headers, body: JSON.stringify({ requestId: randomUUID(), documentType: "invoice", documentText: "Invoice 1 Total $10", currency: "USD" })
   }), baseEnv);

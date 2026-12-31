@@ -7,11 +7,11 @@ const index=read('index.html'), crm=read('crm.js'), support=read('support.js'),
 
 test('B48 homepage Ultra roster qualifier, no 250 team seats shorthand',()=>{
   assert.doesNotMatch(index,/250 team seats/);
-  assert.match(index,/250 workspace roster entries \(not separate login accounts; credits stay in the owner wallet\)/);
+  assert.match(index,/250 roster entries \(not 250 login accounts; credits stay in the owner wallet\)/);
   assert.doesNotMatch(support,/250 Team Admin seats/);
 });
 test('B48 webhook CSS marker matches r103',()=>{
-  assert.match(webhooks,/webhooks\.min\.css\?v=r161-20270101/);
+  assert.match(webhooks,/webhooks\.min\.css\?v=r164-20270101/);
   assert.doesNotMatch(webhooks,/r98m/);
 });
 test('B48 CRM activity log failure is surfaced, not silent',()=>{

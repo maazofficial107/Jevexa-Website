@@ -68,7 +68,9 @@ test("support flagship: plan/boost/seat/search numbers match studio-truth", () =
     assert.ok(a, plan.name);
     const credits = plan.key === "free" ? plan.welcomeCredits : plan.monthlyCredits;
     assert.ok(a.includes(fmt(credits)), `${plan.name} credits ${credits}: ${a}`);
-    assert.ok(a.includes(`${plan.teamSeats} roster entries (not login accounts)`), `${plan.name} seats: ${a}`);
+    assert.ok(a.includes((plan.key === "ultra"
+      ? "250 roster entries (not 250 login accounts"
+      : `${plan.teamSeats} team seats (owner included)`)), `${plan.name} seats: ${a}`);
     if (plan.key !== "free") {
       assert.ok(a.includes(`$${plan.monthlyPrice}/mo`), `${plan.name} monthly: ${a}`);
       assert.ok(a.includes(`$${plan.annualPrice}/yr`), `${plan.name} annual: ${a}`);
@@ -81,9 +83,10 @@ test("support flagship: plan/boost/seat/search numbers match studio-truth", () =
   }
   assert.match(boost, /never expire while your account is active/);
   const seats = ask("How many seats and what do seats mean?");
-  assert.match(seats, /Free 3 · Lite 5 · Pro 15 · Max 50 · Ultra 250/);
-  assert.match(seats, /roster entry/);
-  assert.match(seats, /not an extra login account/);
+  assert.match(seats, /Free 3 · Lite 5 · Pro 15 · Max 50/);
+  assert.match(seats, /250 roster entries \(not 250 login accounts/);
+  assert.match(seats, /copy-link invite only — no email is sent/);
+  assert.match(seats, /links their own account/);
   const search = ask("What are the Live Web Search limits?");
   assert.match(search, /Pro 15\/day · Max 50\/day · Ultra 150\/day/);
   assert.match(search, /\+2 credits per search/);

@@ -136,7 +136,7 @@ test("L5 r161: privacy policy discloses genuinely-used providers only", () => {
   assert.match(index, /cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/);
 });
 
-test("r161: migration #46 guard permits #47 and README records #45 applied", () => {
+test("r161/r164: migration #46 guard permits #47 and README records #45 + #46 applied", () => {
   const guard = fs.readFileSync(path.join(
     repoRoot, "supabase/migrations/20261231000600_team_invites_and_linked_members.sql"), "utf8");
   assert.match(guard, /20270101000100/,
@@ -144,7 +144,8 @@ test("r161: migration #46 guard permits #47 and README records #45 applied", () 
   assert.doesNotMatch(guard, /version > '20261231000600'\) then\s*\n\s*raise exception 'A newer migration/,
     "old guard that bricks #46 after #47 must be gone");
   const readme = fs.readFileSync(path.join(repoRoot, "supabase/migrations/README.md"), "utf8");
-  assert.match(readme, /#45[^\n]*applied/i);
+  assert.match(readme, /#45 guest device\+IP claim\s+applied/i);
   assert.doesNotMatch(readme, /#45 \(guest device\+IP claim,[^)]*\) and #46 \(team invites,[^)]*\) are prepared, NOT/);
-  assert.match(readme, /#46[^\n]*NOT applied/i);
+  assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164/i);
+  assert.doesNotMatch(readme, /#46[^\n]*NOT applied/i);
 });

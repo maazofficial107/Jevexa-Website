@@ -312,12 +312,12 @@ ABOUT JEVEXA (company facts — quote exactly, never invent):
   Guest previews run locally on basic tools, while cloud AI runs, CRM/Team/Workflow/Outreach workspaces, and wallet credits require free account sign-in.
 - New accounts include a 100-credit welcome grant with zero daily credit spend caps.
 
-PRICING (facts — quote exactly; Team Admin roster entries include the owner, are not separate login accounts, and the owner's credit wallet is never shared):
-- Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Jevexa Fast (1.0x), Instant & Low reasoning, web search disabled, 3 Team Admin roster entries.
-- Lite: $5 monthly package = 1,000 credits (annual $48 = 1,000 credits/month reset monthly, 12,000 over a year not upfront, 20% off). Unlocks Jevexa Smart (2.5x), reasoning up to Medium, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin roster entries.
-- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Jevexa Fast (1.0x) + Jevexa Smart (2.5x) + Jevexa Deep (5.0x), reasoning up to High, Real-Time Web Search (max 15 searches/day, +2 credits per search query (a reply may run several)), 15 Team Admin roster entries.
-- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Jevexa Expert (8.0x), reasoning up to High, Real-Time Web Search (max 50 searches/day, +2 credits per search query (a reply may run several)), 50 Team Admin roster entries.
-- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Jevexa Expert (8.0x), Extended reasoning depth (Ultra exclusive), Real-Time Web Search (max 150 searches/day, +2 credits per search query (a reply may run several)), 250 Team Admin roster entries.
+PRICING (facts — quote exactly; team seats include the owner, Ultra's 250 are roster entries (not 250 login accounts), and the owner's credit wallet is never shared):
+- Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Jevexa Fast (1.0x), Instant & Low reasoning, web search disabled, 3 team seats (owner included).
+- Lite: $5 monthly package = 1,000 credits (annual $48 = 1,000 credits/month reset monthly, 12,000 over a year not upfront, 20% off). Unlocks Jevexa Smart (2.5x), reasoning up to Medium, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 team seats (owner included).
+- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Jevexa Fast (1.0x) + Jevexa Smart (2.5x) + Jevexa Deep (5.0x), reasoning up to High, Real-Time Web Search (max 15 searches/day, +2 credits per search query (a reply may run several)), 15 team seats (owner included).
+- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Jevexa Expert (8.0x), reasoning up to High, Real-Time Web Search (max 50 searches/day, +2 credits per search query (a reply may run several)), 50 team seats (owner included).
+- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Jevexa Expert (8.0x), Extended reasoning depth (Ultra exclusive), Real-Time Web Search (max 150 searches/day, +2 credits per search query (a reply may run several)), 250 roster entries (not 250 login accounts; credits stay in the owner wallet).
 - AI Chat uses transparent token-weighted billing across Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) and Jevexa Expert (8.0x), with 1 credit per 1,000 Fast tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
 - Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
@@ -14928,7 +14928,7 @@ function normalizeTeamMemberRow(row) {
 
 // H3: legacy Auth-metadata entries are NEVER authoritative. They do not
 // count toward seats, grant no permissions and are never merged into the
-// roster or audit log. They are surfaced separately as unverified so the
+// team list or audit log. They are surfaced separately as unverified so the
 // owner can explicitly import selected entries (ownership confirmation)
 // into real DB rows, after which they are editable/deletable normally.
 function getLegacyMetadataEntries(user) {
@@ -14975,12 +14975,73 @@ async function saveTeamAuditLogRow(cfg, workspaceUserId, entry) {
   }
 }
 
-function teamAuditFailureResponse(receipt, tier, maxSeats) {
+function teamAuditFailureResponse(receipt, tier, maxSeats, extra = {}) {
   return json({
-    error: "The team change was applied, but the audit log write could not be confirmed. Refresh the roster and audit history before retrying.",
+    error: "The team change was applied, but the audit log write could not be confirmed. Refresh the team list and audit history before retrying.",
     code: "audit_write_failed",
-    ...receipt, tier, maxSeats
+    ...receipt, tier, maxSeats,
+    // M1: callers pass already-created artifacts (e.g. the one-time
+    // copy-link invite) so an audit failure never loses them.
+    ...extra
   }, 503);
+}
+
+// Resolve a workspace owner's email server-side (M3): the actor's own
+// email for their own workspace, otherwise the profiles row written at
+// bootstrap, falling back to the Auth admin record. Best-effort and
+// validated; returns "" when unavailable so callers never guess.
+async function resolveTeamWorkspaceOwnerEmail(cfg, workspaceUserId, actorUser = null) {
+  if (actorUser && workspaceUserId === actorUser.id) {
+    return (actorUser.email || "").trim().toLowerCase();
+  }
+  try {
+    const res = await sbRequest(cfg,
+      `/rest/v1/profiles?select=id,email&id=eq.${encodeURIComponent(workspaceUserId)}&limit=1`);
+    const rows = await readJsonResponse(res);
+    const email = Array.isArray(rows) ? String(rows[0]?.email || "").trim().toLowerCase() : "";
+    if (res.ok && validateTeamEmail(email).ok) return email;
+  } catch { /* fall through to Auth lookup */ }
+  try {
+    const res = await sbRequest(cfg, `/auth/v1/admin/users/${encodeURIComponent(workspaceUserId)}`);
+    if (!res.ok) return "";
+    const owner = await readJsonResponse(res);
+    const email = String(owner?.email || "").trim().toLowerCase();
+    return validateTeamEmail(email).ok ? email : "";
+  } catch {
+    return "";
+  }
+}
+
+// M5: a linked member actually using the workspace is verified
+// activity. Throttled by the last_active_at filter (at most one write
+// per 5 minutes per member); best-effort so a pre-migration schema or
+// a transient failure never blocks reading the team list.
+async function touchLinkedTeamMemberActivity(cfg, workspaceUserId, userId) {
+  try {
+    const threshold = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    await sbRequest(cfg,
+      `/rest/v1/team_members?workspace_user_id=eq.${encodeURIComponent(workspaceUserId)}&linked_user_id=eq.${encodeURIComponent(userId)}&status=eq.Active&or=(last_active_at.is.null,last_active_at.lt.${encodeURIComponent(threshold)})`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ last_active_at: new Date().toISOString(), activity_verified: true })
+      });
+  } catch { /* activity stamp is best-effort */ }
+}
+
+// M5: stamp invited_at on the member row when an invite link is
+// (re)issued. Best-effort: pre-#46 schemas lack the column.
+async function stampTeamMemberInvitedAt(cfg, workspaceUserId, memberId, email) {
+  try {
+    const filter = memberId && REQUEST_ID_PATTERN.test(String(memberId))
+      ? `workspace_user_id=eq.${encodeURIComponent(workspaceUserId)}&id=eq.${encodeURIComponent(memberId)}`
+      : `workspace_user_id=eq.${encodeURIComponent(workspaceUserId)}&email=eq.${encodeURIComponent(email)}`;
+    await sbRequest(cfg, `/rest/v1/team_members?${filter}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ invited_at: new Date().toISOString() })
+    });
+  } catch { /* invited_at stamp is best-effort */ }
 }
 
 async function teamActorContext(cfg, user, requestedWorkspaceId) {
@@ -15039,7 +15100,7 @@ function isTeamInviteUsable(invite, now = new Date()) {
 
 // Creates a hashed-token invite row. Returns {ok:false, unavailable:true}
 // when the invite table migration has not been applied yet, so the
-// existing roster flow keeps working honestly (no fake invite claim).
+// existing team flow keeps working honestly (no fake invite claim).
 async function createTeamInviteRow(cfg, { workspaceUserId, memberId, email, role, createdBy }) {
   const token = generateTeamInviteToken();
   const tokenHash = await hashTeamInviteToken(token);
@@ -15110,6 +15171,97 @@ async function teamWorkspacePlan(cfg, workspaceUserId, wallet = null) {
   return { rawTier, tier: normalizeTeamPlanKey(rawTier), caps, maxSeats: caps.teamMaxSeats || 3 };
 }
 
+// H1: list every workspace the signed-in account can open — their own
+// (Owner) plus workspaces where an Active team_members row links this
+// account. Owner email is included only when safely resolvable from
+// profiles/Auth; it is never guessed. Pre-#46 schemas have no
+// linked_user_id column, so the linked list is honestly reported as
+// unavailable instead of failing the whole endpoint.
+async function handleTeamWorkspaces(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD, OPTIONS");
+  }
+  const auth = await authenticateTeamRequest(request, env, "Please sign in to view your workspaces.");
+  if (auth.errorResponse) return auth.errorResponse;
+  const { cfg, user } = auth;
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers: JSON_HEADERS });
+  }
+  const included = calculateUsageCredits({ executed: false });
+  const receipt = buildCreditUsageFields(included.credits, undefined, included.totalTokens);
+  const ownWorkspace = {
+    workspace_user_id: user.id,
+    role: "Owner",
+    is_own: true,
+    owner_email: (user.email || "").trim().toLowerCase() || null
+  };
+  let linkedRows = [];
+  let linkedAvailable = true;
+  try {
+    const res = await sbRequest(cfg,
+      `/rest/v1/team_members?select=workspace_user_id,role,status,email&linked_user_id=eq.${encodeURIComponent(user.id)}&status=eq.Active&limit=250`);
+    if (res.status === 400 || res.status === 404) {
+      linkedAvailable = false;
+    } else {
+      const rows = await readJsonResponse(res);
+      if (!res.ok || !Array.isArray(rows)) throw new Error();
+      linkedRows = rows;
+    }
+  } catch {
+    return json({ error: "Could not load your workspaces. Please retry.", ...receipt }, 503);
+  }
+  const seen = new Set([user.id]);
+  const linked = [];
+  for (const row of linkedRows) {
+    const workspaceUserId = String(row?.workspace_user_id || "");
+    if (!REQUEST_ID_PATTERN.test(workspaceUserId) || seen.has(workspaceUserId)) continue;
+    if (!["Admin", "Member", "Viewer"].includes(row.role) || row.status !== "Active") continue;
+    seen.add(workspaceUserId);
+    linked.push({
+      workspace_user_id: workspaceUserId,
+      role: row.role,
+      is_own: false,
+      owner_email: null,
+      member_email: typeof row.email === "string" ? row.email.toLowerCase() : null
+    });
+  }
+  if (linked.length > 0) {
+    // One bulk profiles lookup for owner emails; Auth admin fallback
+    // only for the few still missing, so this stays bounded.
+    try {
+      const ids = linked.map(w => w.workspace_user_id).join(",");
+      const res = await sbRequest(cfg,
+        `/rest/v1/profiles?select=id,email&id=in.(${ids})&limit=250`);
+      const rows = await readJsonResponse(res);
+      if (res.ok && Array.isArray(rows)) {
+        const byId = new Map(rows.map(r => [String(r.id), String(r.email || "").trim().toLowerCase()]));
+        for (const workspace of linked) {
+          const email = byId.get(workspace.workspace_user_id);
+          if (email && validateTeamEmail(email).ok) workspace.owner_email = email;
+        }
+      }
+    } catch { /* owner email is optional */ }
+    let fallbacks = 0;
+    for (const workspace of linked) {
+      if (workspace.owner_email || fallbacks >= 10) continue;
+      fallbacks += 1;
+      const email = await resolveTeamWorkspaceOwnerEmail(cfg, workspace.workspace_user_id);
+      if (email) workspace.owner_email = email;
+    }
+  }
+  return json({
+    ok: true,
+    workspaces: [ownWorkspace, ...linked],
+    linked_available: linkedAvailable,
+    actor_role: "Owner",
+    workspace_user_id: user.id,
+    ...receipt
+  });
+}
+
 async function handleTeamMembers(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -15129,13 +15281,19 @@ async function handleTeamMembers(request, env) {
   const isOwnWorkspace = actor.workspaceUserId === user.id;
   const defaultOwner = isOwnWorkspace
     ? buildDefaultTeamOwner(user)
-    : { id: actor.workspaceUserId, name: "Workspace Owner", email: "", role: "Owner", status: "Active", joined_at: null, last_active_at: null, activity_verified: false };
+    : {
+        id: actor.workspaceUserId, name: "Workspace Owner",
+        // Linked members may see who owns the workspace when it is
+        // safely resolvable server-side (never guessed).
+        email: await resolveTeamWorkspaceOwnerEmail(cfg, actor.workspaceUserId),
+        role: "Owner", status: "Active", joined_at: null, last_active_at: null, activity_verified: false
+      };
   const legacyEntries = isOwnWorkspace ? getLegacyMetadataEntries(user) : [];
   const baseFields = { ...receipt, tier, maxSeats, actor_role: actor.actorRole, workspace_user_id: actor.workspaceUserId };
 
   if (request.method === "GET" || request.method === "HEAD") {
     if (!teamRoleCan(actor.actorRole, "read")) {
-      return json({ error: "Your workspace role cannot view the roster.", code: "forbidden", ...baseFields }, 403);
+      return json({ error: "Your workspace role cannot view the team members.", code: "forbidden", ...baseFields }, 403);
     }
     if (request.method === "HEAD") {
       return new Response(null, { status: 200, headers: JSON_HEADERS });
@@ -15144,6 +15302,8 @@ async function handleTeamMembers(request, env) {
     const offsetParam = Number(url.searchParams.get("offset"));
     const limit = Number.isInteger(limitParam) && limitParam > 0 ? Math.min(limitParam, 250) : 250;
     const offset = Number.isInteger(offsetParam) && offsetParam > 0 ? Math.min(offsetParam, 10000) : 0;
+    // M5: a linked member opening the team list is verified activity.
+    if (!isOwnWorkspace) await touchLinkedTeamMemberActivity(cfg, actor.workspaceUserId, user.id);
     try {
       const res = await sbRequest(cfg,
         `/rest/v1/team_members?workspace_user_id=eq.${encodeURIComponent(actor.workspaceUserId)}&order=created_at.asc&limit=${limit + 1}&offset=${offset}`);
@@ -15160,7 +15320,7 @@ async function handleTeamMembers(request, env) {
         ...baseFields
       });
     } catch {
-      return json({ error: "Could not load the workspace roster.", ...baseFields }, 503);
+      return json({ error: "Could not load the team members.", ...baseFields }, 503);
     }
   }
 
@@ -15220,8 +15380,18 @@ async function handleTeamMembers(request, env) {
       if (current.role === "Admin" && !teamRoleCan(actor.actorRole, "manage_admin")) {
         return json({ error: "Only the workspace Owner can modify an Admin.", code: "forbidden", ...baseFields }, 403);
       }
-      if (current.status === "Pending Invite" && updates.status === "Active") {
-        return json({ error: "A pending invite becomes Active only when the invited person accepts it.", code: "invite_accept_required", ...baseFields }, 409);
+      // M2: a Pending Invite member's status is owned by the invite
+      // lifecycle. Suspending one would desync member vs invite (the
+      // person could still accept into a suspended row), so status
+      // changes are blocked until they accept; revoke/remove instead.
+      if (current.status === "Pending Invite" && updates.status) {
+        return json({
+          error: updates.status === "Active"
+            ? "A pending invite becomes Active only when the invited person accepts it."
+            : "A pending invite cannot be suspended. Revoke the invite link or remove the pending member instead.",
+          code: updates.status === "Active" ? "invite_accept_required" : "pending_invite_status_locked",
+          ...baseFields
+        }, 409);
       }
       const res = await sbRequest(cfg, `/rest/v1/team_members?${filter}`, {
         method: "PATCH",
@@ -15230,6 +15400,28 @@ async function handleTeamMembers(request, env) {
       });
       const rows = await readJsonResponse(res);
       if (!res.ok || !Array.isArray(rows) || rows.length === 0) throw new Error();
+      // M2: keep a pending invite's role in sync with the member row
+      // (the member row stays the source of truth on accept). A sync
+      // failure is reported, not hidden, but does not undo the team
+      // change that already succeeded.
+      let inviteRoleSynced = null;
+      if (updates.role && current.status === "Pending Invite") {
+        inviteRoleSynced = false;
+        try {
+          const syncRes = await sbRequest(cfg,
+            `/rest/v1/team_invites?workspace_user_id=eq.${encodeURIComponent(actor.workspaceUserId)}&email=eq.${encodeURIComponent(String(current.email || targetEmail).toLowerCase())}&status=eq.pending`,
+            {
+              method: "PATCH",
+              headers: { Prefer: "return=representation" },
+              body: JSON.stringify({ role: updates.role })
+            });
+          const syncRows = await readJsonResponse(syncRes);
+          // 400/404 = invite table not migrated yet: nothing to sync.
+          inviteRoleSynced = syncRes.ok && Array.isArray(syncRows)
+            ? true
+            : (syncRes.status === 400 || syncRes.status === 404 ? null : false);
+        } catch { inviteRoleSynced = false; }
+      }
       const auditOk = await saveTeamAuditLogRow(cfg, actor.workspaceUserId, {
         action: updates.role && updates.status ? "Role and Status Changed" : updates.role ? "Role Changed" : "Status Changed",
         actor: `${actor.actorEmail} (${actor.actorRole})`,
@@ -15238,10 +15430,15 @@ async function handleTeamMembers(request, env) {
           updates.status ? `status ${current.status} -> ${updates.status}` : null
         ].filter(Boolean).join("; ") + ` for ${rows[0].email || targetEmail}`
       });
-      if (!auditOk) return teamAuditFailureResponse(receipt, tier, maxSeats);
-      return json({ ok: true, ...baseFields, member: normalizeTeamMemberRow(rows[0]), message: "Member updated successfully." });
+      if (!auditOk) return teamAuditFailureResponse(receipt, tier, maxSeats, { member: normalizeTeamMemberRow(rows[0]) });
+      return json({
+        ok: true, ...baseFields, member: normalizeTeamMemberRow(rows[0]),
+        ...(inviteRoleSynced === null ? {} : { invite_role_synced: inviteRoleSynced }),
+        ...(inviteRoleSynced === false ? { invite_warning: "Member role updated, but the pending invite link still shows the old role. The team role is the one applied on accept." } : {}),
+        message: "Member updated successfully."
+      });
     } catch {
-      return json({ error: "Could not confirm the team change. Refresh the roster.", ...baseFields }, 503);
+      return json({ error: "Could not confirm the team change. Refresh the team list.", ...baseFields }, 503);
     }
   }
 
@@ -15294,7 +15491,7 @@ async function handleTeamMembers(request, env) {
       if (!auditOk) return teamAuditFailureResponse(receipt, tier, maxSeats);
       return json({ ok: true, ...baseFields, message: "Member removed successfully." });
     } catch {
-      return json({ error: "Could not confirm the team change. Refresh the roster.", ...baseFields }, 503);
+      return json({ error: "Could not confirm the team change. Refresh the team list.", ...baseFields }, 503);
     }
   }
 
@@ -15340,11 +15537,20 @@ async function handleTeamInvite(request, env) {
   }
   const defaultOwner = actor.workspaceUserId === user.id
     ? buildDefaultTeamOwner(user)
-    : { email: "" };
+    : { email: await resolveTeamWorkspaceOwnerEmail(cfg, actor.workspaceUserId) };
+  // M3: nobody invites themselves, and the workspace owner (resolved
+  // server-side, so an Admin cannot invite the owner into their own
+  // workspace as a member row) is already in the workspace.
+  if (email === actor.actorEmail) {
+    return json({ error: "You cannot invite yourself to this workspace.", code: "self_invite", ...baseFields }, 409);
+  }
+  if (defaultOwner.email && email === defaultOwner.email) {
+    return json({ error: `Member with email ${email} is already in the workspace.`, code: "owner_already_member", ...baseFields }, 409);
+  }
   let existingMembers;
   try {
-    // Full roster (capped at Ultra seats + owner) so duplicate detection
-    // still works after a downgrade leaves the roster over-cap (L8).
+    // Full team list (capped at Ultra seats + owner) so duplicate detection
+    // still works after a downgrade leaves the team over-cap (L8).
     // Legacy metadata entries never count toward seats (H3).
     const result = await sbRequest(cfg,
       `/rest/v1/team_members?select=email&workspace_user_id=eq.${encodeURIComponent(actor.workspaceUserId)}&limit=251`);
@@ -15352,7 +15558,7 @@ async function handleTeamInvite(request, env) {
     if (!result.ok || !Array.isArray(rows)) throw new Error();
     existingMembers = rows;
   } catch {
-    return json({ error: "Could not verify the workspace roster.", ...baseFields }, 503);
+    return json({ error: "Could not verify the team members.", ...baseFields }, 503);
   }
   const memberEmails = new Set(existingMembers.map(m => String(m.email || "").toLowerCase()));
   const effectiveCount = 1 + memberEmails.size;
@@ -15375,18 +15581,31 @@ async function handleTeamInvite(request, env) {
   try {
     // DB seat trigger re-checks under a row lock, so concurrent invites
     // cannot race past the cap even if both passed the count above.
-    const insertRes = await sbRequest(cfg, "/rest/v1/team_members", {
+    const memberInsert = {
+      workspace_user_id: actor.workspaceUserId,
+      name: memberName,
+      email,
+      role,
+      status: "Pending Invite",
+      // M5: record when the invite was issued (column added by #46).
+      invited_at: new Date().toISOString(),
+      last_active_at: null
+    };
+    let insertRes = await sbRequest(cfg, "/rest/v1/team_members", {
       method: "POST",
       headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        workspace_user_id: actor.workspaceUserId,
-        name: memberName,
-        email,
-        role,
-        status: "Pending Invite",
-        last_active_at: null
-      })
+      body: JSON.stringify(memberInsert)
     });
+    if (insertRes.status === 400) {
+      // Pre-#46 schema without invited_at: retry without it so the
+      // team flow keeps working until the migration is applied.
+      const { invited_at: _invitedAt, ...legacyInsert } = memberInsert;
+      insertRes = await sbRequest(cfg, "/rest/v1/team_members", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(legacyInsert)
+      });
+    }
     if (!insertRes.ok) {
       const failure = await readJsonResponse(insertRes);
       if (failure?.message === "workspace_seat_limit") {
@@ -15403,7 +15622,7 @@ async function handleTeamInvite(request, env) {
     }
     newMember = normalizeTeamMemberRow(rows[0]);
   } catch {
-    return json({ error: "Could not confirm the pending member. Refresh the roster.", ...baseFields }, 503);
+    return json({ error: "Could not confirm the pending member. Refresh the team list.", ...baseFields }, 503);
   }
 
   const inviteResult = await createTeamInviteRow(cfg, {
@@ -15418,7 +15637,15 @@ async function handleTeamInvite(request, env) {
     actor: `${actor.actorEmail} (${actor.actorRole})`,
     details: `Invited ${email} as ${role} (copy-link invite; no email sent)`
   });
-  if (!auditOk) return teamAuditFailureResponse(receipt, tier, maxSeats);
+  // M1: the copy-link exists only in this response (hash-only storage),
+  // so an audit failure must still return it or the link is lost.
+  if (!auditOk) return teamAuditFailureResponse(receipt, tier, maxSeats, {
+    member: newMember,
+    invite: inviteResult.ok ? inviteResult.invite : null,
+    ...(inviteResult.ok ? { accept_path: inviteResult.invite.accept_path } : {}),
+    email_sent: false,
+    delivery: inviteResult.ok ? "copy_link" : "unavailable"
+  });
 
   return json({
     ok: true,
@@ -15426,15 +15653,15 @@ async function handleTeamInvite(request, env) {
     invite: inviteResult.ok ? inviteResult.invite : null,
     ...(inviteResult.ok ? {} : {
       invite_warning: inviteResult.unavailable
-        ? "Pending member saved, but secure invite links are not configured yet (team invite migration pending). No invitation email was sent."
-        : "Pending member saved, but the secure invite link could not be created. Use Resend invite to retry. No invitation email was sent."
+        ? "Pending member saved, but the invite link could not be created yet. No email was sent — use Resend invite to try again."
+        : "Pending member saved, but the invite link could not be created. Use Resend invite to retry. No email was sent."
     }),
     email_sent: false,
     delivery: inviteResult.ok ? "copy_link" : "unavailable",
     ...baseFields,
     message: inviteResult.ok
       ? `Pending member saved for ${email}. Copy the invite link and send it yourself — JEVEXA did not email it.`
-      : `Pending member saved for ${email}. No invitation email was sent.`
+      : `Pending member saved for ${email}. No email was sent.`
   });
 }
 
@@ -15490,6 +15717,21 @@ async function handleTeamInviteAction(request, env, action) {
     if (action === "accept" && !user.email_confirmed_at) {
       return json({ error: "Confirm your email address first, then accept this invitation.", code: "email_not_confirmed", ...receipt }, 403);
     }
+    // M2: the member row is the source of truth for the role (it may
+    // have been changed after the invite was issued); invite.role is
+    // only a fallback when the row cannot be read.
+    const memberFilter = invite.member_id
+      ? `workspace_user_id=eq.${encodeURIComponent(invite.workspace_user_id)}&id=eq.${encodeURIComponent(invite.member_id)}`
+      : `workspace_user_id=eq.${encodeURIComponent(invite.workspace_user_id)}&email=eq.${encodeURIComponent(invite.email)}`;
+    let memberRow = null;
+    try {
+      const memberLookupRes = await sbRequest(cfg,
+        `/rest/v1/team_members?select=id,email,role,status&${memberFilter}&limit=1`);
+      const memberLookupRows = await readJsonResponse(memberLookupRes);
+      if (memberLookupRes.ok && Array.isArray(memberLookupRows)) memberRow = memberLookupRows[0] || null;
+    } catch { /* fall back to invite.role */ }
+    const effectiveRole = ["Admin", "Member", "Viewer"].includes(memberRow?.role)
+      ? memberRow.role : invite.role;
     // Single-use claim: only one concurrent accept/decline can win.
     const nextStatus = action === "accept" ? "accepted" : "declined";
     let claimed;
@@ -15511,53 +15753,107 @@ async function handleTeamInviteAction(request, env, action) {
     }
     const plan = await teamWorkspacePlan(cfg, invite.workspace_user_id);
     const baseFields = { ...receipt, tier: plan.tier, maxSeats: plan.maxSeats, workspace_user_id: invite.workspace_user_id };
+    // M1: if the member update fails after the single-use claim, put
+    // the invite back to pending (best effort) so the same link can
+    // be retried instead of being burned by a transient failure.
+    const restoreInviteToPending = async () => {
+      try {
+        const restoreRes = await sbRequest(cfg,
+          `/rest/v1/team_invites?id=eq.${encodeURIComponent(invite.id)}&status=eq.${nextStatus}`, {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({ status: "pending", responded_at: null, responded_by: null })
+          });
+        const restoreRows = await readJsonResponse(restoreRes);
+        return restoreRes.ok && Array.isArray(restoreRows) && restoreRows.length > 0;
+      } catch {
+        return false;
+      }
+    };
     try {
       if (action === "accept") {
-        const memberFilter = invite.member_id
-          ? `workspace_user_id=eq.${encodeURIComponent(invite.workspace_user_id)}&id=eq.${encodeURIComponent(invite.member_id)}`
-          : `workspace_user_id=eq.${encodeURIComponent(invite.workspace_user_id)}&email=eq.${encodeURIComponent(invite.email)}`;
+        const nowIso = new Date().toISOString();
         const update = {
           status: "Active",
+          // M2: member role wins over the role stamped on the invite.
+          role: effectiveRole,
           linked_user_id: user.id,
-          accepted_at: new Date().toISOString(),
-          last_active_at: new Date().toISOString(),
+          accepted_at: nowIso,
+          last_active_at: nowIso,
           activity_verified: true
         };
-        let memberRes = await sbRequest(cfg, `/rest/v1/team_members?${memberFilter}`, {
-          method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(update)
-        });
-        if (memberRes.status === 400) {
-          // Pre-migration columns missing: link cannot be recorded.
-          return json({ error: "Linked workspace access is not configured yet (team invite migration pending).", code: "team_invites_not_configured", ...baseFields }, 503);
+        let memberRes;
+        let memberRows;
+        try {
+          memberRes = await sbRequest(cfg, `/rest/v1/team_members?${memberFilter}`, {
+            method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(update)
+          });
+          memberRows = await readJsonResponse(memberRes);
+        } catch {
+          memberRes = null;
+          memberRows = null;
         }
-        const memberRows = await readJsonResponse(memberRes);
-        if (!memberRes.ok || !Array.isArray(memberRows) || memberRows.length === 0) throw new Error();
+        if (!memberRes?.ok || !Array.isArray(memberRows) || memberRows.length === 0) {
+          const inviteRestored = await restoreInviteToPending();
+          if (memberRes?.status === 400) {
+            // Pre-migration columns missing: link cannot be recorded.
+            return json({
+              error: "Linked workspace access is not configured yet (team invite migration pending).",
+              code: "team_invites_not_configured", invite_restored: inviteRestored, ...baseFields
+            }, 503);
+          }
+          return json({
+            error: inviteRestored
+              ? "Could not link your account just now. Your invite link is still valid — please try accepting again."
+              : "Your response was recorded, but the workspace update could not be confirmed. Refresh and check with the workspace owner.",
+            code: "invite_accept_update_failed", invite_restored: inviteRestored, ...baseFields
+          }, 503);
+        }
         const auditOk = await saveTeamAuditLogRow(cfg, invite.workspace_user_id, {
           action: "Invite Accepted",
-          actor: `${(user.email || "").toLowerCase()} (${invite.role})`,
-          details: `${invite.email} accepted the invitation and linked their account as ${invite.role}`
+          actor: `${(user.email || "").toLowerCase()} (${effectiveRole})`,
+          details: `${invite.email} accepted the invitation and linked their account as ${effectiveRole}`
         });
-        if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats);
+        if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats, {
+          actor_role: effectiveRole, member: normalizeTeamMemberRow(memberRows[0])
+        });
         return json({
-          ok: true, ...baseFields, actor_role: invite.role,
+          ok: true, ...baseFields, actor_role: effectiveRole,
           member: normalizeTeamMemberRow(memberRows[0]),
           message: "Invitation accepted. Your account is now linked to this workspace."
         });
       }
-      // Decline frees the seat.
-      const memberFilter = invite.member_id
-        ? `workspace_user_id=eq.${encodeURIComponent(invite.workspace_user_id)}&id=eq.${encodeURIComponent(invite.member_id)}&status=eq.Pending%20Invite`
-        : `workspace_user_id=eq.${encodeURIComponent(invite.workspace_user_id)}&email=eq.${encodeURIComponent(invite.email)}&status=eq.Pending%20Invite`;
-      await sbRequest(cfg, `/rest/v1/team_members?${memberFilter}`, {
-        method: "DELETE", headers: { Prefer: "return=minimal" }
-      });
+      // Decline frees the seat. M4: the DELETE result is checked — a
+      // failed removal is an honest error with no success audit entry,
+      // never a false "declined" while the seat stays occupied.
+      const declineFilter = `${memberFilter}&status=eq.Pending%20Invite`;
+      let declineRes;
+      let declineRows;
+      try {
+        declineRes = await sbRequest(cfg, `/rest/v1/team_members?${declineFilter}`, {
+          method: "DELETE", headers: { Prefer: "return=representation" }
+        });
+        declineRows = await readJsonResponse(declineRes);
+      } catch {
+        declineRes = null;
+        declineRows = null;
+      }
+      if (!declineRes?.ok || !Array.isArray(declineRows)) {
+        const inviteRestored = await restoreInviteToPending();
+        return json({
+          error: inviteRestored
+            ? "Could not record your decline just now. Your invite link is still valid — please try again."
+            : "Your response was recorded, but removing the pending member could not be confirmed. Please check with the workspace owner.",
+          code: "invite_decline_update_failed", invite_restored: inviteRestored, ...baseFields
+        }, 503);
+      }
       const auditOk = await saveTeamAuditLogRow(cfg, invite.workspace_user_id, {
         action: "Invite Declined",
-        actor: `${(user.email || "").toLowerCase()} (${invite.role})`,
+        actor: `${(user.email || "").toLowerCase()} (${effectiveRole})`,
         details: `${invite.email} declined the invitation`
       });
-      if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats);
-      return json({ ok: true, ...baseFields, message: "Invitation declined." });
+      if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats, { declined: true });
+      return json({ ok: true, ...baseFields, declined: true, message: "Invitation declined." });
     } catch {
       return json({ error: "Your response was recorded, but the workspace update could not be confirmed. Refresh and check with the workspace owner.", ...baseFields }, 503);
     }
@@ -15592,12 +15888,88 @@ async function handleTeamInviteAction(request, env, action) {
   } catch {
     return json({ error: "Could not load pending invitations.", ...baseFields }, 503);
   }
-  if (pendingInvites.length === 0) {
-    return json({ error: "No pending invitation found.", ...baseFields }, 404);
+  const target = pendingInvites[0] || null;
+  // H3: the member row decides the role guard (and the role a resent
+  // invite carries), not the role stamped on an older invite row.
+  const memberEmail = target?.email ? String(target.email).toLowerCase()
+    : (emailCheck.ok ? emailCheck.email : "");
+  let memberRow = null;
+  if (memberEmail || target?.member_id) {
+    const memberLookupFilter = target?.member_id && REQUEST_ID_PATTERN.test(String(target.member_id))
+      ? `workspace_user_id=eq.${encodeURIComponent(actor.workspaceUserId)}&id=eq.${encodeURIComponent(target.member_id)}`
+      : `workspace_user_id=eq.${encodeURIComponent(actor.workspaceUserId)}&email=eq.${encodeURIComponent(memberEmail)}`;
+    try {
+      const memberRes = await sbRequest(cfg,
+        `/rest/v1/team_members?select=id,email,role,status&${memberLookupFilter}&limit=1`);
+      const memberRows = await readJsonResponse(memberRes);
+      if (!memberRes.ok || !Array.isArray(memberRows)) throw new Error();
+      memberRow = memberRows[0] || null;
+    } catch {
+      return json({ error: "Could not load the pending member. Please retry.", ...baseFields }, 503);
+    }
   }
-  const target = pendingInvites[0];
-  if (target.role === "Admin" && !teamRoleCan(actor.actorRole, "manage_admin")) {
+  const effectiveRole = ["Admin", "Member", "Viewer"].includes(memberRow?.role)
+    ? memberRow.role : target?.role;
+  const effectiveEmail = String(memberRow?.email || target?.email || memberEmail).toLowerCase();
+  if (effectiveRole === "Admin" && !teamRoleCan(actor.actorRole, "manage_admin")) {
     return json({ error: "Only the workspace Owner can manage an Admin invitation.", code: "forbidden", ...baseFields }, 403);
+  }
+
+  // H3 backfill: a Pending Invite member row can exist without a
+  // pending invite row (created before invite links, link creation
+  // failed, or the old link was revoked/expired). Resend mints a
+  // fresh copy-link for that member instead of 404ing; revoke is an
+  // honest no-op because there is no live link to revoke.
+  if (!target) {
+    if (!memberRow || memberRow.status !== "Pending Invite") {
+      return json({ error: "No pending invitation found.", ...baseFields }, 404);
+    }
+    if (action === "revoke") {
+      return json({
+        ok: true, ...baseFields, revoked: false, email_sent: false,
+        message: `No active invite link exists for ${effectiveEmail}, so nothing was revoked. They stay as a pending member until removed.`
+      });
+    }
+    const inviteResult = await createTeamInviteRow(cfg, {
+      workspaceUserId: actor.workspaceUserId,
+      memberId: memberRow.id && REQUEST_ID_PATTERN.test(String(memberRow.id)) ? memberRow.id : null,
+      email: effectiveEmail,
+      role: effectiveRole,
+      createdBy: user.id
+    });
+    if (!inviteResult.ok) {
+      return json({
+        error: inviteResult.unavailable
+          ? "Secure team invites are not configured yet (team invite migration pending)."
+          : "A new invite link could not be created. Please retry resend.",
+        ...(inviteResult.unavailable ? { code: "team_invites_not_configured" } : {}),
+        ...baseFields
+      }, 503);
+    }
+    await stampTeamMemberInvitedAt(cfg, actor.workspaceUserId, memberRow.id, effectiveEmail);
+    const auditOk = await saveTeamAuditLogRow(cfg, actor.workspaceUserId, {
+      action: "Invite Resent",
+      actor: `${actor.actorEmail} (${actor.actorRole})`,
+      details: `Issued a copy-link invitation for pending member ${effectiveEmail} (${effectiveRole}); no email sent`
+    });
+    if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats, {
+      invite: inviteResult.invite, accept_path: inviteResult.invite.accept_path,
+      email_sent: false, delivery: "copy_link"
+    });
+    return json({
+      ok: true, ...baseFields,
+      invite: inviteResult.invite,
+      email_sent: false,
+      delivery: "copy_link",
+      message: `New invite link created for ${effectiveEmail}. Copy and send it yourself — JEVEXA did not email it.`
+    });
+  }
+
+  if (action === "resend" && memberRow && memberRow.status !== "Pending Invite") {
+    return json({
+      error: `${effectiveEmail} is no longer a pending member, so a new invite link was not created.`,
+      code: "member_not_pending", ...baseFields
+    }, 409);
   }
   try {
     const revokeRes = await sbRequest(cfg, `/rest/v1/team_invites?${inviteFilter}`, {
@@ -15614,33 +15986,39 @@ async function handleTeamInviteAction(request, env, action) {
     const auditOk = await saveTeamAuditLogRow(cfg, actor.workspaceUserId, {
       action: "Invite Revoked",
       actor: `${actor.actorEmail} (${actor.actorRole})`,
-      details: `Revoked pending invitation for ${target.email} (${target.role})`
+      details: `Revoked pending invitation for ${effectiveEmail} (${effectiveRole})`
     });
-    if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats);
-    return json({ ok: true, ...baseFields, email_sent: false, message: `Invitation for ${target.email} revoked.` });
+    if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats, { revoked: true });
+    return json({ ok: true, ...baseFields, revoked: true, email_sent: false, message: `Invitation for ${effectiveEmail} revoked.` });
   }
   const inviteResult = await createTeamInviteRow(cfg, {
     workspaceUserId: actor.workspaceUserId,
-    memberId: target.member_id || null,
-    email: target.email,
-    role: target.role,
+    memberId: memberRow?.id && REQUEST_ID_PATTERN.test(String(memberRow.id))
+      ? memberRow.id : (target.member_id || null),
+    email: effectiveEmail,
+    role: effectiveRole,
     createdBy: user.id
   });
   if (!inviteResult.ok) {
     return json({ error: "The old invite link was revoked, but a new link could not be created. Please retry resend.", ...baseFields }, 503);
   }
+  await stampTeamMemberInvitedAt(cfg, actor.workspaceUserId, memberRow?.id || target.member_id, effectiveEmail);
   const auditOk = await saveTeamAuditLogRow(cfg, actor.workspaceUserId, {
     action: "Invite Resent",
     actor: `${actor.actorEmail} (${actor.actorRole})`,
-    details: `Issued a new copy-link invitation for ${target.email} (${target.role}); no email sent`
+    details: `Issued a new copy-link invitation for ${effectiveEmail} (${effectiveRole}); no email sent`
   });
-  if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats);
+  // M1: never lose the freshly minted copy-link to an audit failure.
+  if (!auditOk) return teamAuditFailureResponse(receipt, plan.tier, plan.maxSeats, {
+    invite: inviteResult.invite, accept_path: inviteResult.invite.accept_path,
+    email_sent: false, delivery: "copy_link"
+  });
   return json({
     ok: true, ...baseFields,
     invite: inviteResult.invite,
     email_sent: false,
     delivery: "copy_link",
-    message: `New invite link created for ${target.email}. Copy and send it yourself — JEVEXA did not email it.`
+    message: `New invite link created for ${effectiveEmail}. Copy and send it yourself — JEVEXA did not email it.`
   });
 }
 
@@ -15673,18 +16051,29 @@ async function handleTeamLegacyImport(request, env) {
   for (const entry of legacy) {
     if (entry.email === (user.email || "").toLowerCase()) { skipped.push(entry.email); continue; }
     try {
-      const res = await sbRequest(cfg, "/rest/v1/team_members", {
+      const importInsert = {
+        workspace_user_id: user.id,
+        name: entry.name || entry.email.split("@")[0],
+        email: entry.email,
+        role: entry.role,
+        status: "Pending Invite",
+        invited_at: new Date().toISOString(),
+        last_active_at: null
+      };
+      let res = await sbRequest(cfg, "/rest/v1/team_members", {
         method: "POST",
         headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          workspace_user_id: user.id,
-          name: entry.name || entry.email.split("@")[0],
-          email: entry.email,
-          role: entry.role,
-          status: "Pending Invite",
-          last_active_at: null
-        })
+        body: JSON.stringify(importInsert)
       });
+      if (res.status === 400) {
+        // Pre-#46 schema without invited_at.
+        const { invited_at: _invitedAt, ...legacyInsert } = importInsert;
+        res = await sbRequest(cfg, "/rest/v1/team_members", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(legacyInsert)
+        });
+      }
       const rows = await readJsonResponse(res);
       if (res.ok && Array.isArray(rows) && rows[0]) imported.push(normalizeTeamMemberRow(rows[0]));
       else skipped.push(entry.email);
@@ -17459,11 +17848,11 @@ function sanitizeSupportReply(raw) {
 }
 
 const SUPPORT_PLAN_ANSWERS = Object.freeze({
-  free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• **Jevexa Fast (1.0x)** · **Reasoning: Instant & Low** · **3 Team Admin workspace seats** (owner included; roster entries, not login accounts; wallet not shared)\n• **Live Web Search not included** · 6 guest tools to try\nCompare plans at /pricing.",
+  free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• **Jevexa Fast (1.0x)** · **Reasoning: Instant & Low** · **3 team seats** (owner included; wallet not shared)\n• **Live Web Search not included** · 6 guest tools to try\nCompare plans at /pricing.",
   lite: "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)** & **Jevexa Smart (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin workspace seats** (owner included; wallet not shared)\n• **Live Web Search not included** (starts on Pro)\nCompare plans at /pricing.",
   pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)** & **Jevexa Deep (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin workspace seats** (owner included; wallet not shared)\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing.",
   max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)**, **Jevexa Deep (5.0x)** & **Jevexa Expert (8.0x)** unlocked + High Thinking\n• **Reasoning up to High** · **50 Team Admin workspace seats** (owner included; wallet not shared)\n• **Live Web Search** (50 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing.",
-  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)**, **Jevexa Deep (5.0x)** & **Jevexa Expert (8.0x)** unlocked + Extended Thinking\n• **Reasoning up to Extended** · **250 Team Admin workspace seats** (owner included; roster entries, not login accounts; wallet not shared)\n• **Live Web Search** (150 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing."
+  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)**, **Jevexa Deep (5.0x)** & **Jevexa Expert (8.0x)** unlocked + Extended Thinking\n• **Reasoning up to Extended** · **250 roster entries** (not 250 login accounts; wallet not shared)\n• **Live Web Search** (150 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing."
 });
 
 function generateContextualSupportResponse(message, history = [], opts = {}) {
@@ -17480,11 +17869,11 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   if (namedPlans.length === 1 && asksPriceOrCredits && !/boost|top[ -]?up|compare|\bvs\b|difference/.test(q)) {
     if (detectScriptAndLanguage(raw).code === "roman_urdu") {
       const ru = {
-        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Engines: Jevexa Fast (1.0x). Reasoning: Instant & Low. Team Admin roster entries: 3. Live Web Search shamil nahi. Details /pricing par hain.",
-        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x) & Jevexa Smart (2.5x). Reasoning: Medium tak. Team Admin roster entries: 5. Live Web Search shamil nahi (Pro se shuru). Details /pricing par hain.",
-        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x) & Jevexa Deep (5.0x). Reasoning: High tak. Team Admin roster entries: 15. Live Web Search: 15/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
-        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: High tak. Team Admin roster entries: 50. Live Web Search: 50/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
-        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: Extended tak. Team Admin roster entries: 250. Live Web Search: 150/day (+2 credits per search query (a reply may run several)). Details /pricing par hain."
+        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Engines: Jevexa Fast (1.0x). Reasoning: Instant & Low. Team seats: 3 (owner shamil hai). Live Web Search shamil nahi. Details /pricing par hain.",
+        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x) & Jevexa Smart (2.5x). Reasoning: Medium tak. Team seats: 5 (owner shamil hai). Live Web Search shamil nahi (Pro se shuru). Details /pricing par hain.",
+        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x) & Jevexa Deep (5.0x). Reasoning: High tak. Team seats: 15 (owner shamil hai). Live Web Search: 15/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
+        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: High tak. Team seats: 50 (owner shamil hai). Live Web Search: 50/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
+        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Fast (1.0x), Jevexa Smart (2.5x), Jevexa Deep (5.0x) & Jevexa Expert (8.0x). Reasoning: Extended tak. Roster entries: 250 (250 login accounts nahi; credits owner wallet mein rehte hain). Live Web Search: 150/day (+2 credits per search query (a reply may run several)). Details /pricing par hain."
       };
       return ru[namedPlans[0]];
     }
@@ -17504,7 +17893,7 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
       return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
     }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 Team Admin roster entries\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Jevexa Smart (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin roster entries\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Jevexa Deep (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin roster entries\n• **Max ($29/mo, $278/yr):** 7,500 credits/mo, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin roster entries\n• **Ultra ($49/mo, $470/yr):** 15,000 credits/mo, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 Team Admin roster entries\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 team seats (owner included)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Jevexa Smart (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 team seats (owner included)\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Jevexa Deep (5.0x), Reasoning up to High, Web Search (15/day), 15 team seats (owner included)\n• **Max ($29/mo, $278/yr):** 7,500 credits/mo, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 team seats (owner included)\n• **Ultra ($49/mo, $470/yr):** 15,000 credits/mo, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 roster entries (not 250 login accounts; credits stay in the owner wallet)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Jevexa Fast 1.0x, Jevexa Smart 2.5x, Jevexa Deep 5.0x, Jevexa Expert 8.0x; Web Search +2 credits; image attachment +2 / PDF +1 / ZIP +1; image generation Standard 12 / Quality 45 credits, paid plans, coming soon). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -17529,15 +17918,15 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   }
 
   if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
-    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Fast (1.0x)** & **Jevexa Smart (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin roster entries** · **Live Web Search not included**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Smart or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Smart + PDF/ZIP**.\nCompare plans at /pricing.";
+    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Fast (1.0x)** & **Jevexa Smart (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 team seats (owner included)** · **Live Web Search not included**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Smart or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Smart + PDF/ZIP**.\nCompare plans at /pricing.";
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)** & **Jevexa Deep (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin roster entries**\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Fast (1.0x)**, **Jevexa Smart (2.5x)** & **Jevexa Deep (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 team seats (owner included)**\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
   if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 Team Admin roster entries, no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Smart (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin roster entries\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Deep (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin roster entries\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin roster entries\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 Team Admin roster entries\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Fast (1.0x), Reasoning Instant & Low, 3 team seats (owner included), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Smart (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 team seats (owner included)\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Deep (5.0x), Reasoning up to High, Live Web Search (15/day), 15 team seats (owner included)\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Expert (8.0x), Reasoning up to High, Web Search (50/day), 50 team seats (owner included)\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Expert (8.0x), Reasoning up to Extended, Web Search (150/day), 250 roster entries (not 250 login accounts; credits stay in the owner wallet)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -19732,7 +20121,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
     "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
-    "sha256-n10goPuctbcy6R5PmNvyGD5LO46ucXTawjf5yhNIl/Q=", // admin.html inline config r160 (matches _headers)
+    "sha256-XAwhuOhPzztH+OatJ7zB577Qht38iKsjmRNtyvX79Aw=", // admin.html inline config r164 (matches _headers)
     "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=", // CRM+Email r150 inline block (matches _headers)
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
@@ -20290,35 +20679,35 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/team-admin": {
     canonical: "/tools/team-admin",
     workspaceSectionId: "teamTool",
-    title: "Team Directory & Roles | JEVEXA",
-    description: "Manage your workspace roster, Admin/Member/Viewer role labels, plan seat limits and the activity history for your workspace.",
-    h1: "Team Admin &amp; <span class=\"text-gradient\">Directory Roles</span>",
-    summary: "Record colleagues in a workspace roster with Admin/Member/Viewer role labels, respect tier seat allowances, and review paginated audit history. Roster entries are not separate login accounts, and credits stay in the owner wallet.",
+    title: "Team Admin & Roles | JEVEXA",
+    description: "Invite members by copy-link (no email sent) with enforced Admin/Member/Viewer roles, plan seat limits and audit logs for your workspace.",
+    h1: "Team Admin &amp; <span class=\"text-gradient\">Roles</span>",
+    summary: "Invite colleagues by copy-link — no email is sent, you share the link yourself (7-day, single-use). Accepted members link their own account with an enforced Admin, Member or Viewer role in Team Admin, within plan seat limits, and credits stay in the owner wallet.",
     bullets: [
-      "Enforced seat caps per tier, owner included (Free: 3, Lite: 5, Pro: 15, Max: 50, Ultra: 250).",
-      "Admin, Member, or Viewer role labels recorded on each roster entry; only the signed-in workspace owner can view or change the roster.",
+      "Enforced seat caps per tier, owner included (Free: 3, Lite: 5, Pro: 15, Max: 50; Ultra: 250 roster entries, not 250 login accounts).",
+      "Admin, Member and Viewer roles are enforced on the server for Team Admin: the owner and Admins manage members, Members can read the team list and audit log, and Viewers are read-only.",
       "Search and filter paginated workspace audit events; export timestamped CSV activity logs."
     ],
     workflowSteps: [
       "Sign in with your free JEVEXA account (100 welcome credits included) to unlock your private workspace.",
-      "Add a colleague's email and role label to record a pending roster entry — no invitation email or invite link is sent, and the entry does not create a login account.",
-      "Track active vs. pending members against your plan seat allowance and review the audit history."
+      "Add a colleague's email and role to create a copy-link invite — no email is sent, so share the link yourself; it expires in 7 days and is single-use.",
+      "Your colleague accepts with their own account to link it to your workspace; track active vs. pending members against your plan seat allowance and review the audit history."
     ],
     faqs: [
       {
         q: "How many seats are included on each JEVEXA plan?",
-        a: "Workspace roster entries, owner included, scale by plan: Free 3, Lite 5, Pro 15, Max 50, and Ultra 250. Roster entries are not separate login accounts; roster entries do not share the owner's credit wallet."
+        a: "Team seats, owner included, scale by plan: Free 3, Lite 5, Pro 15 and Max 50; Ultra includes 250 roster entries (not 250 login accounts). Members never share the owner's credit wallet."
       },
       {
-        q: "Does adding a member invite them or give them access?",
-        a: "No. Adding a member only records a pending roster entry in your workspace. No invitation email or invite link is sent, and the entry does not give anyone sign-in access."
+        q: "Does JEVEXA email the invitation?",
+        a: "No. JEVEXA creates a copy-link invite and you share it yourself — no email is sent. The link expires in 7 days, is single-use, and your colleague accepts with their own account."
       },
       {
         q: "Who can view or edit my team records?",
-        a: "Only the signed-in workspace owner. Roster entries are directory records, not login accounts, and do not grant access to the workspace."
+        a: "Role-based access is enforced on the server in Team Admin: the owner and Admins can manage members, Members can read the team list and audit log, and Viewers are read-only. Roles do not share the owner's credits or wallet."
       }
     ],
-    accessNote: "Free sign-in required (100 welcome credits included) to manage team rosters and audit records.",
+    accessNote: "Free sign-in required (100 welcome credits included) to invite team members and review audit records.",
     guideHref: "/blog/understanding-jevexa-credits",
     guideTitle: "Guide: Understanding JEVEXA Plans & Credits"
   },
@@ -20654,10 +21043,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r161-20270101" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r161-20270101">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r161-20270101" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r161-20270101" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r164-20270101" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r164-20270101">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r164-20270101" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r164-20270101" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -20681,7 +21070,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r161-20270101"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r164-20270101"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -21004,8 +21393,14 @@ export default {
         "/api/analytics/report": POST_ONLY,
         "/api/analytics/forecast": POST_ONLY,
         "/api/analytics/fetch-url": POST_ONLY,
+        "/api/team/workspaces": GET_HEAD,
         "/api/team/members": "GET, HEAD, PATCH, DELETE, OPTIONS",
+        "/api/team/members/import-legacy": POST_ONLY,
         "/api/team/invite": POST_ONLY,
+        "/api/team/invite/accept": POST_ONLY,
+        "/api/team/invite/decline": POST_ONLY,
+        "/api/team/invite/revoke": POST_ONLY,
+        "/api/team/invite/resend": POST_ONLY,
         "/api/team/audit": GET_HEAD,
         "/api/workflows/run": POST_ONLY,
         "/api/workflows": "GET, HEAD, POST, OPTIONS",
@@ -21050,6 +21445,7 @@ export default {
         ["/api/crm/leads/", "GET, HEAD, POST, PATCH, DELETE, OPTIONS"],
         ["/api/outreach/sequences/", "GET, HEAD, POST, PATCH, DELETE, OPTIONS"],
         ["/api/team/members/", "GET, HEAD, PATCH, DELETE, OPTIONS"],
+        ["/api/team/invite/", POST_ONLY],
         ["/api/files/", "GET, HEAD, DELETE, OPTIONS"],
         ["/api/webhooks/", "GET, POST, PATCH, DELETE, OPTIONS"],
         ["/api/workflows/", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"]
@@ -21173,6 +21569,10 @@ export default {
 
     if (url.pathname === "/api/analytics/fetch-url") {
       return handleAnalyticsFetchUrl(request, env);
+    }
+
+    if (url.pathname === "/api/team/workspaces") {
+      return handleTeamWorkspaces(request, env);
     }
 
     if (url.pathname === "/api/team/members/import-legacy") {

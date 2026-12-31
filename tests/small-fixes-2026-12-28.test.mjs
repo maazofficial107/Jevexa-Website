@@ -65,18 +65,22 @@ test("small-fixes: changed legal pages dated Dec 30 2026 (r136); privacy refund 
   assert.match(privacy, /href="\/refund-policy"/);
 });
 
-test("small-fixes: roster-entries label on every tier, no team-seats shorthand", () => {
+test("small-fixes/r164: team-seats label per tier, Ultra roster qualifier kept", () => {
   for (const f of ["index.html", "pricing.html"]) {
     const html = read(f);
     for (const plan of Object.values(PLANS_TRUTH)) {
-      assert.match(html, new RegExp(`${plan.teamSeats}(</strong>)? workspace roster entries`), `${f} ${plan.key || plan.name}`);
+      if (plan.key === "ultra") {
+        assert.match(html, /250(<\/strong>)? roster entries \(not 250 login accounts/, `${f} ultra`);
+      } else {
+        assert.match(html, new RegExp(`${plan.teamSeats}(</strong>)? team seats \\(owner included\\)`), `${f} ${plan.key || plan.name}`);
+      }
     }
-    assert.doesNotMatch(html, /\d+\s*(team|Team Admin) seats/i, f);
-    assert.match(html, /roster entries are a recorded team directory — not separate login accounts/i, f);
+    assert.doesNotMatch(html, /250\s*(team|Team Admin) seats/i, f);
+    assert.match(html, /Members join by copy-link invite \(no email sent\) with their own account/i, f);
   }
-  assert.doesNotMatch(read("checkout.js"), /Team Admin seats/);
-  assert.match(read("checkout.js"), /workspace roster entries \(not login accounts\)/);
-  assert.doesNotMatch(read("support.js") + read("support-knowledge.mjs"), /\d+ Team Admin seats/);
+  assert.match(read("checkout.html"), /Team Seats/);
+  assert.match(read("checkout.js"), /plan\.teamSeats \+ ' team seats \(owner included\)'/);
+  assert.match(read("checkout.js"), /250 roster entries \(not 250 login accounts/);
 });
 
 test("small-fixes: brand line exactly once on homepage", () => {

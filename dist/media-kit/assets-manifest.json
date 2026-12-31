@@ -1,0 +1,967 @@
+{
+  "brand": "JEVEXA AI",
+  "last_updated": "2026-12-31",
+  "media_kit": "https://jevexaai.com/media-kit",
+  "assets": [
+    {
+      "name": "jevexa-banner-1080x1080.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1080,
+      "height": 1080,
+      "size_bytes": 155147,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1080.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1080x1080.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1080,
+      "height": 1080,
+      "size_bytes": 41896,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1080.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1080x1350.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1080,
+      "height": 1350,
+      "size_bytes": 170765,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1350.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1080x1350.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1080,
+      "height": 1350,
+      "size_bytes": 44776,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1350.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1080x1920.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1080,
+      "height": 1920,
+      "size_bytes": 185151,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1920.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1080x1920.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1080,
+      "height": 1920,
+      "size_bytes": 47434,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1920.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1200x630.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1200,
+      "height": 630,
+      "size_bytes": 159218,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1200x630.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1200x630.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1200,
+      "height": 630,
+      "size_bytes": 36724,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1200x630.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1280x720.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1280,
+      "height": 720,
+      "size_bytes": 181227,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1280x720.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1280x720.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1280,
+      "height": 720,
+      "size_bytes": 42716,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1280x720.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1500x500.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1500,
+      "height": 500,
+      "size_bytes": 145025,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1500x500.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1500x500.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1500,
+      "height": 500,
+      "size_bytes": 29446,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1500x500.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1920x1080.png",
+      "category": "banners",
+      "format": "png",
+      "width": 1920,
+      "height": 1080,
+      "size_bytes": 284173,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1920x1080.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-banner-1920x1080.webp",
+      "category": "banners",
+      "format": "webp",
+      "width": 1920,
+      "height": 1080,
+      "size_bytes": 65450,
+      "url": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1920x1080.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "brand-color-reference.txt",
+      "category": "guidelines",
+      "format": "txt",
+      "width": null,
+      "height": null,
+      "size_bytes": 1732,
+      "url": "https://jevexaai.com/media-kit/assets/guidelines/brand-color-reference.txt",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "brand-colors.json",
+      "category": "guidelines",
+      "format": "json",
+      "width": null,
+      "height": null,
+      "size_bytes": 2527,
+      "url": "https://jevexaai.com/media-kit/assets/guidelines/brand-colors.json",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "brand-guidelines.txt",
+      "category": "guidelines",
+      "format": "txt",
+      "width": null,
+      "height": null,
+      "size_bytes": 2572,
+      "url": "https://jevexaai.com/media-kit/assets/guidelines/brand-guidelines.txt",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-brand-guidelines.pdf",
+      "category": "guidelines",
+      "format": "pdf",
+      "width": null,
+      "height": null,
+      "size_bytes": 5602,
+      "url": "https://jevexaai.com/media-kit/assets/guidelines/jevexa-brand-guidelines.pdf",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "logo-usage-guidelines.txt",
+      "category": "guidelines",
+      "format": "txt",
+      "width": null,
+      "height": null,
+      "size_bytes": 775,
+      "url": "https://jevexaai.com/media-kit/assets/guidelines/logo-usage-guidelines.txt",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-1024.png",
+      "category": "icons",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 222694,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-1024.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 50106,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-1024.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-128.png",
+      "category": "icons",
+      "format": "png",
+      "width": 128,
+      "height": 128,
+      "size_bytes": 20552,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-128.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-128.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 128,
+      "height": 128,
+      "size_bytes": 5966,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-128.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-192.png",
+      "category": "icons",
+      "format": "png",
+      "width": 192,
+      "height": 192,
+      "size_bytes": 34978,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-192.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-192.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 192,
+      "height": 192,
+      "size_bytes": 9166,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-192.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-256.png",
+      "category": "icons",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "size_bytes": 48715,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-256.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-256.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 256,
+      "height": 256,
+      "size_bytes": 12294,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-256.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-32.png",
+      "category": "icons",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "size_bytes": 2822,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-32.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-48.png",
+      "category": "icons",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "size_bytes": 4977,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-48.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-512.png",
+      "category": "icons",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 106266,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-512.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-512.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 24478,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-512.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-64.png",
+      "category": "icons",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "size_bytes": 7828,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-64.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-transparent-1024.png",
+      "category": "icons",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 107173,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-transparent-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-transparent-1024.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 35092,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-transparent-1024.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-transparent-512.png",
+      "category": "icons",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 51882,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-transparent-512.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-icon-transparent-512.webp",
+      "category": "icons",
+      "format": "webp",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 17348,
+      "url": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-transparent-512.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-1024.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 222694,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-1024.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 54396,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-1024.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-128.png",
+      "category": "logos",
+      "format": "png",
+      "width": 128,
+      "height": 128,
+      "size_bytes": 20552,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-128.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-128.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 128,
+      "height": 128,
+      "size_bytes": 5966,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-128.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-2048.png",
+      "category": "logos",
+      "format": "png",
+      "width": 2048,
+      "height": 2048,
+      "size_bytes": 509933,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-2048.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-256.png",
+      "category": "logos",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "size_bytes": 48715,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-256.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-256.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 256,
+      "height": 256,
+      "size_bytes": 12294,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-256.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-512.png",
+      "category": "logos",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 106266,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-512.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-512.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 24478,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-512.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-horizontal-dark.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1600,
+      "height": 480,
+      "size_bytes": 122055,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal-dark.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-horizontal-dark.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 1600,
+      "height": 480,
+      "size_bytes": 19974,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal-dark.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-horizontal-transparent.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1600,
+      "height": 480,
+      "size_bytes": 123273,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal-transparent.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-horizontal-transparent.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 1600,
+      "height": 480,
+      "size_bytes": 30722,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal-transparent.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-horizontal.svg",
+      "category": "logos",
+      "format": "svg",
+      "width": 640,
+      "height": 192,
+      "size_bytes": 2338,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal.svg",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-black-1024.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 48006,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-black-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-black-512.png",
+      "category": "logos",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 20788,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-black-512.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-black-512.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 7036,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-black-512.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-black.svg",
+      "category": "logos",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "size_bytes": 759,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-black.svg",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-white-1024.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 36397,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-white-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-white-512.png",
+      "category": "logos",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 14886,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-white-512.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-white-512.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 6124,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-white-512.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-mono-white.svg",
+      "category": "logos",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "size_bytes": 759,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-white.svg",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-on-dark-1024.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 176233,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-on-dark-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-on-dark-1024.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 22088,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-on-dark-1024.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-on-light-1024.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 175746,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-on-light-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-on-light-1024.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 21288,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-on-light-1024.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-transparent-1024.png",
+      "category": "logos",
+      "format": "png",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 107173,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent-1024.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-transparent-1024.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 1024,
+      "height": 1024,
+      "size_bytes": 35092,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent-1024.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-transparent-512.png",
+      "category": "logos",
+      "format": "png",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 51882,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent-512.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-transparent-512.webp",
+      "category": "logos",
+      "format": "webp",
+      "width": 512,
+      "height": 512,
+      "size_bytes": 17348,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent-512.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo-transparent.svg",
+      "category": "logos",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "size_bytes": 1743,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent.svg",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-logo.svg",
+      "category": "logos",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "size_bytes": 1905,
+      "url": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo.svg",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-ai-studio-chat-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 469929,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-ai-studio-chat-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 45784,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-ai-studio-chat-mobile-390x844.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 390,
+      "height": 844,
+      "size_bytes": 181784,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-mobile-390x844.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-ai-studio-chat-mobile-390x844.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 390,
+      "height": 844,
+      "size_bytes": 24226,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-mobile-390x844.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-business-analytics-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 388189,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-business-analytics-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-business-analytics-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 76248,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-business-analytics-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-content-generator-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 361029,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-content-generator-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-content-generator-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 43506,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-content-generator-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-data-management-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 347089,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-data-management-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-data-management-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 75846,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-data-management-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-document-ocr-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 341584,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-document-ocr-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-document-ocr-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 80438,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-document-ocr-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-homepage-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 736860,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-homepage-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 63846,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-homepage-mobile-390x844.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 390,
+      "height": 844,
+      "size_bytes": 292049,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-mobile-390x844.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-homepage-mobile-390x844.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 390,
+      "height": 844,
+      "size_bytes": 32414,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-mobile-390x844.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-pricing-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 255796,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-pricing-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 64042,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-pricing-mobile-390x844.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 390,
+      "height": 844,
+      "size_bytes": 120475,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-mobile-390x844.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-pricing-mobile-390x844.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 390,
+      "height": 844,
+      "size_bytes": 36982,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-mobile-390x844.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-social-media-assistant-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 346101,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-social-media-assistant-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-social-media-assistant-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 80194,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-social-media-assistant-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-workflow-automation-desktop-1440x900.png",
+      "category": "screenshots",
+      "format": "png",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 584465,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-workflow-automation-desktop-1440x900.png",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "jevexa-screenshot-workflow-automation-desktop-1440x900.webp",
+      "category": "screenshots",
+      "format": "webp",
+      "width": 1440,
+      "height": 900,
+      "size_bytes": 78386,
+      "url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-workflow-automation-desktop-1440x900.webp",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "directory-submission-profile.csv",
+      "category": "directory-submission-profile.csv",
+      "format": "csv",
+      "width": null,
+      "height": null,
+      "size_bytes": 11163,
+      "url": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.csv",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "directory-submission-profile.json",
+      "category": "directory-submission-profile.json",
+      "format": "json",
+      "width": null,
+      "height": null,
+      "size_bytes": 11389,
+      "url": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.json",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "directory-submission-profile.txt",
+      "category": "directory-submission-profile.txt",
+      "format": "txt",
+      "width": null,
+      "height": null,
+      "size_bytes": 11258,
+      "url": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.txt",
+      "last_updated": "2026-12-31"
+    },
+    {
+      "name": "directory-submission-profile.md.txt",
+      "category": "directory-submission-profile.md.txt",
+      "format": "txt",
+      "width": null,
+      "height": null,
+      "size_bytes": 11343,
+      "url": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.md.txt",
+      "last_updated": "2026-12-31"
+    }
+  ]
+}

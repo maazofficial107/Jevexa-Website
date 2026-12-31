@@ -31,7 +31,10 @@ import {
   parseRetryAfterMs, retryBackoffMs, createCascadeDeadline,
   classifyProviderFailure, parseProviderStreamError, deltaContentText,
   creditReconciliationState, MAX_RETRY_WAIT_MS,
-  CHAT_CASCADE_DEADLINE_MS, GUEST_CASCADE_DEADLINE_MS, TOOL_CASCADE_DEADLINE_MS
+  CHAT_CASCADE_DEADLINE_MS, GUEST_CASCADE_DEADLINE_MS, TOOL_CASCADE_DEADLINE_MS,
+  SERVER_DEADLINES_MS, SEARCH_WORST_CASE_QUERIES, searchReservePlan,
+  capExecutedSearchQueries, partialSettlementPlan, detectImageMimeType,
+  GUEST_DEVICE_COOKIE, parseGuestDeviceCookie
 } from "./worker-reliability.mjs";
 
 // Per-isolate reliability state. Telemetry sequencing makes log loss
@@ -1974,10 +1977,19 @@ async function allowChatBurstRequest(env, request, userId) {
 }
 
 // Production needs an independent opt-in. Copying staging settings is insufficient.
+// CB-M6 (r150): once eligible (staging, or production with the explicit
+// production opt-in), a MISSING or typo'd TURNSTILE_ENABLED means
+// ENABLED — config drift must fail closed like the guest path, never
+// silently disable signed-in bot checks. The only disable is the
+// explicit documented kill switch TURNSTILE_ENABLED="false". The
+// auth action flag keeps its explicit opt-in semantics. Not eligible
+// at all (no production opt-in)
+// stays disabled so local/dev environments are not bricked; guest
+// surfaces still fail closed on skipped verification.
 function turnstileFlags(env) {
   const eligible = env?.JEVEXA_ENVIRONMENT === "staging" ||
     (env?.JEVEXA_ENVIRONMENT === "production" && env.TURNSTILE_PRODUCTION_ENABLED === "true");
-  const turnstileEnabled = eligible && env.TURNSTILE_ENABLED === "true";
+  const turnstileEnabled = eligible && env.TURNSTILE_ENABLED !== "false";
   const turnstileAuthEnabled = eligible && env.TURNSTILE_AUTH_ENABLED === "true";
   return {
     turnstileEnabled,
@@ -2032,15 +2044,22 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
     // Apex and www are the same site (www canonical-redirects to apex); a
     // token solved on either hostname must verify on the other.
     const hostVariants = new Set([expectedHost, expectedHost.replace(/^www\./, ""), `www.${expectedHost.replace(/^www\./, "")}`]);
-    const guestToolActions = new Set(["chat", "content"]);
-    const allowedAction = guestToolActions.has(action)
-      ? guestToolActions.has(result.action)
-      : result.action === action;
-    if (!hostVariants.has(actualHost) || !allowedAction) {
+    // r150: bind the token to its exact action — a token solved for
+    // chat must not serve content (or auth/support) and vice versa.
+    // Turnstile tokens are single-use and short-lived: Cloudflare
+    // siteverify enforces single-use (timeout-or-duplicate); we also
+    // reject a stale challenge_ts (>5 min, the token lifetime) or a
+    // future-dated one when Cloudflare reports it.
+    const allowedAction = result.action === action;
+    const challengeTs = Date.parse(result.challenge_ts || "");
+    const freshChallenge = !Number.isFinite(challengeTs)
+      || (Date.now() - challengeTs <= 5 * 60_000 && challengeTs - Date.now() <= 60_000);
+    if (!hostVariants.has(actualHost) || !allowedAction || !freshChallenge) {
       logTurnstileFailure(action, [
         "invalid-context",
         hostVariants.has(actualHost) ? "hostname-ok" : "hostname-mismatch",
-        allowedAction ? "action-ok" : "action-mismatch"
+        allowedAction ? "action-ok" : "action-mismatch",
+        freshChallenge ? "fresh-ok" : "stale-challenge"
       ]);
       return { ok: false, codes: ["invalid-context"] };
     }
@@ -2068,13 +2087,10 @@ function reserveTokenHold(estimatedTokens, { webSearch = false } = {}) {
   const grounding = webSearch ? SEARCH_RESERVE_QUERIES * SEARCH_GROUNDING_TOKENS_PER_QUERY : 0;
   return Math.min(200000, Math.ceil((base + grounding) * RESERVE_SAFETY_FACTOR));
 }
-// Extra hold credits for the additional reserved search queries beyond the
-// first (the first is held via p_search_count, which also drives the daily
-// search quota — extra queries are held as credits only so quota counting
-// stays per-request; settle still charges per completed query).
-function searchReserveExtraCredits(webSearch) {
-  return webSearch ? (SEARCH_RESERVE_QUERIES - 1) * addOns.search : 0;
-}
+// H2 (r150): ALL reserved search queries are held via p_search_count
+// (worst case capped by quota headroom), which drives both the daily
+// quota check and the +2/query credit hold inside the reserve RPC.
+// Settlement caps executed queries to this reserved amount.
 
 /**
  * Reserve-fallback stranded-hold recovery (F10). When the primary
@@ -2275,15 +2291,20 @@ function searchQuotaError(requestId, released) {
   }, 429);
 }
 
-async function settleServiceCredits({ cfg, user, requestId, usage, signal, metadata = {} }) {
-  if (signal?.aborted || !usage.credits) {
+async function settleServiceCredits({ cfg, user, requestId, usage, signal, metadata = {}, allowSettleWhenAborted = false }) {
+  // r150 H1: when streamed tokens were already delivered, a client
+  // disconnect during settlement must not release the hold free —
+  // the caller sets allowSettleWhenAborted and settlement proceeds
+  // (atomic + idempotent by request id). Non-streamed output is
+  // withheld until settlement, so abort there still releases.
+  if ((signal?.aborted && !allowSettleWhenAborted) || !usage.credits) {
     const released = await releaseChatReservation(cfg, user.id, requestId, true);
     if (!released) return { errorResponse: json({ error: "Reservation release pending.", requestId }, 503) };
-    if (signal?.aborted) return { errorResponse: json({ error: "Request canceled.", requestId }, 499) };
+    if (signal?.aborted && !allowSettleWhenAborted) return { errorResponse: json({ error: "Request canceled.", requestId }, 499) };
     return { chargedCredits: 0, remainingCredits: released.balance };
   }
   const payload = {
-    p_user_id: user.id, p_request_id: requestId, p_usage_tokens: usage.totalTokens,
+    p_user_id: user.id, p_request_id: requestId, p_usage_tokens: usage.settleTokens ?? usage.totalTokens,
     p_metadata: { ...metadata, charged_credits: usage.credits, model_multiplier: usage.modelMultiplier,
       attachment_surcharge: usage.attachmentSurcharge, extra_surcharge: usage.extraSurcharge,
       config_version: CONFIG_VERSION, thinking_tokens: usage.thinkingTokens,
@@ -4729,9 +4750,16 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
     const trimmed = rawCandidate.trim();
     const dataMatch = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
     if (dataMatch) {
-      const mimeType = normalizeImageMimeType(dataMatch[1]);
       const cleanB64 = dataMatch[2].replace(/\s+/g, "");
       if (cleanB64.length >= 16) {
+        // Magic-byte validation: declared mime is provider-controlled.
+        let headBytes;
+        try {
+          const head = atob(cleanB64.slice(0, 24));
+          headBytes = Uint8Array.from(head, ch => ch.charCodeAt(0));
+        } catch { return null; }
+        const mimeType = detectImageMimeType(headBytes);
+        if (!mimeType) return null;
         return { mimeType, base64: cleanB64, dataUrl: `data:${mimeType};base64,${cleanB64}` };
       }
     }
@@ -4744,7 +4772,6 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
         if (!res.ok) return null;
         const declaredLen = Number(res.headers.get("Content-Length") || 0);
         if (Number.isFinite(declaredLen) && declaredLen > maxBytes) return null;
-        const mimeType = normalizeImageMimeType(res.headers.get("Content-Type") || "image/png");
         let bytes;
         if (res.body && typeof res.body.getReader === "function") {
           const reader = res.body.getReader();
@@ -4777,6 +4804,11 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
           if (!buf || buf.byteLength === 0 || buf.byteLength > maxBytes) return null;
           bytes = new Uint8Array(buf);
         }
+        // Magic-byte validation: a provider URL serving HTML/other
+        // bytes with an image Content-Type is rejected; the real
+        // signature decides the mime type.
+        const mimeType = detectImageMimeType(bytes);
+        if (!mimeType) return null;
         let bin = "";
         const chunkSize = 0x8000;
         for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -6025,6 +6057,16 @@ async function handleCreditQuote(request, env) {
   if (!thinkingLevelIsAllowed(parsed.thinkingLevel, accountTier, userPlan)) {
     return thinkingTierError(parsed.thinkingLevel, accountTier);
   }
+  // r150: never quote a search surcharge to plans without web search
+  // (Free/Lite caps are 0) — execution would 403, so the quote must too.
+  if (parsed.webSearch && !(TIER_PLAN_LIMITS[userPlan]?.webSearchDailyLimit > 0)) {
+    return json({
+      error: "Real-Time Web Search Grounding requires Pro (15 searches/day), Max (50/day), or Ultra (150/day), +2 credits per search query (a reply may run several). Upgrade to unlock web search.",
+      code: "web_search_tier_required",
+      dailyLimit: 0,
+      dailyUsed: 0
+    }, 403);
+  }
 
   // C-01 (r120): quote the same content execution would inject —
   // plan-clamped, budget-trimmed memories + customSettings text.
@@ -6228,7 +6270,15 @@ async function handleChat(request, env, ctx) {
       return json({ error: safetyCheck.message, code: "safety_blocked" }, 400);
     }
   }
-  const requestId = request.headers.get("Idempotency-Key") || body.requestId;
+  // Idempotency precedence (r150, mirrors Content Generation): the
+  // Idempotency-Key header and body requestId must agree when both
+  // are present — a mismatch is rejected, never silently overridden,
+  // so a retry can never settle/release a different reservation.
+  const idempotencyKey = request.headers.get("Idempotency-Key");
+  if (idempotencyKey && body.requestId && idempotencyKey !== body.requestId) {
+    return json({ error: "The request ID does not match the idempotency key." }, 400);
+  }
+  const requestId = idempotencyKey || body.requestId;
   if (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId)) {
     return json({ error: "A valid request ID is required. Please retry the message." }, 400);
   }
@@ -6422,6 +6472,10 @@ async function handleChat(request, env, ctx) {
     }
   }
 
+  // H2 (r150): reserve worst-case search queries capped by the
+  // remaining daily quota headroom BEFORE inference, so settlement
+  // can never reject a delivered reply into a free answer.
+  let searchReserve = { allowed: false, headroom: 0, reservedQueries: 0 };
   if (parsed.webSearch) {
     const searchQuota = await enforceWebSearchQuota(cfg, user.id, activePlanKey);
     if (!searchQuota.allowed) {
@@ -6432,6 +6486,11 @@ async function handleChat(request, env, ctx) {
         dailyUsed: searchQuota.usedToday
       }, searchQuota.status || 403);
     }
+    searchReserve = searchReservePlan({
+      dailyLimit: searchQuota.dailyLimit,
+      usedToday: searchQuota.usedToday,
+      worstCaseQueries: SEARCH_WORST_CASE_QUERIES
+    });
   }
 
 
@@ -6647,7 +6706,7 @@ async function handleChat(request, env, ctx) {
     ),
     { webSearch: parsed.webSearch === true }
   );
-  const reservedSearchCount = parsed.webSearch ? 1 : 0;
+  const reservedSearchCount = parsed.webSearch ? searchReserve.reservedQueries : 0;
   const imageReserveTokenComponent = imageRequest
     ? Math.floor((Math.round(rates[parsed.tier] * 10) + 50) / 100) / 100
     : 0;
@@ -6655,7 +6714,7 @@ async function handleChat(request, env, ctx) {
     ? imageRequest.credits - imageReserveTokenComponent
     : (Array.isArray(parsed.attachments)
       ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
-      : 0) + searchReserveExtraCredits(parsed.webSearch === true);
+      : 0); // search queries are held via p_search_count (H2), not extra credits
   const reserveEstimatedTokens = imageRequest ? 1 : estimatedChatTokens;
   try {
     if (fastReservePromise) {
@@ -7004,10 +7063,10 @@ async function handleChat(request, env, ctx) {
       partialTokenEvents += 1;
     }
   };
-  // Metadata-only partial accounting. Charged amount behaviour is
-  // unchanged (full release, 0 charged); estimatedPartialCredits is
-  // recorded for an owner billing decision, never deducted here.
-  const buildPartialAccounting = (outcome) => {
+  // Partial accounting record. r150: disconnect after delivered
+  // tokens partial-settles delivered output only; provider failure
+  // or nothing delivered charges 0 with a full release.
+  const buildPartialAccounting = (outcome, chargedCredits = 0) => {
     if (partialEmittedChars <= 0 && partialTokenEvents <= 0) return null;
     let estimatedPartialCredits = null;
     try {
@@ -7033,11 +7092,13 @@ async function handleChat(request, env, ctx) {
       tokenEvents: partialTokenEvents,
       estimatedPartialCredits,
       providerCostUsd,
-      outcome
+      outcome,
+      chargedCredits,
+      reservationReleased: chargedCredits <= 0
     });
   };
-  const logPartialAccounting = (outcome) => {
-    const accounting = buildPartialAccounting(outcome);
+  const logPartialAccounting = (outcome, chargedCredits = 0) => {
+    const accounting = buildPartialAccounting(outcome, chargedCredits);
     if (!accounting) return null;
     try {
       console.log(JSON.stringify({
@@ -7053,6 +7114,76 @@ async function handleChat(request, env, ctx) {
       }));
     } catch { telemetrySequencer.recordDropped("partial_generation"); }
     return accounting;
+  };
+  // H1 (r150) partial settlement policy: a client disconnect after
+  // streamed tokens were delivered charges ONLY the delivered output
+  // (estimated output tokens, capped at the reserved hold) plus any
+  // capped executed-search surcharge, through the existing atomic,
+  // idempotent jevexa_credit_settle RPC — no migration needed.
+  // Nothing delivered => null (caller full-releases, 0 charged).
+  // Provider failures never call this (failed runs charge 0).
+  const settlePartialDelivered = async (outcome) => {
+    if (imageIntent.isImageRequest || partialEmittedChars <= 0) return null;
+    // Unknown tier never bills at the 1x Core rate: no partial settle
+    // (caller full-releases the hold, 0 charged).
+    if (!isKnownTier(parsed.tier)) return null;
+    let executedSearchQueries = 0;
+    try {
+      executedSearchQueries = appliedCapabilities(chatTrace, {
+        requestedThinking: parsed.thinkingLevel,
+        authorizedThinking: effectiveThinkingLevel,
+        searchRequested: parsed.webSearch === true,
+        searchAuthorized: parsed.webSearch === true
+      }).searchStatus.executedQueryCount || 0;
+    } catch { executedSearchQueries = 0; }
+    const reservedCredits = Number(reservation?.reserved_credits) || 0;
+    const plan = partialSettlementPlan({
+      deliveredChars: partialEmittedChars,
+      tokenEvents: partialTokenEvents,
+      rate: rates[parsed.tier],
+      reservedCredits,
+      executedSearchQueries,
+      reservedSearchQueries: reservedSearchCount,
+      searchCreditPerQuery: addOns.search
+    });
+    if (!plan.shouldSettle) return null;
+    let settleTokens = plan.settleTokens;
+    let usage = calculateUsageCredits({
+      tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
+      searches: plan.searchQueries
+    });
+    while (usage.credits > reservedCredits && settleTokens > 0) {
+      settleTokens -= 1;
+      usage = calculateUsageCredits({
+        tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
+        searches: plan.searchQueries
+      });
+    }
+    const settlement = await settleServiceCredits({
+      cfg, user, requestId,
+      usage: { ...usage, settleTokens },
+      signal: chatAbortSignal,
+      allowSettleWhenAborted: true,
+      metadata: {
+        partial_settlement: true,
+        partial_outcome: outcome,
+        delivered_chars: partialEmittedChars,
+        delivered_tokens_estimate: plan.deliveredTokens,
+        web_search: plan.searchQueries > 0,
+        search_count: plan.searchQueries,
+        web_search_surcharge: plan.searchQueries * addOns.search,
+        provider: activeProviderName
+      }
+    });
+    if (settlement.errorResponse) {
+      // Capped settle still rejected (e.g. concurrent balance drain):
+      // release any remaining hold instead of locking it for 900s.
+      await releaseSearchClaim(outcome, false);
+      await releaseReservationSafe();
+      return { chargedCredits: 0, searchQueries: 0, failed: true };
+    }
+    if (plan.searchQueries === 0) await releaseSearchClaim(outcome, false);
+    return { chargedCredits: settlement.chargedCredits, searchQueries: plan.searchQueries };
   };
 
   const effectiveTaskProfile = classifyTaskProfile(parsed.message, {
@@ -7475,11 +7606,13 @@ async function handleChat(request, env, ctx) {
   let providerStart;
   const settleChatCredits = async () => {
     timing.generationMs = Date.now() - providerStart;
-    // Honest applied capabilities from the shared trace (P1-03/P1-04):
-    // search is charged only when the delivering attempt is grounded
-    // (provider queries + valid sources); otherwise no surcharge and a
-    // degraded-capability notice. Reasoning reduced/unavailable is
-    // disclosed instead of claiming the selected level ran.
+    // Honest applied capabilities from the shared trace (P1-03/P1-04).
+    // r150 H2/CB-M8: executed search queries are charged +2 each
+    // (grounded or not — provider cost incurred, UI discloses per
+    // query) capped to the reserved/quota amount held before
+    // inference, so settlement can never reject into a free reply.
+    // Ungrounded execution still gets a degraded-capability notice.
+    // Reasoning reduced/unavailable is disclosed, never claimed.
     const capabilities = appliedCapabilities(chatTrace, {
       requestedThinking: parsed.thinkingLevel,
       authorizedThinking: effectiveThinkingLevel,
@@ -7487,12 +7620,17 @@ async function handleChat(request, env, ctx) {
       searchAuthorized: parsed.webSearch === true
     });
     if (!generatedImageResult) {
-      if (parsed.webSearch && capabilities.searchStatus.state !== "grounded") {
-        searchCount = 0;
-        groundingSources = [];
-        if (!degradedCapabilities.includes("web_search")) degradedCapabilities.push("web_search");
-      } else if (parsed.webSearch && capabilities.searchStatus.queryCount > 0) {
-        searchCount = capabilities.searchStatus.queryCount;
+      if (parsed.webSearch) {
+        const executedQueries = capabilities.searchStatus.executedQueryCount
+          ?? capabilities.searchStatus.queryCount ?? 0;
+        searchCount = capExecutedSearchQueries({
+          executedQueries,
+          reservedQueries: reservedSearchCount
+        });
+        if (capabilities.searchStatus.state !== "grounded") {
+          groundingSources = [];
+          if (!degradedCapabilities.includes("web_search")) degradedCapabilities.push("web_search");
+        }
       }
       if ((capabilities.reasoningStatus === "reduced" || capabilities.reasoningStatus === "unavailable")
           && effectiveThinkingLevel !== "instant"
@@ -7522,9 +7660,38 @@ async function handleChat(request, env, ctx) {
     totalTokens = usage.totalTokens;
     tokenCountMeasured = usage.measured;
 
+    // H1/H2 safety net: a streamed reply already delivered to the
+    // client must never settle-reject into a free answer. Cap the
+    // charge at hold + balance-at-reserve (the SQL settle ceiling)
+    // by reducing settle tokens; surcharges stay exact. Non-streamed
+    // output is withheld until settlement, so it keeps exact usage.
+    const streamedDelivered = wantsStream && partialEmittedChars > 0 && !generatedImageResult;
+    let settleUsage = usage;
+    if (streamedDelivered && reservedCredits !== null) {
+      const ceiling = reservedCredits + Math.max(0, Number(reservation?.balance) || 0);
+      if (usage.credits > ceiling && ceiling >= 0.1) {
+        const surcharges = usage.attachmentSurcharge + usage.extraSurcharge;
+        let settleTokens = Math.max(0, Math.floor(
+          ((ceiling - surcharges) * 1000) / rates[parsed.tier]));
+        let capped = calculateUsageCredits({
+          tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
+          attachments: parsed.attachments, searches: searchCount
+        });
+        while (capped.credits > ceiling && settleTokens > 0) {
+          settleTokens -= 1;
+          capped = calculateUsageCredits({
+            tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
+            attachments: parsed.attachments, searches: searchCount
+          });
+        }
+        settleUsage = { ...usage, credits: capped.credits, settleTokens };
+      }
+    }
+
     const settleStart = Date.now();
     const settlement = await settleServiceCredits({
-      cfg, user, requestId, usage, signal: chatAbortSignal,
+      cfg, user, requestId, usage: settleUsage, signal: chatAbortSignal,
+      allowSettleWhenAborted: streamedDelivered,
       metadata: {
         web_search: appliedWebSearch,
         web_search_surcharge: webSearchSurcharge,
@@ -7554,7 +7721,7 @@ async function handleChat(request, env, ctx) {
         retry_budget_max: retryBudget.max,
         reserved_credits: reservedCredits,
         released_credits: reservedCredits !== null
-          ? Math.max(0, Number((reservedCredits - usage.credits).toFixed(2))) : null,
+          ? Math.max(0, Number((reservedCredits - settleUsage.credits).toFixed(2))) : null,
         ...(degradedCapabilities.length ? { degraded_capabilities: degradedCapabilities } : {})
       }
     });
@@ -7563,7 +7730,9 @@ async function handleChat(request, env, ctx) {
       // the daily claim. The RPC guard refuses if this request's
       // settled search row actually exists (unconfirmed-settlement
       // race), so this cannot create a free extra slot.
-      await releaseSearchClaim("settlement_failed", appliedWebSearch);
+      // SQL claim-release refuses if a settled search row exists for
+      // this request, so releasing here cannot free a charged slot.
+      await releaseSearchClaim("settlement_failed", false);
       emitProviderAttemptEvents(chatTrace, {        requestId, service: parsed.service, tier: parsed.tier, creditsCharged: null
       });
       const payload = await settlement.errorResponse.json();
@@ -7631,7 +7800,9 @@ async function handleChat(request, env, ctx) {
 
     const capabilityNoticeParts = [];
     if (degradedCapabilities.includes("web_search")) {
-      capabilityNoticeParts.push("Live Web Search was unavailable for this reply, so the answer may be outdated; no search fee was charged.");
+      capabilityNoticeParts.push(searchCount > 0
+        ? "Live Web Search ran for this reply but returned no usable sources, so the answer may be outdated; the search fee was charged per executed query."
+        : "Live Web Search was unavailable for this reply, so the answer may be outdated; no search fee was charged.");
     }
     if (degradedCapabilities.includes("thinking")) {
       const labelFor = level => ACTIVE_THINKING.find(l => l.id === level)?.label || level;
@@ -7693,7 +7864,8 @@ async function handleChat(request, env, ctx) {
         webSearchSurcharge,
         ...(searchClaimWasReleased ? { searchClaimReleased: true } : {}),
         ...(appliedWebSearch && groundingSources.length > 0 ? { sources: groundingSources } : {}),
-        ...(replyTruncated ? { truncated: true } : {}),
+        truncated: Boolean(replyTruncated),
+        maxOutputTokens: parsed.maxOutputTokens,
         ...(fallbackUsed ? { fallbackUsed: true } : {}),
         ...(degradedCapabilities.length ? { degradedCapabilities } : {}),
         ...(capabilityNotice ? { notice: capabilityNotice } : {}),
@@ -7773,7 +7945,8 @@ async function handleChat(request, env, ctx) {
     const writeEvent = async (eventName, payload) => {
       try {
         await writeRaw(formatSseEvent(eventName, payload));
-      } catch { markDisconnected(); }
+        return true;
+      } catch { markDisconnected(); return false; }
     };
     // Heartbeat for every chat stream (stored-media transfer and slow
     // first token included), not only image generation. SSE comments
@@ -7796,8 +7969,8 @@ async function handleChat(request, env, ctx) {
             stream: true,
             onToken: async (delta) => {
               timing.providerFirstMs ??= Date.now() - providerStart;
-              trackPartialToken(delta);
-              await writeEvent("token", { text: delta });
+              // H1: count only tokens actually written to the client.
+              if (await writeEvent("token", { text: delta })) trackPartialToken(delta);
             }
           });
         } else if (imageIntent.isImageRequest) {
@@ -7825,19 +7998,25 @@ async function handleChat(request, env, ctx) {
             },
             onToken: async (delta) => {
               timing.providerFirstMs ??= Date.now() - providerStart;
-              trackPartialToken(delta);
-              await writeEvent("token", { text: delta });
+              // H1: count only tokens actually written to the client.
+              if (await writeEvent("token", { text: delta })) trackPartialToken(delta);
             }
           });
         }
 
         if (disconnected || cascadeStatus === "aborted" || chatAbortSignal?.aborted || request.signal?.aborted) {
-          // Full release preserved (no partial charge without billing
-          // approval); partial accounting + search-claim release make
-          // the incurred provider cost and quota effect visible/fair.
-          logPartialAccounting(disconnected ? "disconnected" : "aborted");
-          emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
-          await releaseSearchClaim(disconnected ? "disconnected" : "aborted", false);          await releaseReservationSafe();
+          // H1 (r150): delivered streamed output partial-settles
+          // (output tokens only, capped at reserve); nothing
+          // delivered full-releases at 0. Repeatable free replies
+          // via disconnect-before-done are closed.
+          const outcome = disconnected ? "disconnected" : "aborted";
+          const partial = await settlePartialDelivered(outcome);
+          logPartialAccounting(outcome, partial?.chargedCredits || 0);
+          emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: partial?.chargedCredits || 0 });
+          if (!partial) {
+            await releaseSearchClaim(outcome, false);
+            await releaseReservationSafe();
+          }
           return;
         }
 
@@ -7892,9 +8071,14 @@ async function handleChat(request, env, ctx) {
         await writeEvent("done", { ...settled.payload, timing });
       } catch {
         console.error("Chat SSE stream failure:", requestId);
-        logPartialAccounting("failed");
-        emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
-        await releaseSearchClaim("failed", false);        const released = await releaseReservationSafe();
+        // Disconnect-driven pump failure with delivered tokens
+        // partial-settles; a genuine provider/pump failure with the
+        // client still connected charges 0 (failed run).
+        const partial = disconnected ? await settlePartialDelivered("disconnected") : null;
+        logPartialAccounting(disconnected ? "disconnected" : "failed", partial?.chargedCredits || 0);
+        emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: partial?.chargedCredits || 0 });
+        if (!partial) await releaseSearchClaim("failed", false);
+        const released = partial ? true : await releaseReservationSafe();
         await writeEvent("error", {
           error: released
             ? "Streaming interrupted. Reserved credits were released."
@@ -7952,12 +8136,11 @@ async function handleChat(request, env, ctx) {
 
   if (!executionSuccess) {
     logPartialAccounting(cascadeOutcome || "failed");
-    // Confirmed failure releases the search claim; timeout/network
-    // outcomes are unconfirmed (reservation held for reconciliation),
-    // so the claim is kept there — the search may have executed.
-    if (!lastProviderError?.timedOut && !lastProviderError?.networkError) {
-      await releaseSearchClaim(cascadeOutcome || "failed", false);
-    }
+    // CB-M7 (r150): non-stream output was never delivered, so every
+    // failure — timeout/502/504 included — releases the reservation
+    // and search claim immediately like the streamed path, instead
+    // of locking the hold for the 900s TTL. Failed runs charge 0.
+    await releaseSearchClaim(cascadeOutcome || "failed", false);
     logProviderCostEvent({      requestId,
       service: parsed.service,
       tier: parsed.tier,
@@ -7989,16 +8172,10 @@ async function handleChat(request, env, ctx) {
       return releaseWithError("Image generation failed. Reserved credits were released.", 502);
     }
     if (lastProviderError?.timedOut) {
-      return json({
-        error: "The AI request timed out and its outcome could not be confirmed. The reservation remains held; do not retry with a new request ID.",
-        requestId
-      }, 504);
+      return releaseWithError("The AI request timed out. Reserved credits were released; please try again.", 504);
     }
     if (lastProviderError?.networkError) {
-      return json({
-        error: "The AI connection failed and its outcome could not be confirmed. The reservation remains held; do not retry with a new request ID.",
-        requestId
-      }, 502);
+      return releaseWithError("The AI connection failed. Reserved credits were released; please try again.", 502);
     }
     if (lastProviderError?.isRateLimit) {
       return releaseWithError("AI is busy right now. Reserved credits were released; please try again shortly.", 429);
@@ -8052,7 +8229,9 @@ async function handleContent(request, env, ctx) {
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  if (!geminiApiKey && !groqApiKey) {
+  // r150: OpenRouter is a full cascade route — an OpenRouter-only
+  // deployment must not be dead for signed-in content.
+  if (!geminiApiKey && !groqApiKey && !openRouterApiKey) {
     return json({
       error: "Content generation is being configured. Please use the AI chat or JEVEXA Support meanwhile."
     }, 503);
@@ -8186,6 +8365,10 @@ async function handleContent(request, env, ctx) {
       error: released
         ? message
         : "Content generation failed and its credit reservation is being held for safe reconciliation.",
+      released,
+      creditState: creditReconciliationState({
+        outcome: released ? "released" : "held_unconfirmed", released: Boolean(released)
+      }),
       requestId: parsed.requestId
     }, status);
   };
@@ -8196,6 +8379,7 @@ async function handleContent(request, env, ctx) {
   let completionTokens = null;
   let tokenCountMeasured = false;
   let executionSuccess = false;
+  let contentTruncated = false;
   /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeContentProvider = "Groq";
@@ -8234,6 +8418,7 @@ async function handleContent(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
+      contentTruncated = Boolean(groqResult.truncated);
       activeContentProvider = "Groq";
       toolCascade.track("Groq", groqResult);
       return true;
@@ -8275,6 +8460,7 @@ async function handleContent(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
+      contentTruncated = Boolean(geminiResult.truncated);
       activeContentProvider = "Gemini";
       toolCascade.track("Gemini", geminiResult);
       return true;
@@ -8314,6 +8500,7 @@ async function handleContent(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
+      contentTruncated = Boolean(orResult.truncated);
       activeContentProvider = "OpenRouter";
       toolCascade.track("OpenRouter", orResult);
       return true;
@@ -8345,19 +8532,13 @@ async function handleContent(request, env, ctx) {
   }
 
   if (!executionSuccess) {
+    // CB-M7 (r150): nothing was delivered — release immediately on
+    // timeout/network too, never lock the hold for the 900s TTL.
     if (lastProviderError?.timedOut) {
-      return json({
-        error: "Content generation timed out and its outcome could not be confirmed. The reservation remains held; check your balance before retrying.",
-        requestId: parsed.requestId,
-        creditState: creditReconciliationState({ outcome: "timeout_held" })
-      }, 504);
+      return releaseWithError("Content generation timed out. Reserved credits were released; please try again.", 504);
     }
     if (lastProviderError?.networkError) {
-      return json({
-        error: "The content connection failed and its outcome could not be confirmed. The reservation remains held; check your balance before retrying.",
-        requestId: parsed.requestId,
-        creditState: creditReconciliationState({ outcome: "timeout_held" })
-      }, 502);
+      return releaseWithError("The content connection failed. Reserved credits were released; please try again.", 502);
     }
     if (lastProviderError?.isRateLimit) {
       return releaseWithError("Content generation is busy right now. Reserved credits were released; please try again shortly.", 429);
@@ -8404,6 +8585,12 @@ async function handleContent(request, env, ctx) {
     tokensUsed: totalTokens,
     providerUsed: activeContentProvider || "Groq",
     ...toolCascade.fields(true),
+    // CG-M3/CG-M1 (r150): truncation is surfaced, never silent, with
+    // the actual output-token cap and the server deadline the
+    // client timer must exceed.
+    truncated: contentTruncated,
+    maxOutputTokens: parsed.maxTokens,
+    serverDeadlineMs: SERVER_DEADLINES_MS.content,
     totalTokens,
     promptTokens: usage.promptTokens,
     completionTokens: usage.completionTokens,
@@ -8419,6 +8606,77 @@ const GUEST_FREE_TRIES_LIMIT = 3;
 const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const GUEST_CHAT_FAST_MODEL = "openai/gpt-oss-20b"; // was llama-3.1-8b-instant (Enterprise-only on Groq)
 const GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS = 1350;
+
+// CB-M5 (r150): guest allowance is per-device + per-IP, not IP-only.
+// A signed HttpOnly device cookie (random id, HMAC with the Turnstile
+// secret, Path=/api/guest, 24h) gives shared-NAT users their own
+// 3-try allowance, while the atomic v2 claim also caps each IP at
+// GUEST_IP_DAILY_CAP tries/tool/24h so cookie clearing / IP rotation
+// stays bounded. No fingerprinting or tracking: the id is only an
+// allowance key, stored hashed server-side. Until migration
+// 20261231000300 (jevexa_guest_limit_v2) is owner-applied, the claim
+// safely falls back to the existing IP-only RPC.
+const GUEST_IP_DAILY_CAP = 30;
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function signGuestDeviceId(env, id) {
+  const secret = String(env?.TURNSTILE_SECRET_KEY || "");
+  if (!secret) return null;
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign(
+    "HMAC", key, new TextEncoder().encode(`guest-device:${id}`));
+  return Array.from(new Uint8Array(sig), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function verifiedGuestDevice(request, env) {
+  const parsed = parseGuestDeviceCookie(request.headers.get("cookie"));
+  if (parsed) {
+    const expected = await signGuestDeviceId(env, parsed.id);
+    if (expected && expected.length === parsed.signature.length) {
+      let diff = 0;
+      for (let i = 0; i < expected.length; i++) {
+        diff |= expected.charCodeAt(i) ^ parsed.signature.charCodeAt(i);
+      }
+      if (diff === 0) return { id: parsed.id, isNew: false };
+    }
+  }
+  if (!String(env?.TURNSTILE_SECRET_KEY || "")) return null;
+  const id = crypto.randomUUID();
+  const signature = await signGuestDeviceId(env, id);
+  return signature ? { id, isNew: true, cookieValue: `v1.${id}.${signature}` } : null;
+}
+async function guestIdentityHashes(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (!ip) return null;
+  const ipHash = await sha256Hex(env.TURNSTILE_SECRET_KEY + ":guest:" + ip);
+  const device = await verifiedGuestDevice(request, env);
+  const deviceHash = device
+    ? await sha256Hex(env.TURNSTILE_SECRET_KEY + ":guest-device:" + device.id)
+    : ipHash;
+  return { ip, ipHash, deviceHash };
+}
+// Issue the device cookie on successful guest responses and inject
+// it into the request first, so status/claim/release within one
+// request all use the same device identity.
+async function withGuestDeviceCookie(request, env, handler) {
+  const device = await verifiedGuestDevice(request, env).catch(() => null);
+  if (!device?.isNew) return handler(request);
+  const headers = new Headers(request.headers);
+  const existing = headers.get("cookie");
+  headers.set("cookie",
+    `${existing ? `${existing}; ` : ""}${GUEST_DEVICE_COOKIE}=${device.cookieValue}`);
+  const response = await handler(new Request(request, { headers }));
+  if (response.status < 200 || response.status >= 300) return response;
+  const outHeaders = new Headers(response.headers);
+  outHeaders.append("Set-Cookie",
+    `${GUEST_DEVICE_COOKIE}=${device.cookieValue}; Path=/api/guest; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`);
+  return new Response(response.body, {
+    status: response.status, statusText: response.statusText, headers: outHeaders
+  });
+}
 
 async function guestAllowance(request, env, tool, token, { skipTurnstile = false } = {}) {
   const ip = request.headers.get("CF-Connecting-IP");
@@ -8448,10 +8706,23 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
   try {
     if (!ip) throw new Error("Missing client address");
     const cfg = getSupabaseConfig(env);
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.TURNSTILE_SECRET_KEY + ":guest:" + ip));
-    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-    const res = await callCreditRpc(cfg, "jevexa_guest_limit", { p_hash: hash, p_tool: tool });
-    const counts = await readJsonResponse(res);
+    const identity = await guestIdentityHashes(request, env);
+    if (!identity) throw new Error("Missing client address");
+    // Atomic device+IP claim (v2); pre-migration fallback is the
+    // existing IP-only claim — safe, never a bypass.
+    let res = await callCreditRpc(cfg, "jevexa_guest_limit_v2", {
+      p_device_hash: identity.deviceHash,
+      p_ip_hash: identity.ipHash,
+      p_tool: tool,
+      p_device_limit: GUEST_FREE_TRIES_LIMIT,
+      p_ip_limit: GUEST_IP_DAILY_CAP
+    });
+    let counts = await readJsonResponse(res);
+    if (!res.ok && isMissingRpcResponse(res.status, counts)) {
+      res = await callCreditRpc(cfg, "jevexa_guest_limit",
+        { p_hash: identity.ipHash, p_tool: tool });
+      counts = await readJsonResponse(res);
+    }
     if (!res.ok || (!counts?.denied && ![counts?.chat, counts?.content].every(Number.isInteger))) throw new Error("Guest limit unavailable");
     return counts;
   } catch {
@@ -8465,12 +8736,19 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
 // the claimed try simply stays counted — never a bypass.
 async function guestReleaseTry(request, env, tool) {
   try {
-    const ip = request.headers.get("CF-Connecting-IP");
-    if (!ip) return;
+    const identity = await guestIdentityHashes(request, env);
+    if (!identity) return;
     const cfg = getSupabaseConfig(env);
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.TURNSTILE_SECRET_KEY + ":guest:" + ip));
-    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-    await callCreditRpc(cfg, "jevexa_guest_release", { p_hash: hash, p_tool: tool });
+    const res = await callCreditRpc(cfg, "jevexa_guest_release_v2", {
+      p_device_hash: identity.deviceHash, p_ip_hash: identity.ipHash, p_tool: tool
+    });
+    if (!res.ok) {
+      const body = await readJsonResponse(res).catch(() => null);
+      if (isMissingRpcResponse(res.status, body)) {
+        await callCreditRpc(cfg, "jevexa_guest_release",
+          { p_hash: identity.ipHash, p_tool: tool });
+      }
+    }
   } catch { /* release is best-effort; claim-before-inference is the guard */ }
 }
 
@@ -8596,7 +8874,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   // itself with the same request id must not claim a second guest try
   // or dispatch a second provider cascade. Cross-isolate duplicates
   // remain bounded by the atomic guest-try claim.
-  const releaseInFlight = guestInFlightGuard.acquire(`guest-chat:${requestId}`);
+  const guestDeviceId = parseGuestDeviceCookie(request.headers.get("cookie"))?.id || ip;
+  const releaseInFlight = guestInFlightGuard.acquire(`guest-chat:${guestDeviceId}:${requestId}`);
   if (!releaseInFlight) {
     return json({
       error: "This request is already processing. Please wait before retrying.",
@@ -8850,6 +9129,9 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ...guestCaps.fields,
         generation_mode: "ai",
         modelMismatch: Boolean(providerResult.modelMismatch),
+        truncated: Boolean(providerResult.truncated),
+        maxOutputTokens: 550,
+        serverDeadlineMs: SERVER_DEADLINES_MS.guest,
         creditsCharged: 0,
         creditsUsed: 0,
         credits_used: 0,
@@ -8956,6 +9238,7 @@ async function handleGuestChat(request, env, ctx) {
 
   let reply = "";
   let activeProvider = "Groq";
+  let guestChatTruncated = false;
   const providerStart = Date.now();
   const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
   const toolCascade = createToolCascade({ budget: GUEST_RETRY_BUDGET, deadlineMs: GUEST_CASCADE_DEADLINE_MS });
@@ -8987,6 +9270,7 @@ async function handleGuestChat(request, env, ctx) {
       toolCascade.track("Groq", groqRes);
       if (groqRes?.ok && groqRes.reply) {
         reply = groqRes.reply;
+        guestChatTruncated = Boolean(groqRes.truncated);
         activeProvider = "Groq";
       }
     } catch (_) {}
@@ -9016,6 +9300,7 @@ async function handleGuestChat(request, env, ctx) {
       toolCascade.track("Gemini", geminiRes);
       if (geminiRes?.ok && geminiRes.reply) {
         reply = geminiRes.reply;
+        guestChatTruncated = Boolean(geminiRes.truncated);
         activeProvider = "Gemini";
       }
     } catch (_) {}
@@ -9045,6 +9330,7 @@ async function handleGuestChat(request, env, ctx) {
       toolCascade.track("OpenRouter", orRes);
       if (orRes?.ok && orRes.reply) {
         reply = orRes.reply;
+        guestChatTruncated = Boolean(orRes.truncated);
         activeProvider = "OpenRouter";
       }
     } catch (_) {}
@@ -9078,10 +9364,11 @@ async function handleGuestChat(request, env, ctx) {
     modelName: "Jevexa Fast",
     thinkingLevel: guestCaps.degraded ? guestCaps.capabilities.appliedReasoning : parsed.thinkingLevel,
     ...guestCaps.fields,
-    providerUsed: activeProvider,
+    // r150: guest responses never leak provider/model internals.
     generation_mode: "ai",
-    provider: activeProvider,
-    actualModelUsed: toolCascade.model,
+    truncated: guestChatTruncated,
+    maxOutputTokens: 550,
+    serverDeadlineMs: SERVER_DEADLINES_MS.guest,
     creditsCharged: 0,
     creditsUsed: 0,
     credits_used: 0,
@@ -9116,6 +9403,21 @@ async function handleGuestContent(request, env, ctx) {
   const parsed = parseContentPayload({ ...body, requestId: fallbackReqId });
   if (parsed.error) return json({ error: parsed.error }, 400);
 
+  // Same-isolate duplicate suppression (mirrors guest chat stream):
+  // a double-submit with the same request id must not claim a second
+  // try. Cross-isolate duplicates stay bounded by the atomic claim.
+  const guestContentDeviceId = parseGuestDeviceCookie(request.headers.get("cookie"))?.id
+    || request.headers.get("CF-Connecting-IP") || "unknown";
+  const releaseGuestContentInFlight = guestInFlightGuard.acquire(
+    `guest-content:${guestContentDeviceId}:${parsed.requestId}`);
+  if (!releaseGuestContentInFlight) {
+    return json({
+      error: "This request is already processing. Please wait before retrying.",
+      code: "duplicate_request",
+      requestId: parsed.requestId
+    }, 409);
+  }
+  try {
   // Verify Turnstile, then claim the guest try atomically BEFORE
   // inference so parallel requests cannot bypass the 3-try limit.
   const turnstileErr = await verifyGuestTurnstile(request, env, "content", body.turnstileToken);
@@ -9143,6 +9445,7 @@ async function handleGuestContent(request, env, ctx) {
 
   let content = "";
   let activeProvider = "Groq";
+  let guestContentTruncated = false;
   const toolCascade = createToolCascade({ budget: GUEST_RETRY_BUDGET, deadlineMs: GUEST_CASCADE_DEADLINE_MS });
 
   if (groqApiKey) {
@@ -9162,6 +9465,7 @@ async function handleGuestContent(request, env, ctx) {
       toolCascade.track("Groq", groqRes);
       if (groqRes?.ok && groqRes.reply) {
         content = groqRes.reply;
+        guestContentTruncated = Boolean(groqRes.truncated);
         activeProvider = "Groq";
       }
     } catch (_) {}
@@ -9183,6 +9487,7 @@ async function handleGuestContent(request, env, ctx) {
       toolCascade.track("Gemini", geminiRes);
       if (geminiRes?.ok && geminiRes.reply) {
         content = geminiRes.reply;
+        guestContentTruncated = Boolean(geminiRes.truncated);
         activeProvider = "Gemini";
       }
     } catch (_) {}
@@ -9207,6 +9512,7 @@ async function handleGuestContent(request, env, ctx) {
       toolCascade.track("OpenRouter", orRes);
       if (orRes?.ok && orRes.reply) {
         content = orRes.reply;
+        guestContentTruncated = Boolean(orRes.truncated);
         activeProvider = "OpenRouter";
       }
     } catch (_) {}
@@ -9232,13 +9538,22 @@ async function handleGuestContent(request, env, ctx) {
     triesUsed,
     triesLimit: GUEST_FREE_TRIES_LIMIT,
     remainingTries,
-    providerUsed: activeProvider,
-    ...toolCascade.fields(true),
+    // r150: no provider/model leak; truncation + guest cap disclosed
+    // (guest Long is capped at 750 vs 1,200 signed-in).
+    generation_mode: "ai",
+    truncated: guestContentTruncated,
+    maxOutputTokens: guestMaxTokens,
+    guestOutputTokenCap: 750,
+    requestedMaxOutputTokens: parsed.maxTokens,
+    serverDeadlineMs: SERVER_DEADLINES_MS.guestContent,
     creditsCharged: 0,
     creditsUsed: 0,
     credits_used: 0,
     requestId: parsed.requestId
   });
+  } finally {
+    releaseGuestContentInFlight();
+  }
 }
 
 async function checkOwnedLead(cfg, userId, leadId) {
@@ -14226,6 +14541,28 @@ async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore)
       // induce: downstream service-role calls fail the same way, and
       // the per-isolate memory limit still applies. Transport errors
       // and 5xx are outages and fail closed for sensitive buckets.
+      // r150 exception: for Chatbot/Content buckets a MISSING limiter
+      // RPC (404/PGRST202) fails closed — falling back to per-isolate
+      // memory would multiply guest/chat limits across isolates while
+      // every other RPC still works. 401/403 keep the fallback
+      // because downstream service-role calls fail identically.
+      const chatContentBucket = ["guest_chat", "guest_content", "chat_burst",
+        "quote_user", "metered_content"].includes(bucket);
+      // Stricter than isMissingRpcResponse (any 404): only a real
+      // PostgREST missing-function body proves the RPC is absent.
+      const limiterErrorBody = chatContentBucket && res.status === 404
+        ? await res.clone().json().catch(() => null) : null;
+      const missingLimiterRpc = Boolean(limiterErrorBody)
+        && (limiterErrorBody.code === "PGRST202"
+          || /could not find the function|function .* does not exist/i
+            .test(String(limiterErrorBody.message || "")));
+      if (missingLimiterRpc) {
+        console.warn(JSON.stringify({
+          type: "rate_limit_fail_closed", bucket, status: res.status,
+          reason: "rate_limit_rpc_missing"
+        }));
+        return false;
+      }
       if ([401, 403, 404].includes(res.status) || res.ok) {
         console.warn(JSON.stringify({
           type: "rate_limit_config_absent", bucket, status: res.status
@@ -15562,6 +15899,74 @@ async function handleCreditReconcile(request, env) {
   return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
 }
 
+// r150: /api/credits/release actually releases the caller's own
+// reserved hold (idempotent, owner-scoped) instead of aliasing the
+// read-only reconcile. Settled reservations cannot release (409);
+// already-released is an idempotent success; missing is honest 404.
+async function handleCreditRelease(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+  let cfg;
+  try {
+    cfg = getSupabaseConfig(env);
+  } catch {
+    return json({ error: "Service configuration error." }, 503);
+  }
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+  }
+  if (!user) return json({ error: "Please sign in before releasing credits." }, 401);
+  const parsedBody = await readRequestJson(request, 2048);
+  const requestId = typeof parsedBody.body?.requestId === "string" ? parsedBody.body.requestId.trim() : "";
+  if (!requestId || !REQUEST_ID_PATTERN.test(requestId)) {
+    return json({ error: "Valid requestId is required for release." }, 400);
+  }
+  try {
+    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
+    const rows = await readJsonResponse(res);
+    if (!res.ok || !Array.isArray(rows)) {
+      return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
+    }
+    if (rows.length === 0) {
+      return json({ ok: false, requestId, status: "missing", released: false }, 404);
+    }
+    const { status, charged_credits: charged } = rows[0];
+    if (status === "settled") {
+      return json({
+        ok: false, requestId, status, released: false,
+        chargedCredits: Number.isFinite(charged) ? charged : null,
+        error: "This request has already been settled and cannot be released."
+      }, 409);
+    }
+    if (status === "released") {
+      return json({ ok: true, requestId, status, released: true, chargedCredits: 0 });
+    }
+    if (status !== "reserved") {
+      return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
+    }
+    const receipt = await releaseChatReservation(cfg, user.id, requestId, true);
+    if (!receipt) {
+      return json({
+        error: "The credit reservation release could not be confirmed. Check your history before retrying.",
+        requestId, released: false,
+        creditState: creditReconciliationState({ outcome: "held_unconfirmed" })
+      }, 503);
+    }
+    return json({
+      ok: true, requestId, status: "released", released: true,
+      chargedCredits: 0, balance: receipt.balance,
+      creditState: creditReconciliationState({ outcome: "released", released: true })
+    });
+  } catch {
+    return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
+  }
+}
+
 // C-05 (r120): server deletion tombstones. Schema assumed (migration
 // 20261229210000, owner-applied after fresh backup; D owns that file):
 //   public.chat_tombstones   (user_id uuid, session_id text,
@@ -16477,7 +16882,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // admin.html inline Supabase config (matches _headers)
+    "sha256-eXf1Zajl55LKQj12SWrXei4vegKmGY59I3Sq3pUwPtM=", // inline block (matches _headers)
     "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16601,7 +17006,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-+kXCjlJGJtFpYOnI9FEn+s1djPYpb/w1U2uRvLXp4II=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-HhGV6GfphKBmepiZvMlfdXsyIz/k/zg33RxSuzZtdZI=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -17400,10 +17805,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r150-20261231" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r150-20261231">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r150-20261231" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r150-20261231" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r151-20261231" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r151-20261231">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r151-20261231" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r151-20261231" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -17427,7 +17832,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r150-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r151-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -17783,15 +18188,15 @@ export default {
     }
 
     if (url.pathname === "/api/guest/status") {
-      return handleGuestStatus(request, env);
+      return withGuestDeviceCookie(request, env, req => handleGuestStatus(req, env));
     }
 
     if (url.pathname === "/api/guest/chat") {
-      return handleGuestChat(request, env, ctx);
+      return withGuestDeviceCookie(request, env, req => handleGuestChat(req, env, ctx));
     }
 
     if (url.pathname === "/api/guest/content") {
-      return handleGuestContent(request, env, ctx);
+      return withGuestDeviceCookie(request, env, req => handleGuestContent(req, env, ctx));
     }
 
     if (url.pathname === "/api/chat/sessions") {
@@ -17806,8 +18211,11 @@ export default {
       return handleChatFeedback(request, env, ctx);
     }
 
-    if (url.pathname === "/api/credits/reconcile" || url.pathname === "/api/credits/release") {
+    if (url.pathname === "/api/credits/reconcile") {
       return handleCreditReconcile(request, env);
+    }
+    if (url.pathname === "/api/credits/release") {
+      return handleCreditRelease(request, env);
     }
 
     if (url.pathname === "/api/content") {

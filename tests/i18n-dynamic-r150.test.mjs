@@ -149,7 +149,7 @@ test("r150 extraction: content.js t() strings and known dynamic keys", async () 
     "Copy", "Retry", "Regenerate", "Regenerate · {count} credits",
     "Copy response", "Copy message", "Copy code", "Retry failed prompt",
     "Regenerate response", "Read aloud", "Web sources", "Web Grounded",
-    "✓ Verified · sources below", "⚠ No live sources — may be outdated",
+    "✓ Sources · live search", "⚠ No live sources — may be outdated",
     "✕ Error — not verified", "Cancelled", "Failed", "Not sent",
     // Turnstile dialog
     "Complete the check to continue.",

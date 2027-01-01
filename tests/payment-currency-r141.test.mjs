@@ -210,7 +210,7 @@ test("r141 markup: derived elements tagged on homepage + pricing, checkout follo
   for (const file of ["index.html", "pricing.html"]) {
     const html = read(file);
     assert.equal((html.match(/data-original-monthly data-charge-plan=/g) || []).length, 4, file);
-    assert.match(html, /r173-20270102/);
+    assert.match(html, /r174-20270102/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.equal((read("index.html").match(/data-annual-price data-charge-plan=/g) || []).length, 4);
@@ -225,5 +225,5 @@ test("r141 markup: derived elements tagged on homepage + pricing, checkout follo
   assert.match(checkout, /annualEquivalentText/);
   assert.match(checkout, /syncBoostCompare/);
   assert.match(checkout, /estimateOnly === true/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r173-20270102"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r174-20270102"/);
 });

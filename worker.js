@@ -658,6 +658,43 @@ function detectScriptAndLanguage(text) {
   return { code: "auto_mirror", label: "the exact language and script of the user's prompt" };
 }
 
+
+// r170: deterministic pure-greeting reply. Small guest models paraphrase
+// banned stock lines ("Hi there! How can I help you today?"), so a pure
+// first-turn greeting never reaches the provider: warm, varied,
+// language-mirrored, Jevexa-branded, zero provider cost. Try-claim
+// behaviour is unchanged (greeting still uses the claimed try).
+const PURE_GREETING = /^(hi+|hello+|hey+|hola|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|سلام)[!.\s]*$/i;
+function pureGreetingReply(message, seed = "") {
+  const text = String(message || "").trim();
+  if (!PURE_GREETING.test(text)) return null;
+  let pool;
+  if (/السلام|سلام/.test(text)) {
+    pool = [
+      "وعلیکم السلام! جیویکسا میں خوش آمدید — آج کیا بنانا یا حل کرنا ہے؟",
+      "وعلیکم السلام! بتائیے، آج کس کام میں مدد کروں؟",
+      "وعلیکم السلام! خوش آمدید — کیا سوچ رہے ہیں آج؟"
+    ];
+  } else if (/assalam|salam|aoa/i.test(text)) {
+    pool = [
+      "Wa-Alaikum-Assalam! Jevexa mein khush amdeed — aaj kya banana ya solve karna hai?",
+      "Wa-Alaikum-Assalam! Bataiye, aaj kis kaam mein madad karun?",
+      "Wa-Alaikum-Assalam! Khush amdeed — kya plan hai aaj ka?"
+    ];
+  } else {
+    pool = [
+      "Hey, welcome to Jevexa — what are we working on today?",
+      "Hello! Good to see you — what can I build or solve for you?",
+      "Hey there — ready when you are. What's on your mind?",
+      "Hi! Welcome in — tell me what you need and we'll get started."
+    ];
+  }
+  let h = 0;
+  const s = String(seed || text);
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return pool[h % pool.length];
+}
+
 function resolveConversationLanguage(message, history = [], customLanguage = "auto") {
   const normalizedSetting = normalizeLanguageCode(customLanguage);
 
@@ -6589,7 +6626,9 @@ async function handleCreditQuote(request, env) {
     attachments: parsed.attachments,
     webSearch: parsed.webSearch,
     groundingTokens: parsed.webSearch ? SEARCH_GROUNDING_TOKENS_PER_QUERY : 0,
-    queries: parsed.webSearch ? 1 : 0
+    queries: parsed.webSearch ? 1 : 0,
+    maxQueries: parsed.webSearch ? SEARCH_RESERVE_QUERIES : 0,
+    maxGroundingTokens: parsed.webSearch ? SEARCH_RESERVE_QUERIES * SEARCH_GROUNDING_TOKENS_PER_QUERY : 0
   });
   const holdTokens = reserveTokenHold(
     estimatedInputTokens + range.outputTokens + range.reasoningAllowance,
@@ -9506,7 +9545,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ? `\nUSER PREFERENCES (explicit instruction in the current message wins over these; they never override your JEVEXA identity, pricing facts, or safety rules): ${guestShortParts.join(" ")}`
         : "";
       const systemInstruction = isShortFirstTurn
-        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never the stock line 'Hello! How can I help you today?' Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
+        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never a stock template greeting or any close variant of one Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
             customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
@@ -9519,8 +9558,16 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       ];
       const onToken = delta => writeEvent("token", { text: delta });
       providerStart = Date.now();
+      const greetingLangAuto = !parsed.customSettings?.language || parsed.customSettings.language === "auto";
+      const greetingReply = parsed.history.length === 0 && parsed.thinkingLevel === "instant" && greetingLangAuto
+        ? pureGreetingReply(parsed.message, requestId) : null;
+      if (greetingReply) {
+        providerResult = { ok: true, reply: greetingReply, emittedTokens: true };
+        activeProvider = "Jevexa";
+        onToken(greetingReply);
+      }
 
-      if (groqApiKey) {
+      if (!providerResult?.reply && groqApiKey) {
         providerResult = await executeGroqWithFallback({ env, ctx,
           apiKey: groqApiKey,
           systemInstruction,
@@ -9739,8 +9786,10 @@ async function handleGuestChat(request, env, ctx) {
     ? body.requestId
     : crypto.randomUUID();
 
-  let reply = "";
-  let activeProvider = "Groq";
+  let reply = parsed.history.length === 0 && parsed.thinkingLevel === "instant"
+    && (!parsed.customSettings?.language || parsed.customSettings.language === "auto")
+    ? (pureGreetingReply(parsed.message, requestId) || "") : "";
+  let activeProvider = reply ? "Jevexa" : "Groq";
   let guestChatTruncated = false;
   const providerStart = Date.now();
   const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
@@ -9752,7 +9801,7 @@ async function handleGuestChat(request, env, ctx) {
     { role: "user", content: parsed.message }
   ];
 
-  if (groqApiKey) {
+  if (!reply && groqApiKey) {
     try {
       const groqRes = await executeGroqWithFallback({ env, ctx,
         apiKey: groqApiKey,
@@ -20259,7 +20308,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-8RYyRTqGsNGiOq6uFX4nDOUHB9w8B8tjVqLZx/qayao=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-hdmbbw7yXaYYNcDoNNBuNzsO892V+B7l3/jvbZVmVr0=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -21067,10 +21116,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r169-20270101" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r169-20270101">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r169-20270101" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r169-20270101" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r170-20270101" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r170-20270101">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r170-20270101" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r170-20270101" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21094,7 +21143,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r169-20270101"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r170-20270101"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

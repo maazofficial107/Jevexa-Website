@@ -25,7 +25,7 @@ test("r98 mobile GPT-dock: keyboard + long text + menus stay clear", () => {
   assert.match(dock, /chat-keyboard-open:has\(#chatEmptyState:not\(\[hidden\]\)\) \.studio-cards/);
   assert.match(dock, /:has\(\.chat-composer-dock\.is-multiline\) \.studio-cards\{\s*display:none!important\}/);
   // Long text capped and scrolls inside the dock, growing upward
-  assert.match(dock, /\.chat-composer-dock\.is-multiline\{\s*max-height:min\(46dvh,360px\)\}/);
+  assert.match(dock, /\.chat-composer-dock\.is-multiline\{\s*max-height:min\(calc\(var\(--vvh\)\*\.46\),360px\)\}/);
   // + menu opens upward; select menus capped to visual viewport
   assert.match(dock, /\.chat-plus-menu\{\s*bottom:calc\(100% \+ 10px\)!important;top:auto!important/);
   assert.match(dock, /max-height:calc\(var\(--vvh,100dvh\) - 96px\)!important/);

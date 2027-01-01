@@ -91,7 +91,7 @@ test("r125 i18n parity: new strings in all 7 dictionaries", () => {
 });
 
 test("r125 asset version propagated", () => {
-  assert.ok(html.includes("r164-20270101"));
+  assert.ok(html.includes("r165-20270101"));
   assert.doesNotMatch(html, /r123-20261230/);
 });
 

@@ -46,7 +46,7 @@ test("menu height is clamped to the visual viewport", () => {
 test("stop click is not debounced; completion does not steal focus", () => {
   const sendHandler = credits.slice(credits.indexOf("const button = target?.closest('#chatSend'"), credits.indexOf("bindSafe(turnstileRetryButton"));
   assert.ok(!sendHandler.includes("debounceMs"));
-  assert.ok(credits.includes("if (chatOpen && !modalOpen && focusInChat) input.focus"));
+  assert.ok(credits.includes("if (chatOpen && !modalOpen && focusInChat) refocusChatInputIfKeyboardOpen()"));
 });
 
 test("turnstile reset/prewarm race is epoch-guarded", () => {

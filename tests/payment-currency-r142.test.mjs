@@ -102,7 +102,7 @@ test("r142 Boost copy: exact fixed price, no USD-only claim, Free zero hook", ()
     assert.ok(!html.includes("Boost is charged in USD —"), file + " stale USD-only copy gone");
     assert.ok(!html.includes("charged in USD $5\""), file + " stale aria USD claim gone");
     assert.ok(html.includes("data-free-price"), file + " Free selected-currency zero");
-    assert.ok(html.includes("r166-20270101"), file + " asset version");
+    assert.ok(html.includes("r167-20270101"), file + " asset version");
   }
   const checkout = read("checkout.js");
   assert.ok(checkout.includes("boostCharge?.estimateOnly"), "compare line estimate only when declared");

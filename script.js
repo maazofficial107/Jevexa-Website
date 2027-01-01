@@ -133,6 +133,137 @@ window.JEVEXA_SAFE_INTERACTION = {
     };
 })();
 
+// [r165:viewport-owner:start]
+// Single visual-viewport owner for the chatbot, installed by the
+// always-loaded script.js. Previously the owner lived only in the
+// lazy-loaded credits.js: if that load was slow/failed the chat was
+// interactive with no keyboard tracking, and the no-keyboard baseline
+// could be captured already keyboard-shrunk (Android resize mode then
+// never toggled chat-keyboard-open). Installing here captures the
+// baseline at page load, before any focus/keyboard, and credits.js
+// only registers a hook (jv:viewport) for resize/menu/scroll work.
+// Vars are scoped to #chatbotWindow (not :root) so a keyboard
+// animation frame does not invalidate styles for the whole document,
+// and each var is written only when its rounded value changes.
+(function initJevexaViewportOwner() {
+    if (window.__jvViewportInit) return;
+    window.__jvViewportInit = true;
+    let baselineH = 0;
+    let baselineW = 0;
+    let frame = 0;
+    let settleTimer = 0;
+    let lastKbOpen = null;
+    let lastKey = '';
+    const written = Object.create(null);
+    const editable = () => {
+        const el = document.activeElement;
+        return Boolean(el && el.matches && el.matches('input,textarea,select,[contenteditable="true"]'));
+    };
+    const chatEditable = () => {
+        const el = document.activeElement;
+        const win = document.getElementById('chatbotWindow');
+        return Boolean(editable() && win && win.contains(el)
+            && !(el.closest && el.closest('#chatCustomizationModal, #chatConfirmModal')));
+    };
+    function readVV() {
+        const vv = window.visualViewport;
+        return vv
+            ? { h: vv.height, top: vv.offsetTop || 0, left: vv.offsetLeft || 0, w: vv.width, scale: vv.scale || 1 }
+            : { h: window.innerHeight, top: 0, left: 0, w: window.innerWidth, scale: 1 };
+    }
+    function writeVar(el, name, value) {
+        if (written[name] === value) return;
+        written[name] = value;
+        el.style.setProperty(name, value);
+    }
+    function updateViewport() {
+        const v = readVV();
+        const widthBucket = Math.round(v.w / 40);
+        const isEditable = editable();
+        if (widthBucket !== baselineW) {
+            baselineW = widthBucket;
+            // Width change (rotation/resize): only trust a
+            // keyboard-closed measurement as the new baseline.
+            baselineH = isEditable ? Math.max(v.h, window.innerHeight || 0) : v.h;
+        }
+        if (!isEditable && v.scale <= 1.01 && v.h >= baselineH * 0.9) {
+            baselineH = Math.max(baselineH, v.h);
+        }
+        if (!baselineH) baselineH = isEditable ? Math.max(v.h, window.innerHeight || 0) : v.h;
+        const kb = chatEditable() && v.scale <= 1.01
+            ? Math.min(Math.max(baselineH - v.h, 0), baselineH * 0.75)
+            : 0;
+        const kbOpen = kb > 80 || kb > baselineH * 0.15;
+        const win = document.getElementById('chatbotWindow');
+        const target = win || document.documentElement;
+        // Unchanged frame: no style writes, no event, no reflow.
+        const key = [Math.round(v.h), Math.round(v.top), Math.round(v.left), Math.round(v.w), Math.round(kb), kbOpen ? 1 : 0].join(':');
+        if (key === lastKey) return;
+        lastKey = key;
+        if (win) win.style.setProperty('--vvh', `${Math.round(v.h)}px`);
+        else writeVar(target, '--vvh', `${Math.round(v.h)}px`);
+        writeVar(target, '--vvh-top', `${Math.round(v.top)}px`);
+        writeVar(target, '--vv-left', `${Math.round(v.left)}px`);
+        writeVar(target, '--vv-width', `${Math.round(v.w)}px`);
+        writeVar(target, '--kb-height', `${Math.round(kb)}px`);
+        writeVar(target, '--keyboard-inset-bottom', `${Math.round(kb)}px`);
+        if (kbOpen !== lastKbOpen) {
+            lastKbOpen = kbOpen;
+            document.documentElement.classList.toggle('kb-open', kbOpen);
+            if (win) win.classList.toggle('chat-keyboard-open', kbOpen);
+        }
+        window.__jvKeyboardOpen = kbOpen;
+        window.__jvViewportHeight = v.h;
+        document.dispatchEvent(new CustomEvent('jv:viewport', {
+            detail: { kbOpen, kb: Math.round(kb), height: v.h, top: v.top, width: v.w }
+        }));
+    }
+    function scheduleViewportUpdate() {
+        if (frame) return;
+        frame = requestAnimationFrame(() => { frame = 0; updateViewport(); });
+    }
+    function resetViewport() {
+        clearTimeout(settleTimer);
+        if (editable()) document.activeElement.blur();
+        baselineH = 0;
+        baselineW = 0;
+        lastKbOpen = null;
+        lastKey = '';
+        document.documentElement.classList.remove('kb-open');
+        const win = document.getElementById('chatbotWindow');
+        if (win) {
+            win.classList.remove('chat-keyboard-open');
+            win.style.removeProperty('height');
+            win.style.removeProperty('top');
+        }
+        scheduleViewportUpdate();
+    }
+    window.JEVEXA_UPDATE_VIEWPORT = updateViewport;
+    window.JEVEXA_RESET_VIEWPORT = resetViewport;
+    window.JEVEXA_SCHEDULE_VIEWPORT = scheduleViewportUpdate;
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+        window.visualViewport.addEventListener('scroll', scheduleViewportUpdate, { passive: true });
+    }
+    window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+    window.addEventListener('orientationchange', () => {
+        baselineH = 0;
+        baselineW = 0;
+        [0, 150, 350].forEach(ms => setTimeout(scheduleViewportUpdate, ms));
+    });
+    document.addEventListener('focusin', scheduleViewportUpdate, { passive: true });
+    document.addEventListener('focusout', () => {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+            [0, 180, 450].forEach(ms => setTimeout(scheduleViewportUpdate, ms));
+        }, 60);
+    }, { passive: true });
+    window.addEventListener('pageshow', scheduleViewportUpdate, { passive: true });
+    // Capture the keyboard-closed baseline now, at load.
+    updateViewport();
+})();
+// [r165:viewport-owner:end]
+
 // [r98:chat-lazy-loader:start]
 // M2: chat CSS + credits.js (~84 KB gzip) are no longer eager on every page.
 // Homepage auth, pricing and the credit balance display are owned by this
@@ -141,8 +272,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r164-20270101&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r164-20270101&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r165-20270101&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r165-20270101&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -905,7 +1036,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r164-20270101';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r165-20270101';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -4970,7 +5101,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r164-20270101</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r165-20270101</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -8391,14 +8522,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r164-20270101', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r165-20270101', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

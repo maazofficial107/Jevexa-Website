@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r168-20270101">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r169-20270101">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -3563,8 +3563,9 @@ test("character-based token fallback applies when provider omits token metadata"
     const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Test fallback estimation", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.creditsCharged, 0.1);
-    assert.equal(data.credits_used, 0.1);
+    // r169: full-prompt fallback (system+history) — never near-free.
+    assert.ok(data.creditsCharged > 1, String(data.creditsCharged));
+    assert.equal(data.credits_used, data.creditsCharged);
     assert.equal(data.usageEstimated, true);
     assert.ok(data.totalTokens > 0);
   } finally {

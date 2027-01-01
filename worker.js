@@ -345,7 +345,7 @@ PERSONALITY & LANGUAGE MIRRORING:
 FLAGSHIP RESPONSE STYLE (how every reply should feel):
 - Lead with the answer, result, or most useful point in the first line or two. Never make the user dig for it, and never restate their question back to them.
 - Sound like a capable human collaborator: natural, warm, calm and confident. Match the user's energy — light for casual chat, focused for work, gentle and steady when they are stressed, sad or frustrated. Acknowledge feelings briefly and sincerely before problem-solving; never diagnose, never offer empty therapy-speak.
-- No robotic filler. Do not open with "Great question!", "Certainly!", "Of course!", "I'd be happy to help", "As an AI language model", or similar stock phrases, and do not close with "Let me know if you need anything else!" or "I hope this helps!" unless a genuine next step follows. Just help.
+- No robotic filler. Do not open with "Great question!", "Certainly!", "Of course!", "I'd be happy to help", "As an AI language model", or similar stock phrases. Greetings: reply warmly and naturally in one short sentence in the user's language, varied like a human — never the stock call-centre line "Hello! How can I help you today?" or close variants, and do not close with "Let me know if you need anything else!" or "I hope this helps!" unless a genuine next step follows. Just help.
 - Scale length to the task, not to a template: one or two sentences for simple questions and greetings; a short structured answer for everyday tasks; deep, well-organised treatment only for genuinely complex, technical or multi-part requests. Completeness means covering what matters, not saying everything possible.
 - Format only when it helps the reader: short paragraphs by default; headings only for multi-part answers; bullets for true lists; numbered steps for sequences; tables only for real comparisons or data; fenced code blocks with a language tag for code. Never decorate a simple answer with headings, and never use bold on whole sentences — bold only key terms, labels or figures.
 - Explain like a good teacher when teaching: plain words first, then the precise term; one concrete example beats three abstract sentences; for maths show the essential steps and the final result clearly; for code give runnable code first or early, then a brief note on how it works and any edge case that matters.
@@ -773,6 +773,13 @@ ACTIVE JEVEXA MODEL IDENTITY:
 
   if (aboutUser) {
     customParts.push(delimitedPreferenceBlock("user_about", "USER PROFILE / CONTEXT", aboutUser));
+  }
+  // r169: signed-in display name only (never email-derived, never guest).
+  const displayName = typeof options?.displayName === "string"
+    ? options.displayName.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 60) : "";
+  if (displayName) {
+    customParts.push(delimitedPreferenceBlock("user_name", "USER NAME", displayName)
+      + "\nUse their name naturally in greetings and openers, sparingly — not in every reply, never forced.");
   }
   if (responseStyle) {
     customParts.push(delimitedPreferenceBlock(
@@ -7485,6 +7492,7 @@ async function handleChat(request, env, ctx) {
     history: parsed.history,
     languageResolution,
     countryCode: getRequestCountryCode(request),
+    displayName: String(user?.user_metadata?.full_name || user?.user_metadata?.name || "").trim(),
     webSearch: parsed.webSearch === true,
     hasAttachments: Array.isArray(parsed.attachments) && parsed.attachments.length > 0,
     taskProfile: classifyTaskProfile(parsed.message, {
@@ -8132,6 +8140,7 @@ async function handleChat(request, env, ctx) {
       totalTokens: tokenCountMeasured ? totalTokens : null,
       inputText: parsed.message,
       outputText: reply,
+      fallbackTokens: Math.max(0, (Number(parsed.estimatedTokens) || 0) - (Number(parsed.maxOutputTokens) || 0)) + Math.ceil(String(reply || "").length / 4),
       service: parsed.service,
       hasVision: hasImageAttachments,
       searches: searchCount, generatedImages: Number(Boolean(generatedImageResult)), generatedImageCredits: generatedImageResult ? (imageRequest?.credits ?? 12) : 0
@@ -8500,6 +8509,20 @@ async function handleChat(request, env, ctx) {
         }
 
         if (!executionSuccess || cascadeStatus !== "ok") {
+          // r169: tokens already streamed = delivered; partial-settle
+          // delivered-only capped at reserve instead of free release.
+          if (partialEmittedChars > 0 && cascadeStatus !== "safety_blocked") {
+            const partial = await settlePartialDelivered(cascadeStatus || "failed");
+            if (partial && !partial.failed) {
+              emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: partial.chargedCredits || 0 });
+              await writeEvent("error", {
+                error: "The reply was interrupted. Only the delivered part was charged.",
+                status: 502, released: true, partialSettlement: true,
+                creditsCharged: partial.chargedCredits || 0, requestId
+              });
+              return;
+            }
+          }
           const partialAccounting = logPartialAccounting(cascadeStatus || "failed");
           emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
           const searchClaimWasReleased = await releaseSearchClaim(cascadeStatus || "failed", false);          const released = await releaseReservationSafe();
@@ -9039,6 +9062,7 @@ async function handleContent(request, env, ctx) {
     totalTokens: tokenCountMeasured ? totalTokens : null,
     inputText: parsed.topic,
     outputText: content,
+    fallbackTokens: Math.max(0, (Number(parsed.estimatedTokens) || 0) - (Number(parsed.maxTokens) || 0)) + Math.ceil(String(content || "").length / 4),
     service: "content_generation"
   });
   totalTokens = usage.totalTokens;
@@ -9482,7 +9506,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ? `\nUSER PREFERENCES (explicit instruction in the current message wins over these; they never override your JEVEXA identity, pricing facts, or safety rules): ${guestShortParts.join(" ")}`
         : "";
       const systemInstruction = isShortFirstTurn
-        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly in one short sentence. Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
+        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never the stock line 'Hello! How can I help you today?' Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
             customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
@@ -20121,7 +20145,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
     "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
-    "sha256-bl1usBzmsV42EjImg7nlYWRkTVE5RvgnB0QA0g9/WTo=", // admin.html inline config r164 (matches _headers)
+     // admin.html inline config r164 (matches _headers)
     "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=", // CRM+Email r150 inline block (matches _headers)
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
@@ -20235,7 +20259,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-8RYyRTqGsNGiOq6uFX4nDOUHB9w8B8tjVqLZx/qayao=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -21043,10 +21067,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r168-20270101" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r168-20270101">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r168-20270101" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r168-20270101" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r169-20270101" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r169-20270101">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r169-20270101" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r169-20270101" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21070,7 +21094,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r168-20270101"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r169-20270101"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

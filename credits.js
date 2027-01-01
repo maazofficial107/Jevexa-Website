@@ -374,6 +374,18 @@
         sendButton.style.opacity = disabled ? '0.45' : '';
         sendButton.setAttribute('aria-disabled', String(disabled));
     }
+    // r165 (C4): never reopen a dismissed mobile keyboard. Refocus the
+    // composer after reply/stop/voice only when it is already focused,
+    // the keyboard is already open, or the pointer is fine (desktop).
+    function refocusChatInputIfKeyboardOpen() {
+        if (!input) return;
+        const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const kbOpen = Boolean(window.__jvKeyboardOpen)
+            || Boolean(document.getElementById('chatbotWindow')?.classList.contains('chat-keyboard-open'));
+        if (document.activeElement === input || kbOpen || !coarse) {
+            input.focus({ preventScroll: true });
+        }
+    }
     let ambiguousRequestId = null;
     const conversation = [];
     let chatSessions = [];
@@ -1336,9 +1348,10 @@
     let selectorPositionFrame = 0;
     const scheduleSelectorReposition = () => {
         if (selectorPositionFrame) return;
+        if (!document.querySelector('.chat-select-menu:not([hidden])')) return;
         selectorPositionFrame = window.requestAnimationFrame(() => {
             selectorPositionFrame = 0;
-            repositionOpenSelectors();
+            if (document.querySelector('.chat-select-menu:not([hidden])')) repositionOpenSelectors();
         });
     };
     window.addEventListener('resize', scheduleSelectorReposition, { passive: true });
@@ -3918,6 +3931,28 @@
     }
 
     function initVirtualViewportTracking() {
+        // r165 (C2/C3/S5): script.js owns the visual viewport (always
+        // loaded, baseline captured at load, vars scoped to the chat
+        // window). Here we only hook its rAF-coalesced event for the
+        // chat-specific work, using the single scroll-follow owner
+        // (scrollChatToBottom + userScrolledUpDuringStream).
+        if (window.__jvViewportInit && typeof window.JEVEXA_UPDATE_VIEWPORT === 'function') {
+            if (!window.__jvViewportHookInit) {
+                window.__jvViewportHookInit = true;
+                let hookFrame = 0;
+                document.addEventListener('jv:viewport', event => {
+                    if (hookFrame) return;
+                    hookFrame = requestAnimationFrame(() => {
+                        hookFrame = 0;
+                        if (event.detail?.kbOpen) scrollChatToBottom(false);
+                        if (document.querySelector('.chat-select-menu:not([hidden])')) repositionOpenSelectors();
+                        if (typeof resizeChatInput === 'function') resizeChatInput();
+                    });
+                });
+            }
+            window.JEVEXA_UPDATE_VIEWPORT();
+            return;
+        }
         if (window.__jvViewportInit) return;
         window.__jvViewportInit = true;
         const chatbotWin = document.getElementById('chatbotWindow');
@@ -3974,16 +4009,20 @@
             const key = [Math.round(v.h), Math.round(v.top), Math.round(v.left), Math.round(v.w), Math.round(kb)].join(':');
             if (key === lastKey) return;
             lastKey = key;
-            document.documentElement.style.setProperty('--vvh', `${Math.round(v.h)}px`);
-            document.documentElement.style.setProperty('--vvh-top', `${Math.round(v.top)}px`);
-            document.documentElement.style.setProperty('--vv-left', `${Math.round(v.left)}px`);
-            document.documentElement.style.setProperty('--vv-width', `${Math.round(v.w)}px`);
-            document.documentElement.style.setProperty('--kb-height', `${Math.round(kb)}px`);
-            document.documentElement.style.setProperty('--keyboard-inset-bottom', `${Math.round(kb)}px`);
+            // r165 (C3): scope vars to the chat window, not :root, so
+            // keyboard-animation frames do not invalidate the whole
+            // document's styles.
+            const varTarget = chatbotWin || document.documentElement;
+            varTarget.style.setProperty('--vvh', `${Math.round(v.h)}px`);
+            varTarget.style.setProperty('--vvh-top', `${Math.round(v.top)}px`);
+            varTarget.style.setProperty('--vv-left', `${Math.round(v.left)}px`);
+            varTarget.style.setProperty('--vv-width', `${Math.round(v.w)}px`);
+            varTarget.style.setProperty('--kb-height', `${Math.round(kb)}px`);
+            varTarget.style.setProperty('--keyboard-inset-bottom', `${Math.round(kb)}px`);
             root.classList.toggle('kb-open', kbOpen);
             chatbotWin?.classList.toggle('chat-keyboard-open', kbOpen);
             if (kbOpen && nearBottom) requestAnimationFrame(() => scrollToBottom(false));
-            repositionOpenSelectors();
+            if (document.querySelector('.chat-select-menu:not([hidden])')) repositionOpenSelectors();
             // Composer height depends on dock width: rotation/resize/
             // keyboard changes must recalculate or long text clips.
             if (typeof resizeChatInput === 'function') resizeChatInput();
@@ -4122,6 +4161,18 @@
             });
         }, { passive: true });
 
+        // r165 (S3): scrim tap must close the drawer WITHOUT the tap
+        // falling through to the composer (which opened the keyboard).
+        // Capture-phase pointerdown + preventDefault stops focus.
+        chatbotWin?.addEventListener('pointerdown', (e) => {
+            if (window.innerWidth <= 767 && chatbotWin?.classList.contains('chat-history-open')) {
+                if (!sidebar?.contains(e.target) && !toggleBtn?.contains(e.target)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeSidebar();
+                }
+            }
+        }, { capture: true });
         bindSafe(chatbotWin, 'click', (e) => {
             if (window.innerWidth <= 767 && chatbotWin?.classList.contains('chat-history-open')) {
                 if (e.target === chatbotWin || (!sidebar?.contains(e.target) && !toggleBtn?.contains(e.target))) {
@@ -7888,7 +7939,7 @@
                 const chatOpen = document.getElementById('chatbotWindow')?.classList.contains('open');
                 const focusInChat = !document.activeElement || document.activeElement === document.body
                     || document.getElementById('chatbotWindow')?.contains(document.activeElement);
-                if (chatOpen && !modalOpen && focusInChat) input.focus({ preventScroll: true });
+                if (chatOpen && !modalOpen && focusInChat) refocusChatInputIfKeyboardOpen();
             }
             if (attachButton) attachButton.disabled = false;
             updateSendButtonState();
@@ -9022,13 +9073,18 @@
         if (button.dataset.starter) {
             input.value = input.value || button.dataset.starter;
             input.dispatchEvent(new Event('input'));
-            input.focus();
+            if (document.activeElement !== input) input.focus();
             return;
         }
         if (button.id === 'chatSend' && sending) {
             abortInFlightChatRequest();
             setStatus('Generation stopped.');
-            input?.focus();
+            // Only refocus if keyboard still open / input kept focus /
+            // fine pointer — never reopen a dismissed keyboard.
+            if (window.__jvKeyboardOpen || document.activeElement === input
+                || !window.matchMedia?.('(pointer: coarse)').matches) {
+                refocusChatInputIfKeyboardOpen();
+            }
             return;
         }
         if (button.matches('.chat-welcome-chip') && input) {
@@ -9077,15 +9133,37 @@
         handleSend();
     }, true);
 
+    // r165 (S2): tapping +/Instant/model/send while typing must not
+    // steal focus and collapse the keyboard (GPT/Gemini keep it open).
+    // preventDefault on pointerdown blocks the focus change; the
+    // click still fires. Only while the composer is focused, so
+    // desktop keyboard/focus semantics are unchanged.
+    document.getElementById('chatbotWindow')?.addEventListener('pointerdown', event => {
+        if (document.activeElement !== input) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('#chatPlusButton, .chat-select-trigger, .chat-model-top-btn, .chat-composer-dock button, .chat-select-menu button')) {
+            event.preventDefault();
+        }
+    }, { capture: true });
     // Draft persistence and quotes must work before idle viewport initialization.
+    // r165 stability: typing must stay lag-free. Draft persistence is
+    // debounced (localStorage write per keystroke janked low-end
+    // phones); send/blur paths still save immediately via their own
+    // saveChatDraft() calls, and the timer reads the live value.
+    let draftSaveTimer = 0;
     input?.addEventListener('input', () => {
         const follow = isScrolledNearBottom();
         updateSendButtonState();
         resizeChatInput();
         if (follow && messages) messages.scrollTop = messages.scrollHeight;
         updateScrollBottomButton();
-        saveChatDraft();
+        clearTimeout(draftSaveTimer);
+        draftSaveTimer = setTimeout(() => saveChatDraft(), 300);
         updateComposerCreditEstimate();
+    });
+    input?.addEventListener('blur', () => {
+        clearTimeout(draftSaveTimer);
+        saveChatDraft();
     });
 
     // r98 (M6): prewarm the security check as soon as chat opens (and on
@@ -9105,7 +9183,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r164-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r165-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -10166,7 +10244,7 @@
                 };
                 rec.onend = () => {
                     stopVoiceRecognition();
-                    input?.focus({ preventScroll: true });
+                    refocusChatInputIfKeyboardOpen();
                 };
                 activeSpeechRecognition = rec;
                 rec.start();

@@ -4861,3 +4861,12 @@ body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
 }
 /* r167: open + menu must paint above the model top button. */
 #chatbotWindow .chat-composer-dock:has(#chatPlusMenu:not([hidden])){z-index:90!important}
+
+/* r168 flagship polish (independent QA lows, 2027-01-01):
+   landscape guest line centred under heading/composer column;
+   + menu subtitles balance instead of orphaning the last word. */
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ #chatbotWindow .chat-signin-prompt{justify-content:center!important;
+  text-align:center;margin-inline:auto!important;flex-wrap:wrap}
+}
+#chatbotWindow .chat-plus-sub{text-wrap:balance}

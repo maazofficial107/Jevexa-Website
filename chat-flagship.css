@@ -5124,3 +5124,18 @@ body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
 }
 /* Meta wraps on desktop too: exact credits are never ellipsized. */
 #chatbotWindow .studio-route{white-space:normal;overflow:visible;text-overflow:clip}
+
+/* ===== r172 landscape bubble/header overlap (844x390 guest) =====
+   The r171 landscape-phone padding (16px, header already in-flow at
+   48px) never applied at >=768px wide: the later short-desktop rule
+   (min-width:768px and max-height:500px, 68px for the floating 60px
+   band) has equal specificity and won the cascade, so padding-top
+   measured 68px and the first bubble started at y130. Re-assert the
+   landscape value last so it wins on coarse-pointer landscape phones;
+   fine-pointer short desktop windows keep 68px. Padding alone cannot
+   fix the after-reply position (scroll-to-bottom cancels it), so
+   credits.js chatAutoScrollTarget anchors the latest user bubble
+   below the header controls in short-height landscape. */
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ #chatbotWindow .chat-messages{padding-top:16px;scroll-padding-top:16px}
+}

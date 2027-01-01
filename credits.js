@@ -5496,19 +5496,67 @@
         }
     }
 
+    // r172: in short-height landscape the messages viewport is only
+    // ~216px tall (844x390), so scrolling a short first exchange to the
+    // very bottom pushed the user's bubble under the opaque header /
+    // Sign-in pill (bubble y6, pill y12-48) and hid it. Anchor the
+    // latest user bubble just below the header controls instead, as
+    // long as the exchange is short enough that the reply stays
+    // substantially visible; a long reply still follows the bottom so
+    // its end is never hidden. Explicit scroll-to-bottom button and
+    // manual scrolling are untouched.
+    function chatAutoScrollTarget() {
+        const bottom = Math.max(0, messages.scrollHeight - messages.clientHeight);
+        if (!window.matchMedia?.('(orientation: landscape) and (max-height: 500px)').matches) {
+            return { target: bottom, anchor: null };
+        }
+        const bubbles = messages.querySelectorAll('.message.user .msg-content');
+        const bubble = bubbles[bubbles.length - 1];
+        if (!bubble) return { target: bottom, anchor: null };
+        const messagesRect = messages.getBoundingClientRect();
+        const bubbleRect = bubble.getBoundingClientRect();
+        const bubbleTop = bubbleRect.top - messagesRect.top + messages.scrollTop;
+        let safeTop = messagesRect.top;
+        for (const selector of ['#chatSignInButton', '.chat-new-top-btn', '.chat-model-top-btn']) {
+            const control = document.querySelector(`#chatbotWindow ${selector}`);
+            if (!control) continue;
+            const rect = control.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) safeTop = Math.max(safeTop, rect.bottom);
+        }
+        const anchor = Math.min(bottom, Math.max(0,
+            bubbleTop - (safeTop + 8 - messagesRect.top)));
+        const bots = messages.querySelectorAll('.message.bot:not([data-chat-welcome])');
+        const bot = bots[bots.length - 1];
+        if (bot) {
+            const exchangeBottom = bot.getBoundingClientRect().bottom
+                - messagesRect.top + messages.scrollTop;
+            if (exchangeBottom - bubbleTop > Math.max(messages.clientHeight, 180) + 140) {
+                return { target: bottom, anchor };
+            }
+        }
+        return { target: anchor, anchor };
+    }
+
     function scrollChatToBottom(force = false) {
         if (!messages) return;
+        const { target, anchor } = chatAutoScrollTarget();
         if (force) {
             userScrolledUpDuringStream = false;
             messages.scrollTo({
-                top: messages.scrollHeight,
+                top: target,
                 behavior: 'auto'
             });
             updateScrollBottomButton();
             return;
         }
-        if (!userScrolledUpDuringStream && isScrolledNearBottom(140)) {
-            messages.scrollTop = messages.scrollHeight;
+        // Follow when already near the bottom, or still parked at the
+        // r172 anchor while a reply grows past it into a long reply
+        // (then target is the bottom). A manual scroll-up moves away
+        // from both, so reading position is never hijacked.
+        const parkedAtAnchor = anchor !== null
+            && Math.abs(messages.scrollTop - anchor) <= 2;
+        if (!userScrolledUpDuringStream && (isScrolledNearBottom(140) || parkedAtAnchor)) {
+            messages.scrollTop = target;
             updateScrollBottomButton();
         }
     }
@@ -9200,7 +9248,7 @@
         const follow = isScrolledNearBottom();
         updateSendButtonState();
         resizeChatInput();
-        if (follow && messages) messages.scrollTop = messages.scrollHeight;
+        if (follow && messages) messages.scrollTop = chatAutoScrollTarget().target;
         updateScrollBottomButton();
         clearTimeout(draftSaveTimer);
         draftSaveTimer = setTimeout(() => saveChatDraft(), 300);
@@ -9228,7 +9276,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r171-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r172-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

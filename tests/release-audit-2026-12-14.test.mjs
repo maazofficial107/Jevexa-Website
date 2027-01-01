@@ -461,7 +461,7 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
       const portals = document.querySelectorAll('.chat-history-dropdown-menu, .chat-select-menu:not([hidden])').length;
       const heroTitle = document.querySelector('.hero-title')?.textContent?.replace(/\\s+/g, ' ').trim();
       const navRect = document.getElementById('navbar')?.getBoundingClientRect();
-      const badgeRect = document.querySelector('.hero-badge')?.getBoundingClientRect();
+      const badgeRect = document.querySelector('.jv16-pill')?.getBoundingClientRect();
       const centerHit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
       return {
         path: location.pathname,
@@ -482,8 +482,9 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
     assert.equal(returnedState.chatPE, "none");
     assert.equal(returnedState.portals, 0);
     assert.equal(returnedState.hitInsideChat, false, "Center viewport hit must not land inside hidden #chatbotWindow");
-    assert.match(returnedState.heroTitle, /JEVEXA AI Automation\s*&\s*Workflow Studio/i);
-    assert.equal(returnedState.heroClearOfNavbar, true, "1024px hero badge must not clip under fixed navbar");
+    // V16 headline must survive Back to Studio (not the old hero title).
+    assert.match(returnedState.heroTitle, /Do the work of a team\.\s*Pay for one workspace\./i);
+    assert.equal(returnedState.heroClearOfNavbar, true, "1024px V16 pill must not clip under fixed navbar");
 
     // 2. Mobile 375px and 430px responsiveness checks
     for (const width of [430, 375]) {
@@ -493,7 +494,7 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
       await evalJs(`new Promise(r => setTimeout(r, 900))`);
       const mob = await evalJs(`(() => {
         const navRect = document.getElementById('navbar')?.getBoundingClientRect();
-        const badgeRect = document.querySelector('.hero-badge')?.getBoundingClientRect();
+        const badgeRect = document.querySelector('.jv16-pill')?.getBoundingClientRect();
         const firstTab = document.querySelector('.launcher-tab')?.getBoundingClientRect();
         return {
           innerWidth: window.innerWidth,
@@ -503,7 +504,7 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
         };
       })()`);
       assert.ok(mob.scrollWidth <= mob.innerWidth + 1, `${width}px viewport horizontal overflow: ${mob.scrollWidth} > ${mob.innerWidth}`);
-      assert.equal(mob.heroClear, true, `${width}px hero badge must sit below navbar`);
+      assert.equal(mob.heroClear, true, `${width}px V16 pill must sit below navbar`);
       assert.ok(mob.tabTouchHeight >= 44, `${width}px launcher filter tab height (${mob.tabTouchHeight}) must meet 44px touch target`);
     }
     // Use the production Worker transformation against the local asset fixture.

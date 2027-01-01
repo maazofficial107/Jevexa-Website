@@ -25,7 +25,9 @@ test("infinite animation budget: decorative loops cut, functional kept", () => {
   // Before r98: flagship 2, flagship-anim 40, premium 15.
   assert.ok(count(stripComments(flagship), /\binfinite\b/g) <= 2, "flagship infinite cap (r99: + credits bolt pulse, functional)");
   assert.match(flagship, /jvBoltPulse 3\.2s ease-in-out infinite/);
-  assert.ok(count(stripComments(anim), /\binfinite\b/g) <= 11, "flagship-anim infinite cap");
+  // V16 hero chips/panel: +4 infinite declarations (chip wave+gradient,
+  // active-chip flag, ring) over the old 10; cap set to exact total 14.
+  assert.ok(count(stripComments(anim), /\binfinite\b/g) <= 14, "flagship-anim infinite cap (incl. V16 hero chips/panel)");
   assert.ok(count(stripComments(premium), /\binfinite\b/g) <= 4, "premium infinite cap");
   // Kept motion is functional/illustrative only.
   assert.doesNotMatch(anim, /jv-marquee-track/); // r98j: dead marquee CSS pruned (no marquee markup)
@@ -46,9 +48,12 @@ test("gradient budget does not regrow; premium adds only orbit light", () => {
   const grad = (s) => count(stripComments(s), /(linear|radial|conic)-gradient/g);
   // Before r98: flagship 104, flagship-anim 106, premium 49.
   assert.ok(grad(flagship) <= 104, "flagship gradient cap");
-  assert.ok(grad(anim) <= 108, "flagship-anim gradient cap (premium orbit controlled light)");
+  // V16 hero chips/panel add 5 gradients (chip, chip icon, panel, user
+  // bubble, progress) over old 105; cap set to exact total 110.
+  assert.ok(grad(anim) <= 110, "flagship-anim gradient cap (incl. V16 hero chips/panel)");
   assert.ok(grad(premium) <= 47, "premium gradient cap");
-  assert.ok(grad(r98) <= 7, "r98+premium layers: only controlled hero-orbit light gradients");
+  // V16 hero chips/panel gradients (5) sit in this slice: 7 + 5 = 12 exact.
+  assert.ok(grad(r98) <= 12, "r98+premium layers: controlled gradients incl. V16 hero chips/panel");
 });
 
 test("one calm palette: neutral surfaces, one accent, retired hues", () => {

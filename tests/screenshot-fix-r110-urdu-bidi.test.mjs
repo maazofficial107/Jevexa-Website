@@ -94,8 +94,8 @@ test("r110 bidi: homepage marketing text blocks carry dir=auto", async () => {
   // dir=auto kept on h1/h2 headings; p/li/h3/h4 rely on the RTL CSS
   // unicode-bidi:plaintext isolation (dir=auto there broke exact-markup
   // pins: unified footer, disclaimer, tool/sample cards).
-  assert.ok(html.includes('<p class="flagship-preview-title">One <span class="gradient-text">Credit Wallet.</span></p>'));
-  assert.match(html, /<h1 class="hero-title" dir="auto">/);
+  // V16 hero replaced the wallet title; h1 keeps dir=auto.
+  assert.ok(html.includes('<h1 class="hero-title jv16-title" dir="auto">Do the work of a team.<br><span class="gradient-text">Pay for one workspace.</span></h1>'));
   const count = (html.match(/dir="auto"/g) || []).length;
   assert.ok(count >= 10, `expected dir=auto on marketing headings, got ${count}`);
   // Headings restructured so each fragment is a translatable whole phrase.

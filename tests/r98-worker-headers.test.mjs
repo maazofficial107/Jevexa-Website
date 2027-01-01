@@ -147,8 +147,8 @@ test("M10: manual activation endpoint gone in every env; /config.js default unch
 
 test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   const headers = read("_headers");
-  assert.equal((headers.match(/^\s+Content-Security-Policy:/gm) || []).length, 2); // split: Cloudflare _headers 2000-char line limit
-  assert.equal((headers.match(/^\s+Content-Security-Policy-Report-Only:/gm) || []).length, 2);
+  assert.equal((headers.match(/^\s+Content-Security-Policy:/gm) || []).length, 3); // split: Cloudflare _headers 2000-char line limit
+  assert.equal((headers.match(/^\s+Content-Security-Policy-Report-Only:/gm) || []).length, 3);
   for (const line of headers.split("\n")) assert.ok(line.length <= 2000, `header line too long: ${line.length}`);
   assert.equal((headers.match(/Cross-Origin-Opener-Policy: same-origin-allow-popups/g) || []).length, 1);
   assert.doesNotMatch(headers, /Cross-Origin-Embedder-Policy/);
@@ -156,7 +156,7 @@ test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   // script-src-attr is 'unsafe-hashes' + fixed handler hashes (no
   // 'unsafe-inline'); style-src-attr keeps it for style="" attributes;
   // jsDelivr narrowed to the pinned Supabase UMD path.
-  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com; script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+\n  Content-Security-Policy: style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
+  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com\n  Content-Security-Policy: script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+\n  Content-Security-Policy: style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
   assert.doesNotMatch(headers, /cdnjs/);
   assert.doesNotMatch(headers, /script-src-attr 'unsafe-inline'/);
   assert.match(headers, /img-src 'self' data: blob: https:\/\/byopcuspgnhwsrmsxqvm\.supabase\.co https:\/\/qibnzlmgewlwzdrihcrs\.supabase\.co;/);

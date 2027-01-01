@@ -23,22 +23,26 @@ test("premium layer: depth tokens, card animation, pricing emphasis", () => {
   assert.match(flagship, /@media\(max-width:768px\)\{[\s\S]*backdrop-filter:none!important/);
 });
 
-test("hero orbit: owner reference cards, upright counter-rotation, pauses", () => {
-  assert.match(index, /hero-orbit-title">Social Media Assistant</);
-  assert.match(index, /hero-orbit-title">Mini CRM</);
-  assert.match(index, /hero-orbit-title">Content Generation</);
-  assert.match(anim, /@keyframes jvOrbit\{[\s\S]*rotate\(360deg\) translateX\(var\(--orbit-r\)\) rotate\(-360deg\)/);
-  assert.match(anim, /body \.hero-orbit-card,body \.orb-orbit\{animation:var\(--anim\) var\(--dur\) linear infinite!important\}/);
-  assert.match(anim, /animation-delay:-22s!important/);
-  assert.match(anim, /#heroFeatureOrbit\.is-paused \.hero-orbit-card/);
-  assert.match(anim, /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*\.hero-orbit-card,body \.orb-orbit\{animation:none!important\}/);
-  // Offscreen pause + true states in JS groups.
-  assert.match(script, /IntersectionObserver/);
-  assert.match(script, /title: 'Social Media Assistant', state: 'Guest Open'/);
-  assert.match(script, /title: 'Mini CRM', state: 'Free Sign-In'/);
-  assert.match(script, /title: 'Content Generation', state: 'Guest Open'/);
-  // Mobile orbit radius smaller, no overlap.
-  assert.match(anim, /@media\(max-width:768px\)\{[\s\S]*--orbit-r:116px/);
+test("V16 hero chips: 10 services, wave/flag motion, reduced-motion off", () => {
+  // V16 chips replaced the orbit cards (owner approved).
+  assert.equal((index.match(/data-jv16-svc=/g) || []).length, 10, "10 service chips");
+  for (const name of ["AI Chat", "Content Generation", "Document OCR", "Social Media",
+    "Business Analytics", "Data Management", "Team Admin", "Workflow Automation",
+    "Mini CRM", "Email & Outreach"])
+    assert.ok(index.includes(`data-jv16-svc=`) && index.includes(name), name);
+  assert.match(index, /id="jv16Panel"/);
+  assert.match(anim, /@keyframes jv16Wave/);
+  assert.match(anim, /\.jv16-chip\.on\{[^}]*animation:jv16Flag/);
+  assert.match(anim, /@media\(prefers-reduced-motion:reduce\)\{\.jv16-chip[\s\S]*?animation:none!important\}/);
+  // True access states in the demo data: 6 guest + 4 account services.
+  const animJs = read("flagship-anim.js");
+  assert.equal((animJs.match(/"k": "guest"/g) || []).length, 6, "6 guest services");
+  assert.equal((animJs.match(/"k": "acct"/g) || []).length, 4, "4 account services");
+  assert.match(animJs, /GUEST OPEN — TRY NOW/);
+  assert.match(animJs, /FREE ACCOUNT SERVICE/);
+  assert.match(animJs, /IntersectionObserver/);
+  // Mobile chips shrink instead of overflowing.
+  assert.match(anim, /@media\(max-width:480px\)\{\.jv16-chip\{font-size:12\.5px/);
 });
 
 test("chatbot GPT pass: mobile drawer scrim, docked composer, settings sheet", () => {

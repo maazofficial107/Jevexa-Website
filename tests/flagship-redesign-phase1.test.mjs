@@ -14,7 +14,7 @@ test("flagship design system tokens and layer are in the bundle pipeline", () =>
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /:focus-visible/);
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r172-20270101"/);
+  assert.match(build, /ASSET_VERSION = "r173-20270102"/);
   assert.match(build, /flagshipCss/);
   assert.ok(build.indexOf("${iconsCss}") < build.indexOf("${flagshipCss}"), "flagship layer must load last");
 });
@@ -22,10 +22,12 @@ test("flagship design system tokens and layer are in the bundle pipeline", () =>
 test("homepage flagship hero is truthful and hooks are preserved", () => {
   const index = read("index.html");
   assert.match(index, /<body data-page="home" class="flagship-home">/);
-  assert.match(index, /One Platform\. <br>/);
-  assert.match(index, /Endless Possibilities\./);
+  assert.match(index, /Do the work of a team\.<br>/);
+  assert.match(index, /Pay for one workspace\./);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /flagship-preview/);
+  // V16 hero panel + 10 service chips replaced flagship-preview wallet.
+  assert.match(index, /id="jv16Panel"/);
+  assert.equal((index.match(/data-jv16-svc=/g) || []).length, 10);
   assert.match(index, /flagship-trust-strip/);
   for (const href of ["/tools/ai-chatbot", "/tools/content-generator", "/tools/ocr-extractor",
     "/tools/social-media-assistant", "/tools/business-analytics", "/tools/data-management",

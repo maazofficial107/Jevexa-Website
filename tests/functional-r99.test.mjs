@@ -17,23 +17,31 @@ const worker = read("worker.js");
 const flagship = read("flagship.css");
 const build = read("scripts/build-assets.mjs");
 
-test("previous design intact: no design-a layer, previous hero restored", () => {
+test("V16 hero approved: no design-a layer, V16 panel/chips present", () => {
   assert.ok(!build.includes("design-a"), "build must not stage design-a");
-  assert.match(build, /ASSET_VERSION = "r172-20270101"/);
+  assert.match(build, /ASSET_VERSION = "r173-20270102"/);
   assert.ok(!fs.existsSync(path.join(root, "design-a.css")), "design-a.css removed");
   for (const page of ["index.html", "pricing.html", "about.html", "contact.html", "blog.html", "terms.html", "checkout.html"]) {
     assert.ok(!read(page).includes("design-a"), `${page} must not link design-a`);
   }
-  assert.match(index, /class="flagship-preview glass jv-wallet"/, "previous hero wallet back");
-  assert.match(index, /class="jv-hero-flow"/, "previous hero flow back");
-  assert.match(index, /class="hero-stats"/, "previous hero stats back");
-  assert.match(index, /class="ai-orb"/, "previous orb back");
+  // V16 hero (owner approved 2027-01-02) supersedes the r99 previous
+  // hero: live panel + 10 service chips, old wallet/flow/stats/orb gone
+  // from the hero section (dead CSS elsewhere is a separate cleanup).
+  const hero = index.slice(index.indexOf('id="home"'), index.indexOf("flagship-trust-strip"));
+  assert.match(hero, /id="jv16Panel"/, "V16 panel present");
+  assert.equal((hero.match(/data-jv16-svc=/g) || []).length, 10, "10 V16 chips");
+  assert.match(hero, /Do the work of a team\./, "V16 headline");
+  assert.ok(!hero.includes("flagship-preview"), "old wallet gone from hero");
+  assert.ok(!hero.includes("jv-hero-flow"), "old hero flow gone");
+  assert.ok(!hero.includes("hero-stats"), "old hero stats gone");
+  assert.ok(!hero.includes('class="ai-orb"'), "old orb gone from hero");
   assert.ok(!index.includes("jv-hero-panel"), "Design A workspace panel gone");
   assert.ok(!index.includes("jv-hero-trust"), "Design A trust row gone");
   assert.ok(!index.includes("#070714"), "navy tokens gone");
   assert.match(index, /--jv-bg:#171717/, "previous palette");
-  assert.match(index, /aria-label="Mini CRM: Free Sign-In"/);
-  assert.match(index, /aria-label="Content Generation: Guest Open"/);
+  // Orbit-card aria labels gone with V16; launcher cards carry access truth.
+  assert.match(index, /aria-label="Free sign-in required - Mini CRM"/);
+  assert.match(index, /aria-label="Try free — no sign-in - Content Generation"/);
 });
 
 test("credits bolt SVG everywhere balance shows, rounded display", () => {

@@ -187,7 +187,9 @@ test("Round3 social/analytics/chat source and built-asset markers", async () => 
 test("Round3 homepage wording, sitemap blog routes", async () => {
   const [index, script, sitemap] = await Promise.all([read("index.html"), read("script.js"), read("sitemap.xml")]);
   assert.doesNotMatch(index + script, /1–2 days/);
-  assert.match(index, /Sign Up Free — 100 Credits/);
+  // V16 hero: guest CTA primary, 100 welcome credits kept below hero.
+  assert.match(index, /Try 6 Free Tools — No Sign-up/);
+  assert.match(index, /100 welcome credits/);
   assert.doesNotMatch(index, /Launch Free Workspace/);
   const blogLocs = [...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)];
   assert.equal(blogLocs.length, 11);

@@ -366,7 +366,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     // A. Verify normal '/' load keeps chatbot closed & compact hero spacing
     const homeCheck = await cdp.eval(`(() => {
       const navbar = document.getElementById('navbar');
-      const heroBadge = document.querySelector('.hero-badge');
+      const heroBadge = document.querySelector('.jv16-pill');
       return {
         chatOpen: document.getElementById('chatbotWindow')?.classList.contains('open'),
         navbarHeight: navbar ? navbar.getBoundingClientRect().height : 999,
@@ -375,7 +375,8 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     })()`);
     assert.equal(homeCheck.chatOpen, false, "Normal '/' load must keep #chatbotWindow closed");
     assert.ok(homeCheck.navbarHeight <= 72, `Navbar must be compact <= 72px (got ${homeCheck.navbarHeight})`);
-    assert.ok(homeCheck.heroBadgeTop <= 115, `Hero badge must sit compactly upward <= 115px (got ${homeCheck.heroBadgeTop})`);
+    // V16 hero top padding is 118px, so the pill sits just below it.
+    assert.ok(homeCheck.heroBadgeTop <= 140, `V16 pill must sit compactly upward <= 140px (got ${homeCheck.heroBadgeTop})`);
 
     // B. Verify all 10 workspaces have Online badges & Chatbot shows Sparkle-Wand AI logo (no old circular rings) + compact header
     await cdp.eval(`window.openExactServiceWorkspace('chatbot', true);`);

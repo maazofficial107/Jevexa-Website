@@ -23,24 +23,22 @@ async function loadLocale(code) {
   return sandbox.window.JEVEXA_I18N_LOCALES?.[code];
 }
 
-test("r117 hero guest: primary tries 6 free tools, secondary opens chatbot, no duplicate explore", async () => {
+test("r117/V16 hero guest: primary tries 6 free tools, secondary See plans, no duplicates", async () => {
   const index = await read("index.html");
-  const hero = index.slice(index.indexOf('class="hero-ctas"'), index.indexOf("flagship-preview"));
-  // Guest static HTML (SEO / no-JS correct state)
-  assert.match(hero, /href="#features" class="btn btn-primary btn-magnetic" data-hero-primary-cta/);
+  const hero = index.slice(index.indexOf('class="hero-ctas jv16-ctas"'), index.indexOf('id="jv16Panel"'));
+  // Guest static HTML (SEO / no-JS correct state). V16 secondary is
+  // See plans; chatbot/signup hero entries were removed with old hero.
+  assert.match(hero, /href="#features" class="btn btn-primary" data-hero-primary-cta/);
   assert.match(hero, /data-hero-primary-label>Try 6 Free Tools — No Sign-up<\/span>/);
-  assert.match(hero, /href="\/tools\/ai-chatbot" class="btn btn-secondary btn-hero-explore" data-hero-chatbot-cta/);
-  assert.match(hero, /<span>Open AI Chatbot<\/span>/);
+  assert.match(hero, /href="\/pricing" class="btn btn-secondary btn-hero-explore"><span>See plans<\/span>/);
   assert.ok(
-    hero.indexOf("Try 6 Free Tools — No Sign-up") < hero.indexOf("Open AI Chatbot"),
-    "primary CTA must come before chatbot secondary"
+    hero.indexOf("Try 6 Free Tools — No Sign-up") < hero.indexOf("See plans"),
+    "primary CTA must come before See plans secondary"
   );
   // Old confusing / duplicate hero entries are gone
   assert.doesNotMatch(hero, /Try free — no sign-up/);
-  assert.doesNotMatch(hero, /Explore Live Tools/);
-  assert.doesNotMatch(hero, /data-hero-guest-cta/);
-  // Guest-only signup entry stays and is auth-managed (hidden when signed in)
-  assert.match(hero, /data-auth-action="signup"/);
+  assert.doesNotMatch(hero, /Explore Live Tools|Open AI Chatbot|Sign Up Free/);
+  assert.doesNotMatch(hero, /data-hero-guest-cta|data-hero-chatbot-cta/);
 });
 
 test("r117 hero signed-in: auth sync swaps primary to workspace, no sign-up wording", async () => {
@@ -74,6 +72,6 @@ test("r117 i18n: new hero labels translated in every locale, key parity kept", a
 });
 
 test("r117 asset version bumped so immutable cache cannot serve stale r116", async () => {
-  assert.match(await read("scripts/build-assets.mjs"), /ASSET_VERSION = "r172-20270101"/);
-  assert.match(await read("index.html"), /r172-20270101/);
+  assert.match(await read("scripts/build-assets.mjs"), /ASSET_VERSION = "r173-20270102"/);
+  assert.match(await read("index.html"), /r173-20270102/);
 });

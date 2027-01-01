@@ -4,21 +4,25 @@ import { readFileSync } from "node:fs";
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const flagship = readFileSync(new URL("../flagship-anim.css", import.meta.url), "utf8");
 
-test("hero panel is a credit wallet visual, not duplicate tool-name pills", () => {
-  assert.match(index, /class="flagship-preview glass jv-wallet"/);
-  assert.match(index, /jv-wallet-ring-num">1</); // r71: 100-credit claim only in hero CTA
+test("V16 hero panel is a live workspace demo, chips are the 10 services", () => {
+  // V16 (owner approved) replaced the wallet visual: panel + wallet chip,
+  // service chips are the demo selector (not duplicate tool-name pills).
+  assert.match(index, /class="jv16-panel" id="jv16Panel"/);
+  assert.match(index, /id="jv16Wallet">100<\/b> credits/);
+  assert.equal((index.match(/data-jv16-svc=/g) || []).length, 10, "10 service chips");
   assert.ok(!index.includes("jv-wallet-plans"), "plan boxes removed from hero (detail lives in Pricing)");
-  assert.match(index, /Paid plans go up to <strong>15,000 credits\/month<\/strong>/);
-  assert.ok(!index.includes("flagship-preview-links"), "tool-name pills removed");
+  assert.ok(!index.includes("flagship-preview"), "old wallet preview gone");
   assert.ok(!index.includes("jv-tool-marquee"), "tool-name marquee removed");
-  assert.match(flagship, /@keyframes jvWalletSpin/);
-  assert.match(flagship, /prefers-reduced-motion:reduce\)\{\.jv-wallet-ring::before\{animation:none\}\}/);
+  assert.match(flagship, /@keyframes jv16Wave/);
+  assert.match(flagship, /prefers-reduced-motion:reduce\)\{\.jv16-chip[\s\S]*?animation:none!important\}/);
 });
 
 test("repeated hero claims appear once in their best place", () => {
   const hero = index.slice(index.indexOf('id="home"'), index.indexOf('id="features"'));
-  assert.equal((hero.match(/10 AI Tools/g) || []).length, 1, "10 AI Tools once in hero (badge)");
+  // V16 hero says it once as the chip label, not the old badge.
+  assert.equal((hero.match(/OUR 10 SERVICES/g) || []).length, 1, "10-services claim once in hero");
+  assert.equal((hero.match(/data-jv16-svc=/g) || []).length, 10, "10 chips in hero");
   assert.ok(!hero.includes("100 Free Credits"), "telemetry no longer repeats credits claim");
   assert.ok(!index.includes("10 AI TOOLS • 6 GUEST OPEN"), "launcher pill deduped");
-  assert.ok(index.includes("r172-20270101"));
+  assert.ok(index.includes("r173-20270102"));
 });

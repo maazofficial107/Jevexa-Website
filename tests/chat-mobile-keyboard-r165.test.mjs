@@ -272,3 +272,16 @@ test("r165 S6: chat window is position:fixed with overscroll-behavior:none", () 
   // Window tracks the visual viewport offsets, not just its height.
   assert.match(cssNoComments, /#chatbotWindow\s*\{[^}]*top:\s*var\(--vvh-top/, "window top follows --vvh-top (offsetTop)");
 });
+
+// r166 independent-QA follow-ups.
+test("r166 QA: landscape drawer toggle gate matches S4 CSS layout", () => {
+  assert.match(credits, /isDrawerLayout/);
+  assert.match(credits, /orientation: landscape\) and \(max-height: 500px\) and \(pointer: coarse\)/);
+  assert.match(credits, /if \(isDrawerLayout\(\)\) \{[\s\S]{0,200}classList\.toggle\('open'\)/);
+});
+
+test("r166 QA: root viewport vars mirrored throttled for non-chat modals", () => {
+  assert.match(script, /lastRootMirrorAt/);
+  assert.match(script, /rootEl\.style\.setProperty\('--vvh'/);
+  assert.match(script, /nowMs - lastRootMirrorAt >= 150/);
+});

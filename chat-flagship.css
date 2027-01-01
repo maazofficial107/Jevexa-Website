@@ -2471,7 +2471,7 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow.chat-keyboard-open .chatbot-header{min-height:48px;height:48px}
 #chatbotWindow.chat-keyboard-open :is(.chat-credit-notice,.chat-micro-footer,.chat-signin-prompt){display:none!important}
 #chatbotWindow.chat-keyboard-open .chat-composer-dock{margin-bottom:max(6px,env(safe-area-inset-bottom))}
-#chatbotWindow.chat-keyboard-open .chat-input-area textarea{max-height:min(120px,26dvh)}
+#chatbotWindow.chat-keyboard-open .chat-input-area textarea{max-height:min(120px,calc(var(--vvh)*.26))}
 /* focus + motion */
 #chatbotWindow :is(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#chatbotWindow *,#chatbotWindow *::before,#chatbotWindow *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
@@ -3512,9 +3512,9 @@ body:not(.jv-chat-ready) #chatbotWindow :is(#chatAttachButton,#chatWebSearchBtn,
   margin-bottom:max(8px,env(safe-area-inset-bottom))!important}
  /* Long text grows upward from the dock, controls stay bottom row */
  #chatbotWindow .chat-composer-dock.is-multiline{
-  max-height:min(46dvh,360px)}
+  max-height:min(calc(var(--vvh)*.46),360px)}
  #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{
-  max-height:min(168px,30dvh)!important;overflow-y:auto!important}
+  max-height:min(168px,calc(var(--vvh)*.30))!important;overflow-y:auto!important}
  /* Menus open upward from the docked composer, never clipped:
     + menu is absolute above the bar; Instant menu is JS-positioned
     above its trigger (positionChatSelectMenu). Cap heights to the
@@ -4741,3 +4741,76 @@ html.is-scrolling .chat-composer{
   #chatbotWindow[data-sidebar-minimized="true"] .chat-sidebar-collapse-btn { display: none !important; }
 }
 .chat-sidebar-collapse-btn[hidden] { display: none !important; }
+
+/* ==========================================================================
+   r165 chatbot mobile stability (owner 2027-01-01): keyboard root-cause
+   fixes C1/C5 + S1/S3/S4/S6. GPT/Gemini feel: composer glued above the
+   keyboard, no cover/shrink/zoom, no glitch.
+   ========================================================================== */
+/* S6: chat window is a fixed visual-viewport surface; body behind it
+   must not pan/rubber-band on iOS while chat is open. */
+#chatbotWindow{position:fixed;overscroll-behavior:none;touch-action:pan-y}
+body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
+#chatbotWindow .chat-messages{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-width:767px){
+ /* C1: when the keyboard opens the guest sign-in row hides, which
+    used to kill the margin-top:auto spring and undock the composer
+    behind the keyboard. The dock itself now always carries the
+    spring in the empty state, keyboard open or composer focused. */
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-composer-dock{
+  margin-top:auto!important}
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .chat-signin-prompt,
+ #chatbotWindow:has(#chatEmptyState:not([hidden])):focus-within .chat-signin-prompt{
+  display:none!important}
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .chat-composer-dock,
+ #chatbotWindow:has(#chatEmptyState:not([hidden])):focus-within .chat-composer-dock{
+  margin-top:auto!important}
+ /* S1: keyboard open => safe-area inset is below the keyboard, not
+    above it. Small fixed gap only, no floating double-count. */
+ #chatbotWindow.chat-keyboard-open .chat-composer-dock{
+  margin-bottom:8px!important}
+ /* C5: long-draft caps follow the visual viewport (--vvh shrinks
+    with the iOS keyboard; dvh does not). */
+ #chatbotWindow .chat-composer-dock.is-multiline{
+  max-height:360px;max-height:min(calc(var(--vvh)*.46),360px)!important}
+ #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{
+  max-height:168px;max-height:min(168px,calc(var(--vvh)*.30))!important}
+ #chatbotWindow.chat-keyboard-open .chat-input-area textarea{
+  max-height:120px;max-height:min(120px,calc(var(--vvh)*.26))!important}
+ /* Menus capped to the visual viewport, never dvh. */
+ #chatbotWindow :is(#chatTierOptions,#chatThinkingOptions,#chatPlusMenu){
+  max-height:calc(var(--vvh,100dvh) - 96px)!important}
+ /* S3: scrim actually receives the tap (JS capture handler closes
+    the drawer and preventDefaults, so composer never focuses). */
+ #chatbotWindow.chat-history-open::after{pointer-events:auto}
+}
+/* S4: landscape phones (coarse pointer, short height) get the mobile
+   layout, not the squeezed desktop one. */
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ #chatbotWindow{grid-template-columns:minmax(0,1fr)!important;
+  height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important}
+ #chatbotWindow .chat-sidebar{position:absolute!important;inset:0 auto 0 0;z-index:60;
+  width:min(70vw,320px)!important;transform:translateX(-105%);
+  transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+ #chatbotWindow .chat-sidebar.open{transform:translateX(0)}
+ #chatbotWindow.chat-history-open::after{content:"";position:absolute;inset:0;z-index:55;
+  background:rgba(0,0,0,.55);pointer-events:auto}
+ #chatbotWindow .chatbot-header{min-height:48px;height:48px}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{margin-top:8px!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{display:none!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-composer-dock{margin-top:auto!important}
+ #chatbotWindow.chat-keyboard-open .chat-composer-dock{margin-bottom:8px!important}
+ #chatbotWindow .chat-composer-dock.is-multiline{
+  max-height:300px;max-height:min(calc(var(--vvh)*.60),300px)!important}
+ #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{
+  max-height:120px;max-height:min(120px,calc(var(--vvh)*.38))!important}
+}
+@media(max-width:767px){
+ /* r165: keyboard-open heading must clear the absolute model row. */
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .studio-hero,
+ #chatbotWindow:has(#chatEmptyState:not([hidden])):focus-within .studio-hero{
+  margin-top:64px!important}
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .studio-hero h1,
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .studio-hero h2{
+  font-size:26px!important;line-height:1.2!important}
+}

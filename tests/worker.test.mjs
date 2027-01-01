@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r164-20270101">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r165-20270101">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -5936,8 +5936,12 @@ test("Flagship upgrade: Mobile virtual keyboard viewport & visualViewport tracki
   assert.match(credits, /window\.visualViewport\.addEventListener\('scroll'/);
   assert.match(credits, /chatInput\.addEventListener\('focus'/);
   assert.match(credits, /input\?\.addEventListener\('input',[^}]*resizeChatInput\(\);[^}]*updateComposerCreditEstimate\(\);/);
-  assert.match(credits, /document\.documentElement\.style\.setProperty\('--vvh'/);
-  assert.match(credits, /document\.documentElement\.style\.setProperty\('--keyboard-inset-bottom'/);
+  // r165: viewport owner in script.js, vars scoped to the chat window
+  // (not :root) so keyboard frames do not invalidate the whole document.
+  assert.match(script, /__jvViewportInit/);
+  assert.match(script, /win\.style\.setProperty\('--vvh'/);
+  assert.doesNotMatch(credits, /document\.documentElement\.style\.setProperty\('--vvh'/);
+  assert.doesNotMatch(credits, /document\.documentElement\.style\.setProperty\('--keyboard-inset-bottom'/);
 
   // Script triggers viewport refresh when opening chat
   assert.match(script, /window\.JEVEXA_UPDATE_VIEWPORT\?\.\(\);/);

@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r172-20270101">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r173-20270102">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -748,10 +748,12 @@ test("credit UI starts without a fabricated balance and displays only persisted 
 
 test("homepage metrics reflect the staged tool release without fabricating activity", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /data-count="3">3<\/span>[\s\S]*?Free Guest Tries/);
-  assert.match(html, /data-count="20">20<\/span>[\s\S]*?Annual Plan Saving/);
-  assert.match(html, /data-count="24">24<\/span>[\s\S]*?Email Support Response/);
-  assert.match(html, /id="heroFeatureOrbit"/);
+  // V16 hero dropped the stats grid; metrics are the 10 service chips
+  // and the guest truth, with no fabricated activity numbers.
+  assert.equal((html.match(/data-jv16-svc=/g) || []).length, 10);
+  assert.match(html, /Try 6 Free Tools — No Sign-up/);
+  assert.doesNotMatch(html, /<span class="stat-number"/);
+  assert.match(html, /id="jv16Panel"/);
   assert.match(html, /AI Chat/);
   assert.doesNotMatch(html, /Platform Status|Service Catalog[\s\S]*?Limited availability/);
   assert.doesNotMatch(html, /Tasks completed|12852|>Running<|>Online</);
@@ -1120,18 +1122,21 @@ test("hero rotation, chat controls, and footer interactions stay separate and ac
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
-  assert.match(html, /id="heroFeatureOrbit"/);
-  assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
-  assert.match(script, /function initHeroFeatureOrbit\(\)/);
-  assert.match(css, /\.ai-core-container\s*\{[\s\S]*?perspective:\s*1100px;[\s\S]*?transform-style:\s*preserve-3d/);
-  assert.match(css, /@keyframes heroFeatureCardOrbit/);
-  assert.match(css, /\.hero-orbit-copy\s*\{[\s\S]*?text-align:\s*center/);
-  assert.match(css, /\.hero-feature-stage\.is-reduced-motion \.hero-orbit-card:first-child/);
-  assert.match(script, /Content Generation/);
-  assert.match(script, /Document AI & OCR/);
+  // V16 hero rotation = service chips cycling the live panel demo.
+  assert.match(html, /id="jv16Panel"/);
+  assert.equal((html.match(/data-jv16-svc=/g) || []).length, 10);
+  const animJs = await readFile(new URL("../flagship-anim.js", import.meta.url), "utf8");
+  const animCss = await readFile(new URL("../flagship-anim.css", import.meta.url), "utf8");
+  assert.match(animJs, /document\.getElementById\('jv16Panel'\)/);
+  assert.match(animJs, /querySelectorAll\('\[data-jv16-svc\]'\)/);
+  assert.match(animCss, /@keyframes jv16Wave/);
+  assert.match(animCss, /\.jv16-chip\.on\{[^}]*animation:jv16Flag/);
+  assert.match(animCss, /@media\(prefers-reduced-motion:reduce\)\{\.jv16-chip[\s\S]*?animation:none!important\}/);
+  assert.match(animJs, /Content Generation/);
+  assert.match(animJs, /Document OCR/);
   assert.doesNotMatch(html, /Platform Status[\s\S]{0,80}Preview/);
-  assert.match(script, /\}, 2600\);/);
-  assert.match(script, /prefers-reduced-motion: reduce/);
+  assert.match(animJs, /prefers-reduced-motion: reduce/);
+  assert.match(animJs, /IntersectionObserver/);
   assert.doesNotMatch(html, /role="option"[^>]*aria-disabled="true"/);
   assert.match(client, /option\.removeAttribute\('aria-disabled'\)/);
   assert.match(client, /Upgrade to \$\{requiredPlan\} Plan to unlock this feature\./);
@@ -1417,18 +1422,21 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /10 AI Tools\. <span class="gradient-text">For Your Business\.<\/span>/);
   assert.doesNotMatch(html, /<h3>Release [123]<\/h3>/);
   assert.match(html, /id="tryChatLink"/);
-  assert.match(html, /id="heroFeatureOrbit"/);
-  assert.match(html, /10 AI Tools[\s\S]*?6 Guest Open \+ 4 Free Sign-In/);
+  assert.match(html, /id="jv16Panel"/);
+  // V16 hero: 10 service chips, 6 guest CTA; 4 sign-in tools stated below.
+  assert.match(html, /OUR 10 SERVICES/);
+  assert.match(html, /Try 6 Free Tools — No Sign-up/);
+  assert.match(html, /4 tools require free sign-in/);
   assert.match(html, /100 welcome credits included/);
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
   assert.match(html, /Jevexa Expert engine — strongest expert-level reasoning &amp; high-volume team execution/);
   assert.match(html, /guest tools open instantly, account tools unlock after free sign-in/);
-  assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
+  assert.equal((html.match(/data-jv16-svc=/g) || []).length, 10);
   assert.match(html, /AI Chat[\s\S]*?Document OCR[\s\S]*?Workflow Automation/);
-  assert.match(script, /function initHeroFeatureOrbit\(\)/);
-  assert.match(script, /\}, 2600\);/);
-  assert.match(script, /prefers-reduced-motion: reduce/);
+  const animJs = await readFile(new URL("../flagship-anim.js", import.meta.url), "utf8");
+  assert.match(animJs, /jv16Panel/);
+  assert.match(animJs, /prefers-reduced-motion: reduce/);
   assert.match(workerSource, /JEVEXA features 10 live AI tools for businesses/);
   assert.doesNotMatch(workerSource, /Release [123]/);
   assert.doesNotMatch(html, /class="stars"/);
@@ -1444,8 +1452,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   ]) {
     assert.ok(html.includes(tool), `Missing staged tool card: ${tool}`);
   }
-  assert.match(html, /<span class="stat-number" data-count="3">3<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="20">20<\/span>/);
+  assert.doesNotMatch(html, /<span class="stat-number"/); // V16: stats grid removed
   assert.match(html, /data-pricing-plan="starter"/);
   assert.match(html, /data-pricing-plan="pro"/);
   assert.match(html, /data-pricing-plan="business"/);
@@ -2117,7 +2124,12 @@ test("displayed package prices and credits match server-owned billing rules", as
     const monthlyCreditText = `${Number(monthlyCredits).toLocaleString()} credits/month, reset monthly (${Number(monthlyCredits * 12).toLocaleString()} over a year)`;
     assert.ok(html.includes(monthlyCreditText), `${planKey} credit package amounts`);
   });
+  // No stale static-price mechanism on the homepage. The V16 hero amount
+  // is monthly-only ("$5/month" suffix), so it must carry the Lite
+  // monthly truth and no annual/dead data-monthly attributes that would
+  // render "$48/month" after the annual billing toggle.
   assert.doesNotMatch(html, /data-monthly=|data-yearly=/);
+  assert.match(html, /class="jv16-amount" data-charge-plan="lite" data-price-usd-monthly="5">\$5<\/span>\/month/);
 });
 
 test("mobile auth dialog uses dynamic viewport sizing and keyboard-safe spacing", async () => {
@@ -2137,8 +2149,8 @@ test("mobile navigation keeps Get Started visible and both auth actions in the m
   assert.match(html, /data-auth-action="login">Login<\/a>/);
   assert.match(html, /data-auth-action="signup">Get Started<\/a>/);
   assert.match(html, /aria-controls="navLinks"/);
-  assert.match(html, /class="btn btn-primary btn-magnetic" data-hero-primary-cta/); // r117: hero primary CTA (guest tools / workspace)
-  assert.match(html, /class="btn btn-secondary btn-hero-explore" data-auth-action="signup"/);
+  assert.match(html, /class="btn btn-primary" data-hero-primary-cta/); // V16 hero primary CTA (guest tools / workspace)
+  assert.match(html, /href="\/pricing" class="btn btn-secondary btn-hero-explore"><span>See plans<\/span>/);
   assert.match(css, /\.nav-cta-group \.btn-nav\s*\{[\s\S]*?display:\s*inline-flex/);
   assert.doesNotMatch(css, /\.nav-cta-group\s*\{\s*display:\s*none/);
   assert.doesNotMatch(css, /\.btn-nav\s*\{\s*display:\s*none/);
@@ -2473,7 +2485,8 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
   assert.match(html, /15,000 credits\/month, reset monthly \(180,000 over a year\)/);
-  assert.match(html, /Jevexa Expert \(8\.0x\) with Extended reasoning/);
+  // Claim-fix wording: full engine ladder + Extended on Ultra.
+  assert.match(html, /Engines: Fast \(1\.0x\) \+ Smart \(2\.5x\) \+ Deep \(5\.0x\) \+ Expert \(8\.0x\) \+ Extended reasoning/);
   assert.match(script, /JEVEXA_TRUTH\?\.plans/); // Batch C single-source pricing
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
 });
@@ -7167,10 +7180,13 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 
-  // 1. Stats Grid: Rendered defaults never stuck at 0
-  assert.match(html, /<span class="stat-number" data-count="3">3<\/span>[\s\S]*?<span class="stat-label">Free Guest Tries — AI Chat &amp; Content<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="20">20<\/span>[\s\S]*?<span class="stat-label">% Annual Plan Saving<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="24">24<\/span>[\s\S]*?<span class="stat-label">Hour Email Support Response/);
+  // 1. V16 hero: headline, 10 chips, panel, CTAs (stats grid removed)
+  assert.match(html, /Do the work of a team\.<br><span class="gradient-text">Pay for one workspace\.<\/span>/);
+  assert.equal((html.match(/data-jv16-svc=/g) || []).length, 10);
+  assert.match(html, /id="jv16Panel"/);
+  assert.match(html, /data-hero-primary-cta/);
+  assert.match(html, /<span>See plans<\/span>/);
+  assert.doesNotMatch(html, /<span class="stat-number"/);
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
   // 2. Try link on 01 AI Chat and continuous color-changing animation

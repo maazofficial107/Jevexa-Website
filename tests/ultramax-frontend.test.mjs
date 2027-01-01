@@ -122,7 +122,7 @@ test("UltraMax A8: homepage has exactly one h1 with the hero text", () => {
   const h1s = [...index.matchAll(/<h1[^>]*>(.*?)<\/h1>/gs)];
   assert.equal(h1s.length, 1);
   const text = h1s[0][1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  assert.equal(text, "One Platform. Endless Possibilities.");
+  assert.equal(text, "Do the work of a team. Pay for one workspace.");
 });
 
 test("UltraMax A9: r70 scroll-pause / mobile-blur rules and click guards intact", () => {

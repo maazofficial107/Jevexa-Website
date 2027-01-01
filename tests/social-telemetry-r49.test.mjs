@@ -12,7 +12,9 @@ test("every social icon has explicit brand hover fill, glow and tooltip", () => 
   assert.match(flagship, /@media\(hover:hover\) and \(pointer:fine\)\{\.footer-bottom \.social-profile:hover\{transform:translateY\(-5px\) scale\(1\.1\)\}\}/);
 });
 test("trust strip wraps instead of clipping and keeps all items", () => {
-  assert.match(flagship, /\.hero-stage-telemetry\{[^}]*width:max-content[^}]*flex-wrap:wrap[^}]*white-space:normal[^}]*overflow:visible/);
-  assert.match(flagship, /\.hero-stage-telemetry \.telemetry-item\{white-space:nowrap/);
-  assert.match(index, /JEVEXA AI Studio[\s\S]*Live Tools[\s\S]*Secure Checkout/);
+  // V16 hero dropped the telemetry strip; the flagship trust strip below
+  // the hero is the wrapping strip now and must keep every item.
+  const anim = readFileSync(new URL("../flagship-anim.css", import.meta.url), "utf8");
+  assert.match(anim, /\.jv16-micro\{display:flex;gap:18px;flex-wrap:wrap/);
+  assert.match(index, /flagship-trust-strip-list[\s\S]*Transparent Credit Metering[\s\S]*Built-In Guardrails[\s\S]*No Auto-Send Without Review[\s\S]*Guest-Open Live Demos[\s\S]*Failed runs cost 0 credits[\s\S]*7-day refund/);
 });

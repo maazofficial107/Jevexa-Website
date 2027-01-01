@@ -3828,3 +3828,4 @@ html.is-scrolling .feature-card{
 #outreachSaveStatus{min-height:20px;font-size:13px;opacity:.85;margin:8px 0}
 .outreach-merge-hint{font-size:12px;opacity:.75;margin-top:6px}
 @media (max-width:640px){.crm-bulk-bar,.crm-table-pager{justify-content:flex-start}.crm-undo-bar{width:calc(100% - 32px);justify-content:space-between}}
+

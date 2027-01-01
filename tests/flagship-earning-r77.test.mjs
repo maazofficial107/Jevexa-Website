@@ -47,7 +47,9 @@ test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage card
   assert.match(index, /Guest: local KPI calculator; AI narrative needs sign-in/);
   assert.match(index, /Free local cleaning in your browser — CSV, JSON, XLSX, no credits/);
   assert.doesNotMatch(index, /full plan detail is in Pricing below/);
-  assert.match(index, /full plan detail is on the <a href="\/pricing">Pricing page<\/a>/);
+  // V16 hero dropped the wallet summary line; pricing route is the
+  // hero "See plans" CTA instead (full detail still on /pricing).
+  assert.match(index, /href="\/pricing" class="btn btn-secondary btn-hero-explore"><span>See plans<\/span>/);
 });
 
 test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh", () => {
@@ -103,7 +105,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r172-20270101" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r173-20270102" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

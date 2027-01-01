@@ -57,9 +57,12 @@ test('r71: homepage claims deduped, prices/credits unchanged', () => {
   const index = read('index.html');
   assert.doesNotMatch(index, /<span class="telemetry-item">One Wallet<\/span>/);
   assert.doesNotMatch(index, /free welcome<br>credits/);
-  assert.match(index, /Sign Up Free — 100 Credits/);
+  // V16 hero replaced the old badge/signup CTA: guest CTA + 10 chips,
+  // 100 welcome credits claim kept in its best place below the hero.
+  assert.match(index, /Try 6 Free Tools — No Sign-up/);
   assert.match(index, /10 AI Tools/);
-  assert.match(index, /6 Guest Open \+ 4 Free Sign-In/);
+  assert.equal((index.match(/data-jv16-svc=/g) || []).length, 10);
+  assert.match(index, /4 tools require free sign-in<\/strong> \(100 welcome credits included\)/);
 });
 
 test('r71: plain login/signup clears stale checkout intent', () => {
@@ -100,6 +103,6 @@ test('r71: boost/checkout unready state is honest, not "coming soon"', () => {
 });
 
 test('r71: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r172-20270101"/);
-  assert.match(read('index.html'), /r172-20270101/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r173-20270102"/);
+  assert.match(read('index.html'), /r173-20270102/);
 });

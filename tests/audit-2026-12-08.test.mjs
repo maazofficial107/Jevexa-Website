@@ -701,7 +701,7 @@ test("Test L: Quick Workspace Launcher renders all 10 cards with visible titles,
   }
 });
 
-test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, reduced motion & multi-viewport overflow", async (t) => {
+test("Test M: Flagship SVG Neural Prism emblem, V16 hero, cursor spotlight, reduced motion & multi-viewport overflow", async (t) => {
   const indexHtml = await readRepoFile("index.html");
   const premiumCss = await readRepoFile("premium.css");
   const premiumJs = await readRepoFile("premium.js");
@@ -713,13 +713,14 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
   assert.doesNotMatch(indexHtml, /<span class="logo-icon"><i class="fas fa-robot"><\/i><\/span>/);
   assert.equal((indexHtml.match(/class="jevexa-brand-mark"/g) || []).length, 2, "Navbar and footer must render SVG Neural Prism emblem");
   assert.match(indexHtml, /href="\/assets\/favicon\.svg"/);
-  assert.match(indexHtml, /class="hero-grid-lines"/);
-  assert.match(indexHtml, /class="hero-ambient-aurora"/);
-  assert.match(indexHtml, /class="hero-stage-backdrop"/);
-  assert.match(indexHtml, /class="hero-stage-telemetry"/);
-  assert.match(indexHtml, /Sign Up Free — 100 Credits/);
+  // V16 hero replaced grid/aurora/stage/telemetry hero.
+  assert.match(indexHtml, /class="hero flagship-hero jv16-hero"/);
+  assert.match(indexHtml, /class="jv16-pill"/);
+  assert.match(indexHtml, /id="jv16Panel"/);
+  assert.equal((indexHtml.match(/data-jv16-svc=/g) || []).length, 10);
+  assert.match(indexHtml, /Do the work of a team\./);
   assert.match(indexHtml, /Try 6 Free Tools — No Sign-up/);
-  assert.match(indexHtml, /Open AI Chatbot/);
+  assert.match(indexHtml, /<span>See plans<\/span>/);
   assert.doesNotMatch(indexHtml, /Explore Live Tools/);
   assert.match(premiumCss, /@keyframes jevexaRimSpin/);
   assert.match(premiumCss, /@media \(prefers-reduced-motion: reduce\)/);
@@ -851,7 +852,7 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
         footLogoSize: footLogo ? { w: footLogo.width, h: footLogo.height } : null,
         mouseX: card.style.getPropertyValue('--jv-mx'),
         mouseY: card.style.getPropertyValue('--jv-my'),
-        hasStageTelemetry: Boolean(document.querySelector('.hero-stage-telemetry')),
+        hasStageTelemetry: Boolean(document.getElementById('jv16Panel')) && document.querySelectorAll('[data-jv16-svc]').length === 10,
         rimAnim: getComputedStyle(document.querySelector('#navbar .logo-icon'), '::before').animationName
       };
     })()`);
@@ -882,7 +883,7 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
   }
 });
 
-test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemetry, and all 10 launcher cards run flagship GPU motion", async (t) => {
+test("Test N: Floating Support button never overlaps Back-to-Top or trust strip, and all 10 launcher cards run flagship GPU motion", async (t) => {
   const indexHtml = await readRepoFile("index.html");
   const premiumCss = await readRepoFile("premium.css");
 
@@ -892,7 +893,9 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
   assert.match(premiumCss, /@keyframes toolCardBorderShimmer/);
   assert.match(premiumCss, /@keyframes toolCardIconFloat/);
   assert.match(premiumCss, /@keyframes toolCardBeaconPulse/);
-  assert.match(indexHtml, /class="hero-badge"[\s\S]*?10 AI Tools[\s\S]*?6 Guest Open \+ 4 Free Sign-In/);
+  // V16 pill + 10 chips replaced the hero badge claim.
+  assert.match(indexHtml, /class="jv16-pill"[\s\S]*?LIVE DEMO/);
+  assert.equal((indexHtml.match(/data-jv16-svc=/g) || []).length, 10);
   assert.equal((indexHtml.match(/class="tool-card-sheen"/g) || []).length, 10);
   assert.equal((indexHtml.match(/class="[^"]*tool-card-cta[^"]*locked"/g) || []).length, 4);
   assert.equal((indexHtml.match(/tool-cta-arrow/g) || []).length, 4);
@@ -1032,7 +1035,7 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
             vh: window.innerHeight,
             support: rect(document.getElementById('jevexaSupportBtn')),
             backTop: rect(document.getElementById('backToTop')),
-            telemetry: rect(document.querySelector('.hero-stage-telemetry'))
+            telemetry: rect(document.querySelector('.flagship-trust-strip'))
           };
         })()`);
 
@@ -1063,9 +1066,9 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
     })()`);
     assert.equal(modalOpened, true, "Clicking Support button must open #supportModal");
 
-    // Verify hero badge "10 AI Tools" visibility & unclipped layout + all 10 cards motion & reduced-motion
+    // Verify V16 pill visibility & unclipped layout + all 10 cards motion & reduced-motion
     const motionReport = await evalJs(`(() => {
-      const heroBadge = document.querySelector('.hero-badge');
+      const heroBadge = document.querySelector('.jv16-pill');
       const hbRect = heroBadge ? heroBadge.getBoundingClientRect() : null;
       const cards = Array.from(document.querySelectorAll('.tools-launcher-grid-compact .tool-launcher-card'));
       const normal = cards.map((c) => {
@@ -1100,11 +1103,11 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
       };
     })()`);
 
-    assert.match(motionReport.heroBadgeText, /10 AI Tools/i);
-    assert.match(motionReport.heroBadgeText, /6 Guest Open \+ 4 Free Sign-In/i);
-    // Compact within the hero itself; local static-preview notice above
-    // the hero (absent live) must not count against hero padding.
-    assert.ok(motionReport.heroBadgeRect && motionReport.heroBadgeRect.top - motionReport.heroTop <= 115, `Hero badge offset in hero must remain compact <= 115px (got ${motionReport.heroBadgeRect?.top - motionReport.heroTop})`);
+    assert.match(motionReport.heroBadgeText, /LIVE DEMO/i);
+    assert.match(motionReport.heroBadgeText, /TAP A SERVICE/i);
+    // Compact within the hero itself (V16 hero top padding is 118px);
+    // local static-preview notice above the hero must not count.
+    assert.ok(motionReport.heroBadgeRect && motionReport.heroBadgeRect.top - motionReport.heroTop <= 140, `V16 pill offset in hero must remain compact <= 140px (got ${motionReport.heroBadgeRect?.top - motionReport.heroTop})`);
     assert.ok(motionReport.heroBadgeRect.right <= motionReport.viewportWidth, "Hero badge must not clip past viewport");
     assert.equal(motionReport.normal.length, 10);
     const phases = new Set(motionReport.normal.map((x) => x.phase));
@@ -1131,14 +1134,12 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
   }
 });
 
-test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wallet and hero visual with zero overlap across viewports", async (t) => {
-  const stylesCss = await readRepoFile("styles.css");
-  const premiumCss = await readRepoFile("premium.css");
-
-  assert.match(stylesCss, /\.scroll-indicator\s*\{[^}]*position:\s*relative;/);
-  assert.doesNotMatch(stylesCss, /\.scroll-indicator\s*\{[^}]*position:\s*absolute;/);
-  assert.match(premiumCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.scroll-indicator/);
-  assert.match(premiumCss, /html\.jevexa-reduce-motion[\s\S]*?\.scroll-indicator/);
+test("Test O: V16 panel, trust strip and features stack with zero overlap across viewports", async (t) => {
+  const animCss = await readRepoFile("flagship-anim.css");
+  // V16 hero: no scroll indicator / stats / wallet visual; chips stop
+  // animating under reduced motion.
+  assert.match(animCss, /@media\(prefers-reduced-motion:reduce\)\{\.jv16-chip[\s\S]*?animation:none!important\}/);
+  assert.match(animCss, /\.jv16-hero\{padding:118px 24px 34px;overflow:hidden\}/);
 
   const chromeBin = findBrowserExecutable();
 
@@ -1252,7 +1253,7 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
       await evalJs(`new Promise((r) => {
         const start = Date.now();
         const poll = () => {
-          if (document.readyState === 'complete' && document.querySelector('.hero-stats') && document.getElementById('features')) return r();
+          if (document.readyState === 'complete' && document.getElementById('jv16Panel') && document.getElementById('features')) return r();
           if (Date.now() - start > 8000) return r();
           setTimeout(poll, 40);
         };
@@ -1261,8 +1262,8 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
       const hasScrollInd = await evalJs("!!document.querySelector('.scroll-indicator')");
       await evalJs(`(() => {
         document.documentElement.classList.add('jevexa-reduce-motion');
-        const stats = document.querySelector('.hero-stats');
-        if (stats) stats.scrollIntoView({ behavior: 'instant', block: 'center' });
+        const panel = document.getElementById('jv16Panel');
+        if (panel) panel.scrollIntoView({ behavior: 'instant', block: 'center' });
       })()`);
       await evalJs(`(async () => {
         try { await document.fonts.ready; } catch {}
@@ -1276,47 +1277,28 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
           const r = el.getBoundingClientRect();
           return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
         };
-        const stats = Array.from(document.querySelectorAll('.hero-stats .stat'));
         const si = document.querySelector('.scroll-indicator');
-        const wheel = document.querySelector('.scroll-indicator .wheel');
-        const reduced = si && wheel ? { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName } : null;
         document.documentElement.classList.remove('jevexa-reduce-motion');
-        const active = si && wheel ? { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName } : null;
         return {
           vw: window.innerWidth,
-          unifiedWallet: rect(stats[2]),
-          heroStats: rect(document.querySelector('.hero-stats')),
-          heroVisual: rect(document.querySelector('.hero-visual')),
-          telemetry: rect(document.querySelector('.hero-stage-telemetry')),
+          unifiedWallet: rect(document.getElementById('jv16Panel')),
+          heroStats: rect(document.querySelector('.jv16-chips')),
+          heroVisual: rect(document.querySelector('.jv16-copy')),
+          telemetry: rect(document.querySelector('.flagship-trust-strip')),
           scrollInd: rect(si),
           features: rect(document.getElementById('features')),
-          reduced,
-          active,
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 1
         };
       })()`);
 
       assert.equal(geo.overflowX, false, `${vp.name}: zero horizontal overflow`);
-      assert.ok(geo.unifiedWallet && geo.heroStats && geo.features, `${vp.name}: hero elements must exist`);
-      if (hasScrollInd) {
-        assert.ok(geo.scrollInd, `${vp.name}: scroll indicator rect must exist`);
-        assert.equal(rectsOverlap(geo.scrollInd, geo.unifiedWallet, 16), false, `${vp.name}: Scroll indicator must not crowd or overlap Unified Credit Wallet (${JSON.stringify(geo)})`);
-        assert.equal(rectsOverlap(geo.scrollInd, geo.heroStats, 16), false, `${vp.name}: Scroll indicator must not overlap hero-stats`);
-        assert.equal(rectsOverlap(geo.scrollInd, geo.heroVisual, 16), false, `${vp.name}: Scroll indicator must not overlap hero-visual`);
-        if (geo.telemetry) {
-          assert.equal(rectsOverlap(geo.scrollInd, geo.telemetry, 16), false, `${vp.name}: Scroll indicator must not overlap hero telemetry`);
-        }
-        assert.ok(geo.scrollInd.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px below Unified Credit Wallet (got ${geo.scrollInd.top - geo.unifiedWallet.bottom}px)`);
-        assert.ok(geo.features.top - geo.scrollInd.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px above #features (got ${geo.features.top - geo.scrollInd.bottom}px)`);
-        assert.equal(geo.reduced.si, "none", `${vp.name}: reduced-motion must disable scrollBounce`);
-        assert.equal(geo.reduced.wheel, "none", `${vp.name}: reduced-motion must disable wheelScroll`);
-        assert.equal(geo.active.si, "scrollBounce", `${vp.name}: normal motion runs scrollBounce`);
-        assert.equal(geo.active.wheel, "wheelScroll", `${vp.name}: normal motion runs wheelScroll`);
-      } else {
-        assert.equal(rectsOverlap(geo.heroStats, geo.heroVisual, 0), false, `${vp.name}: hero-stats must not overlap hero-visual`);
-        assert.ok(geo.features.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: #features must sit >= 32px below Unified Credit Wallet (got ${geo.features.top - geo.unifiedWallet.bottom}px)`);
-        assert.equal(geo.scrollInd, null, `${vp.name}: no orphaned scroll indicator should exist when removed`);
-      }
+      assert.ok(geo.unifiedWallet && geo.heroStats && geo.heroVisual && geo.telemetry && geo.features, `${vp.name}: V16 hero elements must exist`);
+      assert.equal(hasScrollInd, false, `${vp.name}: V16 hero has no scroll indicator`);
+      assert.equal(geo.scrollInd, null, `${vp.name}: no orphaned scroll indicator`);
+      // Panel must not overlap the trust strip below the hero, and
+      // #features must clear the panel (automation studio sits between).
+      assert.equal(rectsOverlap(geo.unifiedWallet, geo.telemetry, 0), false, `${vp.name}: V16 panel must not overlap trust strip (${JSON.stringify(geo)})`);
+      assert.ok(geo.features.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: #features must sit >= 32px below V16 panel (got ${geo.features.top - geo.unifiedWallet.bottom}px)`);
     }
   } finally {
     try { ws?.close(); } catch { /* ignore */ }

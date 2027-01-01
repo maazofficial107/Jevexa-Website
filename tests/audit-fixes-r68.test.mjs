@@ -49,11 +49,12 @@ test('r68: orbit cards show accurate access states', () => {
 test('r68: duplicate claims trimmed, headings have accessible spaces', () => {
   const index = read('index.html');
   assert.doesNotMatch(index, /Free sign-in required \(100 credits\)/);
-  assert.match(index, /One Platform\. <br>/);
+  assert.match(index, /Do the work of a team\.<br>/);
   assert.match(index, /aria-label="Choose Your Power Level"/);
-  // Best-place claims remain
-  assert.match(index, /6 Guest Open \+ 4 Free Sign-In/);
-  assert.match(index, /Sign Up Free — 100 Credits/);
+  // Best-place claims remain (V16 hero: 10 service chips, guest CTA)
+  assert.equal((index.match(/data-jv16-svc=/g) || []).length, 10);
+  assert.match(index, /Try 6 Free Tools — No Sign-up/);
+  assert.match(index, /100 welcome credits/);
 });
 
 test('r68: data tool does not pre-render sample results; NANP phones normalize', () => {
@@ -76,6 +77,6 @@ test('r68: compact auth layout keeps signup button reachable', () => {
 });
 
 test('r68: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r172-20270101"/);
-  assert.match(read('index.html'), /r172-20270101/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r173-20270102"/);
+  assert.match(read('index.html'), /r173-20270102/);
 });

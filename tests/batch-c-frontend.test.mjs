@@ -69,17 +69,16 @@ test("batch C: static pricing fallback in index+pricing matches truth (drift loc
   assert.doesNotMatch(pricing, /lite: \['\$5\/mo', '\$48\/yr'\]/);
 });
 
-test("batch C: hero guest CTA is primary, signup secondary, explore kept", () => {
+test("batch C: hero guest CTA is primary, See plans secondary (V16)", () => {
   const index = read("index.html");
-  const hero = index.slice(index.indexOf('class="hero-ctas"'), index.indexOf("flagship-preview"));
-  // r117 supersedes the old hero: primary tries the 6 guest tools,
-  // secondary opens the chatbot, duplicate explore link removed.
+  const hero = index.slice(index.indexOf('class="hero-ctas jv16-ctas"'), index.indexOf('id="jv16Panel"'));
+  // V16 hero (owner approved) supersedes r117: primary tries the 6 guest
+  // tools, secondary is See plans; no chatbot/signup/explore duplicates.
   assert.ok(hero.indexOf("Try 6 Free Tools — No Sign-up") > -1);
-  assert.ok(hero.indexOf("Try 6 Free Tools — No Sign-up") < hero.indexOf("Open AI Chatbot"));
-  assert.ok(hero.indexOf("Open AI Chatbot") < hero.indexOf("Sign Up Free — 100 Credits"));
+  assert.ok(hero.indexOf("Try 6 Free Tools — No Sign-up") < hero.indexOf("See plans"));
   assert.match(hero, /href="#features"[^>]*data-hero-primary-cta/);
-  assert.match(hero, /href="\/tools\/ai-chatbot"[^>]*data-hero-chatbot-cta/);
-  assert.doesNotMatch(hero, /Explore Live Tools/);
+  assert.match(hero, /href="\/pricing"[^>]*>[\s\S]*?See plans/);
+  assert.doesNotMatch(hero, /Explore Live Tools|Open AI Chatbot|Sign Up Free/);
   assert.doesNotMatch(hero, /Try free — no sign-up/);
 });
 

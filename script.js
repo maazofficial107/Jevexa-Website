@@ -286,8 +286,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r172-20270101&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r172-20270101&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r173-20270102&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r173-20270102&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -1050,7 +1050,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r172-20270101';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r173-20270102';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -5115,7 +5115,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r172-20270101</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r173-20270102</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -8536,14 +8536,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r172-20270101', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r173-20270102', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -9222,12 +9222,12 @@ const JEVEXA_PLANS = {
         // restore the homepage hero when returning to the studio so a stale
         // tool headline (e.g. "Data Management & Cleanup") does not persist.
         const heroTitle = document.querySelector('.hero-title');
-        if (heroTitle && !heroTitle.textContent.includes('Workflow Studio')) {
-            heroTitle.innerHTML = 'JEVEXA AI Automation<br>&amp; <span class="gradient-text">Workflow Studio</span>';
+        if (heroTitle && !heroTitle.textContent.includes('Pay for one workspace')) {
+            heroTitle.innerHTML = 'Do the work of a team.<br><span class="gradient-text">Pay for one workspace.</span>';
         }
         const heroSubtitle = document.querySelector('.hero-subtitle');
-        if (heroSubtitle && !heroSubtitle.textContent.includes('AI content, social, and data tools')) {
-            heroSubtitle.innerHTML = 'AI content, social, and data tools for businesses, teams and creators. <span class="hero-sub-static">Try 6 tools right away with zero sign-in, or sign in free with 100 welcome credits.</span>';
+        if (heroSubtitle && !heroSubtitle.textContent.includes('This is JEVEXA working')) {
+            heroSubtitle.innerHTML = 'This is JEVEXA working, right here. Pick any of the 10 services — see the result and the exact credit cost. Start free, upgrade from just <strong><span class="jv16-amount" data-charge-plan="lite" data-price-usd-monthly="5">$5</span>/month</strong>.';
         }
         if (!document.getElementById('loginModal')?.classList.contains('open')) {
             getAndClearPendingServiceIntent();

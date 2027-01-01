@@ -69,7 +69,9 @@ test("r55 DB rate limits + salted IP hash; atomic quota/search claims", () => {
 
 test("r55 trust/SEO: Boost refund disclosure, guest stat, offers schema, sitemap", () => {
   assert.match(read("studio-truth.mjs"), /Boost is non-refundable once delivered/);
-  assert.match(index, /Free Guest Tries — AI Chat &amp; Content/);
+  // V16 hero dropped the old guest-tries stat; guest truth kept as CTA + trust strip.
+  assert.match(index, /Try 6 Free Tools — No Sign-up/);
+  assert.match(index, /Guest-Open Live Demos<\/strong> — 6 tools, no sign-up/);
   const ld = [...pricing.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map(m => JSON.parse(m[1]));
   const graph = ld.flatMap(x => x["@graph"] || [x]);
@@ -82,5 +84,5 @@ test("r55 trust/SEO: Boost refund disclosure, guest stat, offers schema, sitemap
 });
 
 test("r55 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r172-20270101"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r173-20270102"/);
 });

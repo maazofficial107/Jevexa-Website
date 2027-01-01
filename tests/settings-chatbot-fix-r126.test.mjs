@@ -125,7 +125,7 @@ test("r126: i18n boot divergence trusts explicit guest choice", () => {
       window: {}, localStorage,
       navigator: { languages: ["en"], language: "en" },
       document: {
-        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r165-20270101" },
+        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r166-20270101" },
         documentElement: { setAttribute() {} },
         head: { appendChild() {} },
         body: null,

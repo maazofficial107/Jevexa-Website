@@ -60,7 +60,7 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
         "Accept": "text/event-stream",
         "CF-Connecting-IP": "203.0.113.204"
       },
-      body: JSON.stringify({ message: "hey", stream: true, turnstileToken: "valid-token", requestId })
+      body: JSON.stringify({ message: "explain gravity briefly", stream: true, turnstileToken: "valid-token", requestId }) // r170: pure greetings bypass provider
     });
     const responsePromise = worker.fetch(request, { ...baseEnv, ...verification, GROQ_API_KEY: "unit-groq" });
     const response = await Promise.race([

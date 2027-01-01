@@ -65,7 +65,7 @@ test("r126: settings descriptive strings localized in all 7 dictionaries", () =>
   }
   // Dynamic sidebar label goes through the dictionary, not raw English.
   assert.match(credits, /nameEl\.textContent = tr\('Guest Preview'\)/);
-  assert.match(credits, /planEl\.textContent = tr\('Free preview'\)/);
+  assert.match(credits, /planEl\.textContent = tr\('Sign in'\)/); // r170 dedupe: guest tries live in bottom row only
 });
 
 // r126 (3a) window.currentUser was never assigned (lexical let), so
@@ -125,7 +125,7 @@ test("r126: i18n boot divergence trusts explicit guest choice", () => {
       window: {}, localStorage,
       navigator: { languages: ["en"], language: "en" },
       document: {
-        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r169-20270101" },
+        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r170-20270101" },
         documentElement: { setAttribute() {} },
         head: { appendChild() {} },
         body: null,

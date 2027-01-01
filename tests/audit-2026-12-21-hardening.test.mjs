@@ -334,7 +334,7 @@ test("ME-03/F5: guest try claimed before inference and released on provider fail
   const res = await worker.fetch(new Request("https://jevexaai.com/api/guest/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.12" },
-    body: JSON.stringify({ message: "hello", turnstileToken: "valid-token" })
+    body: JSON.stringify({ message: "explain gravity briefly", turnstileToken: "valid-token" }) // r170: pure greetings use deterministic fast-path
   }), baseEnv);
   assert.equal(res.status, 503);
   assert.deepEqual(rpcTools, ["chat", "release:chat"], "Claim before inference, release on provider failure: net zero tries burned");

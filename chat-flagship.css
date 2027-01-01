@@ -4959,3 +4959,89 @@ body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
  #chatbotWindow[data-chat-theme="system"] .chatbot-header{background:#ffffff!important}
  #chatbotWindow[data-chat-theme="system"] .chat-new-top-btn{color:#1a1a1a}
 }
+
+/* ===== r170 deep-check (owner desktop screenshot 2027-01-01 19:00) =====
+   Desktop had no reserved header zone: floating model/pencil/Sign-in
+   collided with the first user bubble and scrolled text showed through.
+   Reserve an opaque 60px header band on desktop + landscape, align one
+   message column with the composer, icon-only actions everywhere,
+   one-line meta, theme mirrors. */
+@media(min-width:768px){
+ #chatbotWindow .chat-main::before{content:""!important;display:block!important;position:absolute;inset:0 0 auto 0;height:60px;
+  background:#0a0a0a;z-index:25;pointer-events:none}
+ #chatbotWindow[data-chat-theme="light"] .chat-main::before{background:#ffffff}
+ #chatbotWindow .chat-messages{padding-top:84px;scroll-padding-top:84px;
+  padding-inline:0;gap:18px}
+}
+@media(prefers-color-scheme:light){
+ #chatbotWindow[data-chat-theme="system"] .chat-main::before{background:#ffffff}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #chatbotWindow .chat-main::before{content:""!important;display:block!important;position:absolute;inset:0 0 auto 0;height:56px;
+  background:#0a0a0a;z-index:25;pointer-events:none}
+ #chatbotWindow[data-chat-theme="light"] .chat-main::before{background:#ffffff}
+ #chatbotWindow .chat-disclaimer{display:block!important}
+ #chatbotWindow.chat-keyboard-open .chat-disclaimer{display:none!important}
+}
+@media(prefers-color-scheme:light) and (orientation:landscape) and (max-height:500px){
+ #chatbotWindow[data-chat-theme="system"] .chat-main::before{background:#ffffff}
+}
+/* One column: messages derive width from --jv-col like the composer. */
+#chatbotWindow .chat-messages>.message{width:100%;max-width:var(--jv-col);margin-inline:auto}
+@media(max-width:767px){
+ #chatbotWindow .chat-messages{padding-inline:0}
+ #chatbotWindow .chat-model-top-btn{max-width:calc(100vw - 196px)}
+}
+/* GPT icon-clean actions on every device; labels in aria-label/title. */
+#chatbotWindow .chat-message-actions button span{display:none!important}
+#chatbotWindow .chat-message-actions .chat-continue-btn span,
+#chatbotWindow .chat-message-actions .chat-retry-btn span{display:inline!important}
+#chatbotWindow .chat-msg-timestamp{display:none!important}
+#chatbotWindow .chat-message-actions{gap:2px;margin-top:2px}
+#chatbotWindow .chat-message-actions button{min-width:36px;min-height:36px;border-radius:8px;
+ display:inline-flex;align-items:center;justify-content:center}
+#chatbotWindow .chat-user-actions button span{display:none!important}
+/* Meta: exactly one muted line, never wraps. */
+#chatbotWindow .studio-route{display:block;white-space:nowrap;overflow:hidden;
+ text-overflow:ellipsis;margin-top:6px;max-width:100%}
+/* Focus rings restored on floating header controls. */
+#chatbotWindow .chat-new-top-btn:focus-visible,
+#chatbotWindow .chat-model-top-btn:focus-visible{outline:2px solid rgba(255,255,255,.55);outline-offset:2px}
+#chatbotWindow[data-chat-theme="light"] .chat-new-top-btn:focus-visible,
+#chatbotWindow[data-chat-theme="light"] .chat-model-top-btn:focus-visible{outline-color:rgba(0,0,0,.45)}
+/* Light/system contrast: meta, actions, guest row, model button, menus. */
+#chatbotWindow[data-chat-theme="light"] .chat-message-actions,
+#chatbotWindow[data-chat-theme="light"] .chat-message-actions button{color:#6e6e6e}
+#chatbotWindow[data-chat-theme="light"] .chat-signin-prompt{color:#595959}
+@media(prefers-color-scheme:light){
+ #chatbotWindow[data-chat-theme="system"] .studio-route{color:#6e6e6e}
+ #chatbotWindow[data-chat-theme="system"] .chat-message-actions,
+ #chatbotWindow[data-chat-theme="system"] .chat-message-actions button{color:#6e6e6e}
+ #chatbotWindow[data-chat-theme="system"] .chat-signin-prompt{color:#595959}
+ #chatbotWindow[data-chat-theme="system"] .chat-model-top-btn{color:#1a1a1a}
+ #chatbotWindow[data-chat-theme="system"] .chat-select-menu,
+ #chatbotWindow[data-chat-theme="system"] #chatTierOptions.chat-kimi-menu,
+ #chatbotWindow[data-chat-theme="system"] #chatThinkingOptions{background:#ffffff!important;
+  border-color:rgba(0,0,0,.10)!important}
+ #chatbotWindow[data-chat-theme="system"] #chatTierOptions .chat-option-title{color:#1a1a1a!important}
+ #chatbotWindow[data-chat-theme="system"] .chat-new-top-btn:focus-visible,
+ #chatbotWindow[data-chat-theme="system"] .chat-model-top-btn:focus-visible{outline-color:rgba(0,0,0,.45)}
+}
+/* r170: New Chat compose button — clean circular affordance. */
+#chatbotWindow .chat-new-top-btn{background:rgba(255,255,255,.06);
+ border:1px solid rgba(255,255,255,.10)}
+#chatbotWindow .chat-new-top-btn:hover{background:rgba(255,255,255,.12)}
+#chatbotWindow[data-chat-theme="light"] .chat-new-top-btn{background:rgba(0,0,0,.04);
+ border-color:rgba(0,0,0,.10)}
+#chatbotWindow[data-chat-theme="light"] .chat-new-top-btn:hover{background:rgba(0,0,0,.08)}
+@media(prefers-color-scheme:light){
+ #chatbotWindow[data-chat-theme="system"] .chat-new-top-btn{background:rgba(0,0,0,.04);
+  border-color:rgba(0,0,0,.10)}
+}
+#chatbotWindow .studio-route .chat-used-credits{display:inline;margin-top:0;font-size:inherit;color:inherit}
+
+/* r170 QA fixes: band must beat r83 kill rule; in-flow header above band;
+   meta never truncates exact credits on narrow screens. */
+#chatbotWindow .chatbot-header{position:relative;z-index:36}
+#chatbotWindow .studio-route{white-space:normal;overflow:visible;text-overflow:clip}
+@media(min-width:768px){#chatbotWindow .studio-route{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}

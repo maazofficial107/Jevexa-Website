@@ -952,7 +952,7 @@
             // Preview" English under Urdu/Arabic.
             const tr = (s) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(s) : s;
             if (nameEl) nameEl.textContent = tr('Guest Preview');
-            if (planEl) planEl.textContent = tr('Free preview');
+            if (planEl) planEl.textContent = tr('Sign in');
             if (actionBtn) {
                 actionBtn.setAttribute('aria-label', 'Sign in to account');
                 actionBtn.title = 'Sign in';
@@ -6086,6 +6086,10 @@
         regenerate.innerHTML = regenQuality
             ? `<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate · ${imageQualityOption(regenQuality).credits} credits</span>`
             : '<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate</span>';
+        if (!regenQuality && typeof meta?.note === 'string' && /free tr/i.test(meta.note)) {
+            regenerate.setAttribute('aria-label', 'Regenerate response (uses 1 guest try)');
+            regenerate.title = 'Regenerate · 1 guest try';
+        }
         if (regenQuality) {
             regenerate.setAttribute('aria-label', `Regenerate image for ${imageQualityOption(regenQuality).credits} credits`);
             regenerate.title = `Regenerate image (${imageQualityOption(regenQuality).credits} credits)`;
@@ -6167,7 +6171,7 @@
         content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-used-credits, .chat-capability-notice, .chat-verify-indicator').forEach(el => el.remove());
         // r169 GPT-clean: ONE muted meta line (model · exact credits).
         const metaUsed = settlementCreditsUsed(meta);
-        const isGuestMeta = typeof meta.note === 'string' && /guest preview|free guest try/i.test(meta.note);
+        const isGuestMeta = typeof meta.note === 'string' && /guest preview|free guest try|free tr|last free/i.test(meta.note);
         if (tierOrder.includes(meta.tier)) {
             const route = document.createElement('small');
             route.className = 'studio-route';
@@ -8228,8 +8232,8 @@
                 window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', nextUsed);
                 const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - nextUsed);
                 const guestNote = rem > 0
-                    ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
-                    : 'Last free guest try used · Sign in to continue';
+                    ? `${rem} free ${rem === 1 ? 'try' : 'tries'} left`
+                    : 'Last free try used';
                 const botMeta = {
                     tier: 'lite', modelName: 'Jevexa Fast', creditsUsed: 0, note: guestNote,
                     ...(typeof payload?.thinkingLevel === 'string' && payload.thinkingLevel
@@ -9198,7 +9202,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r169-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r170-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9870,7 +9874,9 @@
                 newBtn.className = 'chat-new-top-btn';
                 newBtn.setAttribute('aria-label', 'New chat');
                 newBtn.title = 'New chat';
-                newBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+                // r170: GPT-style compose icon (square + pencil) — instantly
+                // readable as "new chat", unlike a bare pencil.
+                newBtn.innerHTML = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>';
                 newBtn.addEventListener('click', () => {
                     document.getElementById('chatNewConversation')?.click();
                 });

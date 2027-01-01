@@ -113,7 +113,8 @@ function tokenCredits(tokens, tier) {
  */
 export function generationRange({
   tier = "lite", thinkingLevel = "instant", inputTokens = 0,
-  attachments = [], webSearch = false, groundingTokens = 0, queries = 0
+  attachments = [], webSearch = false, groundingTokens = 0, queries = 0,
+  maxQueries = 0, maxGroundingTokens = 0
 } = {}) {
   const engine = ACTIVE_ENGINES.find(e => e.tier === resolveTier(tier));
   const searchQueries = count(queries) || (webSearch ? 1 : 0);
@@ -123,11 +124,17 @@ export function generationRange({
   const outputTokens = engine.maxOutputTokens;
   const reasoningAllowance = reserveThinkingTokens(thinkingLevel);
   const addOnCredits = searchCredits + attachmentCredits;
+  // r170: high must cover the worst case execution can settle (up to
+  // maxQueries searches + their grounding), not the 1-query typical.
+  const highQueries = Math.max(searchQueries, count(maxQueries));
+  const highAddOns = highQueries * addOns.search + attachmentCredits;
+  const highInput = count(inputTokens) + (highQueries > 0
+    ? Math.max(count(groundingTokens), count(maxGroundingTokens)) : 0);
   return {
     inputCredits: tokenCredits(effectiveInputTokens, engine.tier),
     low: computeCreditsExact(effectiveInputTokens, engine.tier, addOnCredits),
     high: computeCreditsExact(
-      effectiveInputTokens + outputTokens + reasoningAllowance, engine.tier, addOnCredits
+      highInput + outputTokens + reasoningAllowance, engine.tier, highAddOns
     ),
     outputTokens,
     reasoningAllowance,

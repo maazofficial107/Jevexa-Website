@@ -2772,7 +2772,7 @@
             input.closest('.chat-composer-dock')?.classList.remove('is-multiline');
         }
         resizeChatInput();
-        document.getElementById('chatInput')?.focus({ preventScroll: true });
+        if (!window.matchMedia?.('(pointer: coarse)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
     }
 
     function selectChatSession(sessionId) {
@@ -4002,10 +4002,13 @@
                 baselineW = widthBucket;
                 baselineH = isEditable ? Math.max(v.h, window.innerHeight || 0) : v.h;
             }
-            if (!isEditable && v.scale <= 1.01 && v.h >= baselineH * 0.9) baselineH = Math.max(baselineH, v.h);
+            if (!isEditable && v.scale <= 1.01 && v.h >= baselineH * 0.9) baselineH = Math.min(Math.max(baselineH, v.h), Math.max(window.innerHeight || 0, v.h));
             if (!baselineH) baselineH = isEditable ? Math.max(v.h, window.innerHeight || 0) : v.h;
             const kb = chatEditable() && v.scale <= 1.01 ? Math.min(Math.max(baselineH - v.h, 0), baselineH * 0.75) : 0;
-            const kbOpen = kb > 80 || kb > baselineH * 0.15;
+            // r169: browser chrome returning shrinks vv by ~60-110px with
+            // the keyboard closed; a real keyboard is far taller. The old
+            // 80px/15% rule false-fired and hid the disclaimer.
+            const kbOpen = kb > Math.max(120, baselineH * 0.22);
             const key = [Math.round(v.h), Math.round(v.top), Math.round(v.left), Math.round(v.w), Math.round(kb)].join(':');
             if (key === lastKey) return;
             lastKey = key;
@@ -6161,7 +6164,10 @@
 
     function applyBotMetaStatus(content, meta) {
         if (!content || !meta) return;
-        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-capability-notice, .chat-verify-indicator').forEach(el => el.remove());
+        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-used-credits, .chat-capability-notice, .chat-verify-indicator').forEach(el => el.remove());
+        // r169 GPT-clean: ONE muted meta line (model · exact credits).
+        const metaUsed = settlementCreditsUsed(meta);
+        const isGuestMeta = typeof meta.note === 'string' && /guest preview|free guest try/i.test(meta.note);
         if (tierOrder.includes(meta.tier)) {
             const route = document.createElement('small');
             route.className = 'studio-route';
@@ -6176,8 +6182,18 @@
             // Instant is the default fast path; naming it on every reply is
             // clutter. Show reasoning only when Low+ actually ran.
             const showDepth = depth && canonicalThinkingPref(meta.thinkingLevel) !== 'instant';
-            route.textContent = [getEngineLabelWithMultiplier(meta.tier), showDepth && 'Reasoning ' + depth.dataset.label]
+            route.textContent = [getEngineLabelWithMultiplier(meta.tier), showDepth && 'Reasoning ' + depth.dataset.label, meta.fallbackUsed === true && 'backup model answered']
                 .filter(Boolean).join(' · ');
+            const usedPart = isGuestMeta ? meta.note
+                : (metaUsed !== null && metaUsed >= 0
+                    ? chatT(metaUsed === 1 ? '{count} credit used' : '{count} credits used', { count: String(Number((() => { const exactUsed = metaUsed; return exactUsed; })().toFixed(4))) })
+                    : null);
+            if (usedPart) {
+                const usedSpan = document.createElement('span');
+                usedSpan.className = 'chat-used-credits';
+                usedSpan.textContent = usedPart;
+                route.appendChild(usedSpan);
+            }
             content.append(route);
         }
 
@@ -6227,7 +6243,7 @@
             content.appendChild(verifyEl);
         } else if (sourcesEl) {
             verifyEl.className = 'chat-verify-indicator is-verified';
-            verifyEl.textContent = '✓ Verified · sources below';
+            verifyEl.textContent = '✓ Sources · live search';
             content.appendChild(verifyEl);
         } else if (searchState && searchState !== 'off' && searchState !== 'grounded'
             && !meta.isImageGeneration && !meta.stoppedEarly) {
@@ -6254,15 +6270,8 @@
             // duplicated in every message. Failed/guest runs: 0 honest.
             // Exact settlement value as charged (decimals kept, e.g.
             // 0.1); never rounded up into a different charge.
-            const exactUsed = String(Number(used.toFixed(4)));
-            const usedLabel = chatT(used === 1 ? '{count} credit used' : '{count} credits used', { count: exactUsed });
-            let usedEl = content.querySelector('.chat-used-credits');
-            if (!usedEl) {
-                usedEl = document.createElement('small');
-                usedEl.className = 'chat-used-credits';
-                content.append(usedEl);
-            }
-            usedEl.textContent = usedLabel;
+            // r169: exact charge already shown in the single .studio-route
+            // meta line above; no second credits line (GPT-clean).
             if (remaining !== null && remaining >= 0 && !meta._fromHistory) {
                 window.JEVEXA_UPDATE_CREDIT_BALANCE?.(remaining);
                 syncHeaderCredits();
@@ -9189,7 +9198,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r168-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r169-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9853,6 +9862,19 @@
                     else closeSelector('tier', true);
                 });
                 main.appendChild(topBtn);
+            }
+            // r169: GPT-style New Chat icon top-right (mobile + desktop).
+            if (main && !main.querySelector('.chat-new-top-btn')) {
+                const newBtn = document.createElement('button');
+                newBtn.type = 'button';
+                newBtn.className = 'chat-new-top-btn';
+                newBtn.setAttribute('aria-label', 'New chat');
+                newBtn.title = 'New chat';
+                newBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+                newBtn.addEventListener('click', () => {
+                    document.getElementById('chatNewConversation')?.click();
+                });
+                main.appendChild(newBtn);
             }
             if (main?.querySelector('.chat-model-top-btn')) {
                 // r98 (M8): the model top button is the visible engine

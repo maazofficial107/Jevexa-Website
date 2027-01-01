@@ -4870,3 +4870,92 @@ body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
   text-align:center;margin-inline:auto!important;flex-wrap:wrap}
 }
 #chatbotWindow .chat-plus-sub{text-wrap:balance}
+
+/* ===== r169 GPT-parity (owner phone screenshots 2027-01-01) =====
+   Header was transparent floating buttons: scrolled reply actions read
+   as overlap over the model name. Real opaque bar on mobile; content
+   scrolls under it cleanly. Icon-only actions, one meta line. */
+#chatbotWindow .chat-new-top-btn{position:absolute;top:12px;right:16px;z-index:40;
+ display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;
+ border:0;border-radius:999px;background:transparent;color:#ececec;cursor:pointer}
+#chatbotWindow .chat-new-top-btn:hover,#chatbotWindow .chat-new-top-btn:focus-visible{background:rgba(255,255,255,.08);outline:none}
+#chatbotWindow[data-chat-theme="light"] .chat-new-top-btn{color:#1a1a1a}
+#chatbotWindow[data-chat-theme="light"] .chat-new-top-btn:hover{background:rgba(0,0,0,.06)}
+/* Guest Sign in occupies top-right: New Chat sits left of it. */
+#chatbotWindow:has(#chatSignInPrompt:not([hidden])) .chat-new-top-btn{right:132px}
+@media(max-width:767px){
+ #chatbotWindow .chatbot-header{position:relative;z-index:35;flex:none;
+  min-height:calc(52px + env(safe-area-inset-top));height:calc(52px + env(safe-area-inset-top));
+  padding-top:env(safe-area-inset-top);
+  background:#212121!important;border-bottom:1px solid rgba(255,255,255,.07)!important}
+ #chatbotWindow[data-chat-theme="light"] .chatbot-header{background:#ffffff!important;border-bottom-color:rgba(0,0,0,.07)!important}
+ #chatbotWindow .chat-messages{padding-top:14px;scroll-padding-top:14px}
+ #chatbotWindow .chat-new-top-btn{top:calc(6px + env(safe-area-inset-top));right:8px;width:44px;height:44px}
+ #chatbotWindow:has(#chatSignInPrompt:not([hidden])) .chat-new-top-btn{right:118px}
+ #chatbotWindow .chat-model-top-btn{max-width:calc(100vw - 170px)}
+ /* GPT-clean icon-only actions; labels stay in aria-label/title. */
+ #chatbotWindow .chat-message-actions button span{display:none!important}
+ #chatbotWindow .chat-message-actions .chat-continue-btn span,
+ #chatbotWindow .chat-message-actions .chat-retry-btn span{display:inline!important}
+ #chatbotWindow .chat-msg-timestamp{display:none!important}
+ #chatbotWindow .chat-message-actions{gap:2px}
+ #chatbotWindow .chat-message-actions button{min-width:36px;min-height:36px;border-radius:8px}
+ /* Composer GPT proportions, order unchanged. */
+ #chatbotWindow .chat-composer-dock{min-height:56px;padding:6px 6px 6px 8px!important;gap:4px;
+  border-color:rgba(255,255,255,.10)!important}
+ #chatbotWindow :is(.chat-plus-btn,.chat-voice-btn,.chat-send){width:40px;height:40px;min-width:40px;border-radius:999px}
+ #chatbotWindow [data-chat-select="thinking"] .chat-select-trigger{background:rgba(255,255,255,.06);border-radius:999px;min-height:44px!important;height:44px!important;padding:0 10px!important}
+}
+/* Disclaimer hide only genuinely short landscape, not portrait chrome. */
+@media(orientation:portrait) and (max-height:500px){
+ #chatbotWindow .chat-disclaimer{display:block!important}
+ #chatbotWindow.chat-keyboard-open .chat-disclaimer{display:none!important}
+}
+
+/* r169 deep visual flagship: near-black OLED surface system */
+#chatbotWindow{--jv-ink:#0a0a0a;--jv-panel:#101010;--jv-panel2:#1f1f1f}
+#chatbotWindow,#chatbotWindow .chat-main{background:#0a0a0a!important}
+#chatbotWindow .chat-sidebar{background:#101010!important}
+#chatbotWindow .chat-composer-dock{background:#1f1f1f!important;border:1px solid rgba(255,255,255,.10)!important}
+#chatbotWindow .message .msg-content{font-size:16.5px;line-height:1.65;letter-spacing:-.005em;color:#f2f2f2}
+#chatbotWindow .message.user .msg-content{background:#262626!important;border:0!important;border-radius:22px!important;padding:10px 16px!important;max-width:82%}
+#chatbotWindow .studio-route{font-size:12px;color:#a3a3a3;margin-top:12px}
+#chatbotWindow .chat-message-actions{margin-top:4px;color:#a3a3a3}
+#chatbotWindow .chat-message-actions button{color:#a3a3a3;background:transparent;border:0;cursor:pointer;transition:background .15s,color .15s,transform .1s}
+#chatbotWindow .chat-message-actions button:hover{background:rgba(255,255,255,.07);color:#ececec}
+#chatbotWindow .chat-message-actions button:active{transform:scale(.94)}
+#chatbotWindow .chat-model-top-btn{font-size:16px;font-weight:600;letter-spacing:-.01em}
+#chatbotWindow .chat-input-area textarea::placeholder{color:#8e8e8e;opacity:1}
+#chatbotWindow .chat-send:disabled{opacity:.35}
+#chatbotWindow .chat-send:not(:disabled){background:#ececec!important;color:#0a0a0a!important}
+#chatbotWindow ::selection{background:rgba(255,255,255,.22)}
+#chatbotWindow .chat-messages{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#chatbotWindow :focus-visible{outline:2px solid rgba(255,255,255,.55);outline-offset:2px}
+#chatbotWindow .chat-scroll-bottom-btn{background:#262626!important;border:1px solid rgba(255,255,255,.12)!important;color:#ececec}
+@media(max-width:767px){
+ #chatbotWindow .chatbot-header{background:#0a0a0a!important}
+ #chatbotWindow .message .msg-content{font-size:16px}
+ #chatbotWindow .message.user .msg-content{max-width:84%}
+}
+#chatbotWindow[data-chat-theme="light"],#chatbotWindow[data-chat-theme="light"] .chat-main{background:#ffffff!important}
+#chatbotWindow[data-chat-theme="light"] .chat-sidebar{background:#f7f7f7!important}
+#chatbotWindow[data-chat-theme="light"] .chat-composer-dock{background:#f4f4f4!important;border-color:rgba(0,0,0,.10)!important}
+#chatbotWindow[data-chat-theme="light"] .message .msg-content{color:#1a1a1a}
+#chatbotWindow[data-chat-theme="light"] .message.user .msg-content{background:#f0f0f0!important}
+#chatbotWindow[data-chat-theme="light"] .studio-route{color:#6e6e6e}
+#chatbotWindow[data-chat-theme="light"] .chat-send:not(:disabled){background:#1a1a1a!important;color:#fff!important}
+@media(prefers-reduced-motion:reduce){
+ #chatbotWindow .chat-message-actions button{transition:none}
+ #chatbotWindow .chat-message-actions button:active{transform:none}
+}
+
+#chatbotWindow .studio-route .chat-used-credits::before{content:" · "}
+@media(prefers-color-scheme:light){
+ #chatbotWindow[data-chat-theme="system"],#chatbotWindow[data-chat-theme="system"] .chat-main{background:#ffffff!important}
+ #chatbotWindow[data-chat-theme="system"] .chat-sidebar{background:#f7f7f7!important}
+ #chatbotWindow[data-chat-theme="system"] .chat-composer-dock{background:#f4f4f4!important;border-color:rgba(0,0,0,.10)!important}
+ #chatbotWindow[data-chat-theme="system"] .message .msg-content{color:#1a1a1a}
+ #chatbotWindow[data-chat-theme="system"] .message.user .msg-content{background:#f0f0f0!important}
+ #chatbotWindow[data-chat-theme="system"] .chatbot-header{background:#ffffff!important}
+ #chatbotWindow[data-chat-theme="system"] .chat-new-top-btn{color:#1a1a1a}
+}

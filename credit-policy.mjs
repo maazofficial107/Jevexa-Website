@@ -143,15 +143,20 @@ export function getAttachmentSurcharge(files = []) {
 export function calculateUsageCredits({
   tier = "lite", thinkingLevel = "off", promptTokens = null, completionTokens = null,
   totalTokens = null, thinkingTokens = 0, reasoningIncluded = false, inputText = "", outputText = "",
-  attachments = [], searches = 0, generatedImages = 0, generatedImageCredits = null, documents = 0, executed = true
+  attachments = [], searches = 0, generatedImages = 0, generatedImageCredits = null, documents = 0, executed = true, fallbackTokens = 0
 } = {}) {
   const modelMultiplier = rates[resolveTier(tier)];
   const pair = count(promptTokens) === promptTokens && count(completionTokens) === completionTokens;
   // Provider totals include reasoning. OpenAI-compatible completion counts
   // already include it, while Gemini reports separate candidate and thought counts.
   const measured = count(totalTokens) > 0 || pair;
+  // r169: provider omitting usage must not make system/history/
+  // attachment tokens free — caller passes full-prompt fallbackTokens;
+  // a known promptTokens is never discarded for a missing completion.
+  const estimated = Math.max(estimateTokens(inputText, outputText), count(fallbackTokens),
+    count(promptTokens) + estimateTokens(outputText));
   const tokens = count(totalTokens) || (pair ? promptTokens + completionTokens
-    : estimateTokens(inputText, outputText)) + (reasoningIncluded ? 0 : count(thinkingTokens));
+    : estimated) + (reasoningIncluded ? 0 : count(thinkingTokens));
   // Image generation settles EXACTLY flat (Standard 12 / Quality 45,
   // owner-approved 2026-12-26): no tokens x multiplier, no attachment
   // surcharge, no search add-on on top. totalTokens reports 0 so the

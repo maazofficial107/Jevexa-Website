@@ -48,7 +48,7 @@ const contentRequestBody = {
  * @param {string} [path]
  * @param {{body?: Record<string, unknown>, headers?: Record<string, string>}} [options]
  */
-function makeRequest(path = "/api/chat", { body = { message: "Hello" }, headers = {} } = {}) {
+function makeRequest(path = "/api/chat", { body = { message: "Hello, explain photosynthesis briefly" }, headers = {} } = {}) {
   return new Request(`https://jevexa.test${path}`, {
     method: path.endsWith("/pricing") || path.endsWith("/config.js") || path.endsWith("/contacts") ? "GET" : "POST",
     headers: {
@@ -574,7 +574,7 @@ test("provider errors cannot echo sensitive response text into logs or guest rep
   const original = console.error;
   console.error = (...args) => logs.push(args.join(" "));
   try {
-    const res = await worker.fetch(makeRequest("/api/guest/chat", {body:{message:"Hello"}, headers:{"cf-turnstile-response":"token","CF-Connecting-IP":"192.0.2.51"}}), { ...env, ...verification });
+    const res = await worker.fetch(makeRequest("/api/guest/chat", {body:{message:"Hello, explain photosynthesis briefly"}, headers:{"cf-turnstile-response":"token","CF-Connecting-IP":"192.0.2.51"}}), { ...env, ...verification });
     assert.equal(res.status, 503);
     assert.ok(mock.calls.length > 0);
     assert.doesNotMatch(await res.text(), /sensitive-upstream-fixture/);
@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r170-20270101">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r171-20270101">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -1625,7 +1625,7 @@ test("Turnstile rejects invalid chat proofs and outages before any reservation o
     for (const [token, expected] of [["", 403], ["a".repeat(2049), 403], ["reused", 403],
       ["wrong-site", 403], ["wrong-action", 403], ["down", 503], ["malformed", 503], ["missing-secret", 503]]) {
       const response = await worker.fetch(makeRequest("/api/chat", {
-        body: { message: "Hello", turnstileToken: token }
+        body: { message: "Hello, explain photosynthesis briefly", turnstileToken: token }
       }), token === "missing-secret" ? { ...challengeEnv, TURNSTILE_SECRET_KEY: "" } : challengeEnv);
       assert.equal(response.status, expected);
     }
@@ -1662,7 +1662,7 @@ test("Turnstile verifies one chat token before reserving credit and keeps it out
   }, () => Response.json({ id: crypto.randomUUID() }));
   try {
     const response = await worker.fetch(makeRequest("/api/chat", {
-      body: { message: "Hello", turnstileToken: "single-use-proof" }
+      body: { message: "Hello, explain photosynthesis briefly", turnstileToken: "single-use-proof" }
     }), challengeEnv);
     assert.equal(response.status, 200);
     assert.deepEqual(steps, ["verify", "reserve", "generate", "settle"]);
@@ -1723,7 +1723,7 @@ test("successful OpenRouter usage settles measured credits exactly once", async 
       assert.equal("reasoning" in providerBody, false);
       assert.equal(providerBody.messages[0].role, "system");
       assert.equal(providerBody.messages[1].role, "user");
-      assert.equal(providerBody.messages[1].content[0].text, "Hello");
+      assert.equal(providerBody.messages[1].content[0].text, "Hello, explain photosynthesis briefly");
       return Response.json({
         choices: [{ message: { content: "Hello from OpenRouter." } }],
         usage: { total_tokens: 1100 }
@@ -1810,7 +1810,7 @@ test("locked chat tiers and unsupported attachments fail before reservation", as
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   try {
     const locked = await worker.fetch(makeRequest("/api/chat", {
-      body: { message: "Hello", tier: "pro" }
+      body: { message: "Hello, explain photosynthesis briefly", tier: "pro" }
     }), env);
     assert.equal(locked.status, 403);
     assert.equal((await locked.json()).code, "tier_required");
@@ -2750,7 +2750,7 @@ test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits",
   });
 
   try {
-    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
+    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello, explain photosynthesis briefly", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.reply, "Hello from the primary model!");
@@ -2887,7 +2887,7 @@ test("chat automatically falls back to Gemini when Groq is unavailable", async (
   });
 
   try {
-    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), multiEnv);
+    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello, explain photosynthesis briefly", tier: "lite" } }), multiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.reply, "Gemini failover reply.");
@@ -2984,7 +2984,7 @@ test("chat automatically falls back to OpenRouter when Groq and Gemini fail", as
   });
 
   try {
-    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), tripleEnv);
+    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello, explain photosynthesis briefly", tier: "lite" } }), tripleEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.reply, "OpenRouter third-line defense reply.");
@@ -3339,12 +3339,12 @@ test("chat and quote gracefully default to lite tier when user_credits is empty 
   };
 
   try {
-    const quote = await worker.fetch(makeRequest("/api/credits/quote", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
+    const quote = await worker.fetch(makeRequest("/api/credits/quote", { body: { message: "Hello, explain photosynthesis briefly", tier: "lite" } }), geminiEnv);
     assert.equal(quote.status, 200);
     const quoteData = await quote.json();
     assert.equal(quoteData.estimatedCredits, 0.1);
 
-    const chat = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
+    const chat = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello, explain photosynthesis briefly", tier: "lite" } }), geminiEnv);
     assert.equal(chat.status, 200);
     const chatData = await chat.json();
     assert.equal(chatData.reply, "Graceful lite reply");
@@ -3507,7 +3507,7 @@ test("insufficient credits returns 402 without contacting AI providers", async (
   };
 
   try {
-    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
+    const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello, explain photosynthesis briefly", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 402);
     assert.equal(aiCalled, false);
     const data = await response.json();
@@ -3617,7 +3617,7 @@ test("regression 1: missing or unseeded fixed tier pricing rows do not block cha
 
   try {
     // 1. Quote falls back cleanly without 503
-    const quoteRes = await worker.fetch(makeRequest("/api/credits/quote", { body: { message: "Hello", tier: "pro" } }), geminiEnv);
+    const quoteRes = await worker.fetch(makeRequest("/api/credits/quote", { body: { message: "Hello, explain photosynthesis briefly", tier: "pro" } }), geminiEnv);
     assert.equal(quoteRes.status, 200);
     const quoteData = await quoteRes.json();
     assert.equal(quoteData.estimatedCredits, 0.1);
@@ -4685,7 +4685,7 @@ test("/api/contact validates payload, handles methods and protects endpoints", a
   const invalidEmailReq = new Request("https://jevexaai.com/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Alex", email: "not-an-email", message: "Hello" })
+    body: JSON.stringify({ name: "Alex", email: "not-an-email", message: "Hello, explain photosynthesis briefly" })
   });
   const invalidEmailRes = await worker.fetch(invalidEmailReq, contactEnv);
   assert.equal(invalidEmailRes.status, 400);
@@ -6638,7 +6638,7 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
 
   // Unauthenticated requests rejected with 401
   const endpoints = [
-    { url: "/api/chat", body: { message: "Hello", tier: "lite", requestId: "00000000-0000-4000-8000-000000000001" } },
+    { url: "/api/chat", body: { message: "Hello, explain photosynthesis briefly", tier: "lite", requestId: "00000000-0000-4000-8000-000000000001" } },
     { url: "/api/content", body: { topic: "AI Growth", type: "blog", tone: "professional", length: "short", requestId: "00000000-0000-4000-8000-000000000001" } },
     { url: "/api/crm/score", body: { lead: { name: "Test Lead", company: "Test Co" }, requestId: "00000000-0000-4000-8000-000000000001" } }
   ];

@@ -36,9 +36,9 @@ test("r170: GPT compose icon for New Chat with label", () => {
 test("r170: deterministic greeting, no stock line, language pools", () => {
   assert.match(worker, /function pureGreetingReply/);
   assert.match(worker, /welcome to Jevexa/);
-  assert.match(worker, /Wa-Alaikum-Assalam! Jevexa mein khush amdeed/);
+  assert.match(worker, /Wa-Alaikum-Assalam\$\{named\}! Jevexa mein khush amdeed/);
   assert.doesNotMatch(worker, /never the stock line 'Hello! How can I help you today\?'/);
-  assert.match(worker, /pureGreetingReply\(parsed\.message, requestId\)/);
+  assert.match(worker, /pureGreetingFor\(parsed, requestId\)/);
 });
 
 import { generationRange } from "../credit-policy.mjs";

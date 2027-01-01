@@ -170,7 +170,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
         Authorization: "Bearer jwt",
         "Idempotency-Key": reqId
       },
-      body: JSON.stringify({ requestId: reqId, message: "Hello", tier: "lite", thinkingLevel: "off" })
+      body: JSON.stringify({ requestId: reqId, message: "Hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "off" })
     }), { ...baseEnv, GROQ_API_KEY: "g-key" });
     assert.equal(res.status, 200);
     const data = await res.json();

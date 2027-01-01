@@ -275,7 +275,7 @@ test("C-05 pre-migration (tables missing) degrades safely: deletes/sync/chat sti
     assert.equal((await worker.fetch(req("/api/memories", "POST", { id: memId, content: "note" }), baseEnv)).status, 201);
     const memDel = await (await worker.fetch(req("/api/memories", "DELETE", { id: memId }), baseEnv)).json();
     assert.equal(memDel.ok, true); assert.equal(memDel.tombstoneRecorded, false);
-    const chat = await worker.fetch(chatReq({ message: "Assalam o alaikum" }), baseEnv);
+    const chat = await worker.fetch(chatReq({ message: "Assalam o alaikum, explain photosynthesis briefly" }), baseEnv);
     assert.equal(chat.status, 200);
   });
 });
@@ -328,7 +328,7 @@ test("C-04 strict plan: DB error -> 503 everywhere, missing wallet row -> Free",
 // ---------- C-06 fast reserve release + clamp-sized hold ----------
 test("C-06 throw between fast-reserve start and await releases the hold (plan DB error)", async () => {
   await withMock({ planError: true }, async (state) => {
-    const res = await worker.fetch(chatReq({ message: "Assalam o alaikum" }), baseEnv);
+    const res = await worker.fetch(chatReq({ message: "Assalam o alaikum, explain photosynthesis briefly" }), baseEnv);
     assert.equal(res.status, 503);
     assert.equal((await res.json()).code, "plan_lookup_unavailable");
     assert.equal(state.reserveBodies.length, 1, "fast reserve was started");
@@ -339,7 +339,7 @@ test("C-06 throw between fast-reserve start and await releases the hold (plan DB
 test("C-06/C-01 fast hold is budget-clamped, not sized on 150x1500 unclamped memories", async () => {
   await withMock({ plan: "lite" }, async (state) => {
     const memories = Array.from({ length: 150 }, (_, i) => `MEM${i} ` + "x".repeat(1490));
-    const res = await worker.fetch(chatReq({ message: "hello", memories }), baseEnv);
+    const res = await worker.fetch(chatReq({ message: "hello, explain photosynthesis briefly", memories }), baseEnv);
     assert.equal(res.status, 200);
     await res.json();
     assert.equal(state.reserveBodies.length, 1);

@@ -100,7 +100,7 @@ test('guest settings honesty: memory/instructions locked, chime+autoplay fire, i
   assert.match(html, /id="chatGuestMemoryLock"/);
   assert.match(html, /id="chatGuestInstructionsLock"/);
   assert.match(credits, /guestLocked = !historyUserId/);
-  assert.match(credits, /setStatus\(guestNote\);\s+playCompletionChime\(\);/);
+  assert.match(credits, /setStatus\(formatMinimalStatus\(\{ tier: 'lite' \}\)\);\s+playCompletionChime\(\);/);
   assert.match(credits, /Sign in free to import conversations/);
   assert.match(credits, /Turn on Save History first/);
   assert.match(credits, /restoredExtras/);

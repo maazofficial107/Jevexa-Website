@@ -116,7 +116,7 @@ test("Release 1: Zero daily credit spend cap lets Free users spend freely from b
         Authorization: "Bearer unit-token",
         "Idempotency-Key": requestId
       },
-      body: JSON.stringify({ message: "Hello", tier: "lite" })
+      body: JSON.stringify({ message: "Hello, explain photosynthesis briefly", tier: "lite" })
     }), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();

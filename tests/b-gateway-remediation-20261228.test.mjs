@@ -238,7 +238,7 @@ test("Groq stream: provider identity stripped from client payload, mismatch flag
   }, { captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     const done = events.find(e => e.event === "done");
@@ -265,7 +265,7 @@ test("Gemini stream: provider identity stripped from client payload (final-maste
   }, { plan: "pro", captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "pro", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "pro", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     const done = events.find(e => e.event === "done");
@@ -296,7 +296,7 @@ test("OpenRouter stream: include_usage requested, parts delta read, measured usa
   }, { captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     const done = events.find(e => e.event === "done");
@@ -324,7 +324,7 @@ test("Gemini stream prompt block (blockReason) does not fail over and charges 0"
   }, { plan: "pro", captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "pro", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "pro", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     const error = events.find(e => e.event === "error");
@@ -351,7 +351,7 @@ test("Gemini stream partial text then PROHIBITED_CONTENT is safety-blocked, 0 ch
   }, { plan: "pro", captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "pro", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "pro", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     assert.ok(events.find(e => e.event === "error"), JSON.stringify(events));
@@ -377,7 +377,7 @@ test("Groq SSE safety error chunk does not fail over and charges 0", async () =>
   }, { captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     const error = events.find(e => e.event === "error");
@@ -408,7 +408,7 @@ test("Groq SSE 429 error chunk fails over to the next Groq model", async () => {
   }, { captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     const done = events.find(e => e.event === "done");
@@ -429,7 +429,7 @@ test("OpenRouter SSE 402 error chunk stops intra-provider retry and releases", a
   }, { captured });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant", stream: true }, requestId),
       baseEnv);
     const events = parseSseEvents(await res.text());
     assert.ok(events.find(e => e.event === "error"), JSON.stringify(events));
@@ -504,7 +504,7 @@ test("chat reserve: primary commit-then-500 + fallback duplicate adopts the hold
   });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "pro", thinkingLevel: "instant" }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "pro", thinkingLevel: "instant" }, requestId),
       baseEnv);
     const data = await res.json();
     assert.equal(res.status, 200, JSON.stringify(data));
@@ -526,7 +526,7 @@ test("chat reserve: adopted under-held reservation still fails the under-hold gu
   });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "pro", thinkingLevel: "instant" }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "pro", thinkingLevel: "instant" }, requestId),
       baseEnv);
     assert.equal(res.status, 503);
     assert.equal(captured.calls.length, 0, "no provider call on an under-held adoption");
@@ -549,7 +549,7 @@ test("chat reserve: definitive primary failure + duplicate is NOT adopted (genui
   });
   await withFetch(mock, async () => {
     const res = await worker.fetch(
-      chatRequest({ message: "hello", tier: "pro", thinkingLevel: "instant" }, requestId),
+      chatRequest({ message: "hello, explain photosynthesis briefly", tier: "pro", thinkingLevel: "instant" }, requestId),
       baseEnv);
     // Primary definitively rolled back, so the reserved hold belongs to a
     // concurrent duplicate execution: never adopt or release it here.

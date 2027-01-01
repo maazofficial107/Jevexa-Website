@@ -229,7 +229,7 @@ test("Groq safety rejection does not fail over to Gemini/OpenRouter and charges 
     return Response.json({ candidates: [{ content: { parts: [{ text: "should not run" }] }, finishReason: "STOP" }] });
   }, captured, "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb2");
   await withFetch(fetchMock, async () => {
-    const res = await worker.fetch(chatReq({ message: "hello", tier: "lite", thinkingLevel: "instant" }), env);
+    const res = await worker.fetch(chatReq({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant" }), env);
     const data = await res.json();
     assert.equal(res.status, 400, JSON.stringify(data));
     assert.match(data.error, /safety/i);
@@ -256,7 +256,7 @@ test("Groq 402 stops intra-provider model failover but cascades to Gemini", asyn
     return Response.json({}, { status: 500 });
   }, captured, "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb3");
   await withFetch(fetchMock, async () => {
-    const res = await worker.fetch(chatReq({ message: "hello", tier: "lite", thinkingLevel: "instant" }), env);
+    const res = await worker.fetch(chatReq({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant" }), env);
     const data = await res.json();
     assert.equal(res.status, 200, JSON.stringify(data));
     assert.equal(calls.filter(h => h === "api.groq.com").length, 1, "one Groq attempt only on 402");
@@ -285,7 +285,7 @@ test("long Retry-After is honoured: no intra-provider retry, cross-provider proc
   }, captured, "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb4");
   await withFetch(fetchMock, async () => {
     const started = Date.now();
-    const res = await worker.fetch(chatReq({ message: "hello", tier: "lite", thinkingLevel: "instant" }), env);
+    const res = await worker.fetch(chatReq({ message: "hello, explain photosynthesis briefly", tier: "lite", thinkingLevel: "instant" }), env);
     assert.equal(res.status, 200);
     assert.ok(Date.now() - started < 5000, "did not wait out the 30s Retry-After");
     assert.equal(calls.filter(h => h === "api.groq.com").length, 1);

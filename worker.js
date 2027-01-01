@@ -659,40 +659,65 @@ function detectScriptAndLanguage(text) {
 }
 
 
-// r170: deterministic pure-greeting reply. Small guest models paraphrase
-// banned stock lines ("Hi there! How can I help you today?"), so a pure
-// first-turn greeting never reaches the provider: warm, varied,
-// language-mirrored, Jevexa-branded, zero provider cost. Try-claim
-// behaviour is unchanged (greeting still uses the claimed try).
+// r170/r171: deterministic pure-greeting reply. Small guest models
+// paraphrase banned stock lines ("Hi there! How can I help you
+// today?"), so a pure first-turn greeting never reaches the provider:
+// warm, varied, language-mirrored, Jevexa-branded, zero provider cost.
+// r171: a pure greeting also burns no guest try and charges no signed-in
+// credits (callers skip the claim/reserve; Turnstile + rate limits still
+// apply). displayName is the signed-in account name only (sanitized by
+// the caller, never email-derived); guests pass "".
 const PURE_GREETING = /^(hi+|hello+|hey+|hola|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|سلام)[!.\s]*$/i;
-function pureGreetingReply(message, seed = "") {
+function pureGreetingReply(message, seed = "", displayName = "") {
   const text = String(message || "").trim();
   if (!PURE_GREETING.test(text)) return null;
+  const name = String(displayName || "")
+    .replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const named = name ? `, ${name}` : "";
   let pool;
   if (/السلام|سلام/.test(text)) {
     pool = [
-      "وعلیکم السلام! جیویکسا میں خوش آمدید — آج کیا بنانا یا حل کرنا ہے؟",
-      "وعلیکم السلام! بتائیے، آج کس کام میں مدد کروں؟",
-      "وعلیکم السلام! خوش آمدید — کیا سوچ رہے ہیں آج؟"
+      `وعلیکم السلام${named}! جیویکسا میں خوش آمدید — آج کیا بنانا یا حل کرنا ہے؟`,
+      `وعلیکم السلام${named}! بتائیے، آج کس کام میں مدد کروں؟`,
+      `وعلیکم السلام${named}! خوش آمدید — کیا سوچ رہے ہیں آج؟`
     ];
   } else if (/assalam|salam|aoa/i.test(text)) {
     pool = [
-      "Wa-Alaikum-Assalam! Jevexa mein khush amdeed — aaj kya banana ya solve karna hai?",
-      "Wa-Alaikum-Assalam! Bataiye, aaj kis kaam mein madad karun?",
-      "Wa-Alaikum-Assalam! Khush amdeed — kya plan hai aaj ka?"
+      `Wa-Alaikum-Assalam${named}! Jevexa mein khush amdeed — aaj kya banana ya solve karna hai?`,
+      `Wa-Alaikum-Assalam${named}! Bataiye, aaj kis kaam mein madad karun?`,
+      `Wa-Alaikum-Assalam${named}! Khush amdeed — kya plan hai aaj ka?`
+    ];
+  } else if (/^hola/i.test(text)) {
+    pool = [
+      `¡Hola${named}! Bienvenido a Jevexa — ¿en qué trabajamos hoy?`,
+      `¡Hola${named}! Qué bueno verte — ¿qué puedo crear o resolver para ti?`,
+      `¡Hola${named}! Cuando quieras empezamos — ¿qué tienes en mente?`
     ];
   } else {
     pool = [
-      "Hey, welcome to Jevexa — what are we working on today?",
-      "Hello! Good to see you — what can I build or solve for you?",
-      "Hey there — ready when you are. What's on your mind?",
-      "Hi! Welcome in — tell me what you need and we'll get started."
+      `Hey${named}, welcome to Jevexa — what are we working on today?`,
+      `Hello${named}! Good to see you — what can I build or solve for you?`,
+      `Hey there${named} — ready when you are. What's on your mind?`,
+      `Hi${named}! Welcome in — tell me what you need and we'll get started.`
     ];
   }
   let h = 0;
   const s = String(seed || text);
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return pool[h % pool.length];
+}
+
+// r171: the ONE pure-greeting eligibility gate shared by guest stream,
+// guest non-stream and signed-in chat: first turn only, Instant only,
+// language Auto only (an explicit language setting keeps the provider
+// path so the reply honours it). Callers add their own surface gates
+// (guest: lite by construction; signed-in: lite + no attachments/search).
+function pureGreetingFor(parsed, seed = "", displayName = "") {
+  if (!parsed || !Array.isArray(parsed.history) || parsed.history.length !== 0) return null;
+  if (parsed.thinkingLevel !== "instant") return null;
+  const language = parsed.customSettings?.language;
+  if (language && language !== "auto") return null;
+  return pureGreetingReply(parsed.message, seed, displayName);
 }
 
 function resolveConversationLanguage(message, history = [], customLanguage = "auto") {
@@ -6823,6 +6848,54 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Security verification expired. Please refresh and try again.", code: "turnstile_failed" }, 403);
   }
 
+  // r171: signed-in pure greeting — deterministic warm reply with the
+  // account displayName (user_metadata full_name/name only, never
+  // email-derived), zero credits. This returns BEFORE any reservation
+  // exists, so reserve/settle integrity is untouched: no hold is taken,
+  // nothing settles, and the exact charge reported is 0. Auth,
+  // Turnstile and the burst limit above have already run. Lite +
+  // Instant + first turn + language Auto only, no attachments, stored
+  // files, web search or image intent — anything else takes the normal
+  // provider path with its plan/tier gates and billing.
+  const greetingReply = parsed.tier === "lite"
+    && !parsed.webSearch
+    && !(Array.isArray(parsed.attachments) && parsed.attachments.length > 0)
+    && storedAttachments.length === 0
+    && !imageIntent.isImageRequest
+    ? pureGreetingFor(parsed, requestId,
+        String(user?.user_metadata?.full_name || user?.user_metadata?.name || "").trim())
+    : null;
+  if (greetingReply) {
+    const greetingPayload = {
+      reply: greetingReply,
+      tier: "lite",
+      model: "Jevexa Fast",
+      modelName: "Jevexa Fast",
+      thinkingLevel: "instant",
+      requestedThinkingLevel: "instant",
+      authorizedThinkingLevel: "instant",
+      reservedCredits: 0,
+      releasedCredits: 0,
+      creditsCharged: 0,
+      charged_credits: 0,
+      credits_used: 0,
+      creditsUsed: 0,
+      tokensUsed: 0,
+      totalTokens: 0,
+      generation_mode: "deterministic",
+      note: "Greeting · 0 credits",
+      timing: { backendMs: Date.now() - startedAt },
+      requestId
+    };
+    if (wantsStream) {
+      const frames = formatSseEvent("status", { phase: "thinking", tier: "lite", model: "Jevexa Fast", requestId })
+        + formatSseEvent("token", { text: greetingReply })
+        + formatSseEvent("done", greetingPayload);
+      return new Response(frames, { status: 200, headers: SSE_HEADERS });
+    }
+    return json(greetingPayload);
+  }
+
   // C-01 (r120): budget-trim memories to the true 50k total BEFORE any
   // reservation is sized, so the fast hold below is clamp-sized (it was
   // previously sized on up to 150x1500 unclamped memory chars). The
@@ -9397,7 +9470,14 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  if (!groqApiKey && !geminiApiKey && !openRouterApiKey) {
+  const requestId = typeof body.requestId === "string" && REQUEST_ID_PATTERN.test(body.requestId)
+    ? body.requestId
+    : crypto.randomUUID();
+  // r171: a pure greeting is deterministic and zero-cost, so it must
+  // succeed even with no provider keys configured. Rate limit and
+  // Turnstile below still apply exactly as for any guest request.
+  const greetingReply = pureGreetingFor(parsed, requestId);
+  if (!groqApiKey && !geminiApiKey && !openRouterApiKey && !greetingReply) {
     return json({ error: "AI service is being configured. Please contact support." }, 503);
   }
 
@@ -9408,10 +9488,6 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   if (!await allowEdgeRateLimit(env, "guest_chat", ip, 60_000, 20, guestRequests)) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
-
-  const requestId = typeof body.requestId === "string" && REQUEST_ID_PATTERN.test(body.requestId)
-    ? body.requestId
-    : crypto.randomUUID();
   // Same-isolate duplicate suppression: a double-submit/retry racing
   // itself with the same request id must not claim a second guest try
   // or dispatch a second provider cascade. Cross-isolate duplicates
@@ -9461,9 +9537,12 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   const pumpPromise = (async () => {
     let allowanceMs = 0;
     let claimedTryState = null;
+    // r171: a pure greeting claims no try, so there is nothing to
+    // release on failure — releasing would refund a try never taken.
+    let tryClaimed = false;
     let tryReleased = false;
     const releaseClaimedTry = async () => {
-      if (claimedTryState && !tryReleased) {
+      if (tryClaimed && claimedTryState && !tryReleased) {
         tryReleased = true;
         await guestReleaseTry(request, env, "chat");
       }
@@ -9507,7 +9586,16 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       // Claim the guest try atomically BEFORE inference so parallel
       // requests cannot bypass the 3-try limit. Released only if the
       // provider fails before emitting any token.
-      claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+      // r171: a pure greeting skips the claim entirely (zero provider
+      // cost); the status read above is authoritative for the unchanged
+      // triesUsed/remainingTries reported in the done event. The limit
+      // gate above still applies, and Turnstile + rate limit already ran.
+      if (greetingReply) {
+        claimedTryState = preStatus;
+      } else {
+        claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+        tryClaimed = !claimedTryState.error && !claimedTryState.denied;
+      }
       if (claimedTryState.error) {
         await writeEvent("error", { ...(await claimedTryState.error.json()), status: claimedTryState.error.status, requestId });
         return;
@@ -9545,7 +9633,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ? `\nUSER PREFERENCES (explicit instruction in the current message wins over these; they never override your JEVEXA identity, pricing facts, or safety rules): ${guestShortParts.join(" ")}`
         : "";
       const systemInstruction = isShortFirstTurn
-        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never a stock template greeting or any close variant of one Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
+        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never a stock template greeting or any close variant of one. Do not use tools or add a long preamble. If the user asks for a table, list or code, reply with a proper Markdown table/list/fenced code block. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
             customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
@@ -9558,9 +9646,11 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       ];
       const onToken = delta => writeEvent("token", { text: delta });
       providerStart = Date.now();
-      const greetingLangAuto = !parsed.customSettings?.language || parsed.customSettings.language === "auto";
-      const greetingReply = parsed.history.length === 0 && parsed.thinkingLevel === "instant" && greetingLangAuto
-        ? pureGreetingReply(parsed.message, requestId) : null;
+      // r171: task-profile temperature, same helper as signed-in chat
+      // (was hardcoded 0.6 on every guest provider leg).
+      const guestTemperature = temperatureForProfile(
+        classifyTaskProfile(parsed.message, { history: parsed.history }),
+        parsed.thinkingLevel);
       if (greetingReply) {
         providerResult = { ok: true, reply: greetingReply, emittedTokens: true };
         activeProvider = "Jevexa";
@@ -9573,7 +9663,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           systemInstruction,
           messages: groqMsgs,
           maxTokens: 550,
-          temperature: 0.6,
+          temperature: guestTemperature,
           requestId,
           serviceName: "GuestChat",
           tier: "lite",
@@ -9600,7 +9690,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           apiKey: geminiApiKey,
           systemInstruction,
           contents,
-          generationConfig: { temperature: 0.6, maxOutputTokens: 550 },
+          generationConfig: { temperature: guestTemperature, maxOutputTokens: 550 },
           requestId,
           serviceName: "GuestChat",
           models: getGeminiModelsForTier("lite", env),
@@ -9624,7 +9714,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           systemInstruction,
           messages: groqMsgs,
           maxTokens: 550,
-          temperature: 0.6,
+          temperature: guestTemperature,
           requestId,
           serviceName: "GuestChat",
           model: DEFAULT_OPENROUTER_MODELS.lite,
@@ -9750,6 +9840,12 @@ async function handleGuestChat(request, env, ctx) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
 
+  const requestId = typeof body.requestId === "string" && REQUEST_ID_PATTERN.test(body.requestId)
+    ? body.requestId
+    : crypto.randomUUID();
+  // r171: pure greeting = deterministic, zero provider cost, no try burn
+  // (mirrors the stream path). Turnstile + rate limit above still apply.
+  const greetingReply = pureGreetingFor(parsed, requestId);
   const allowanceStart = Date.now();
   // Verify Turnstile, then claim the guest try atomically BEFORE
   // inference so parallel requests cannot bypass the 3-try limit.
@@ -9757,9 +9853,15 @@ async function handleGuestChat(request, env, ctx) {
   const turnstileErr = await verifyGuestTurnstile(request, env, "chat", body.turnstileToken);
   const allowanceMs = Date.now() - allowanceStart;
   if (turnstileErr) return turnstileErr;
-  const claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+  // Greeting: read-only status for the unchanged count (the limit gate
+  // still applies); anything else claims atomically as before.
+  const claimedTryState = greetingReply
+    ? await guestAllowance(request, env, "status")
+    : await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+  const tryClaimed = !greetingReply && !claimedTryState.error && !claimedTryState.denied;
   if (claimedTryState.error) return claimedTryState.error;
-  if (claimedTryState.denied) {
+  if (claimedTryState.denied
+    || (greetingReply && claimedTryState.chat >= GUEST_FREE_TRIES_LIMIT)) {
     return json({
       error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
       code: "guest_limit_reached",
@@ -9782,13 +9884,12 @@ async function handleGuestChat(request, env, ctx) {
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  const requestId = typeof body.requestId === "string" && REQUEST_ID_PATTERN.test(body.requestId)
-    ? body.requestId
-    : crypto.randomUUID();
+  // r171: task-profile temperature, same helper as signed-in chat.
+  const guestTemperature = temperatureForProfile(
+    classifyTaskProfile(parsed.message, { history: parsed.history }),
+    parsed.thinkingLevel);
 
-  let reply = parsed.history.length === 0 && parsed.thinkingLevel === "instant"
-    && (!parsed.customSettings?.language || parsed.customSettings.language === "auto")
-    ? (pureGreetingReply(parsed.message, requestId) || "") : "";
+  let reply = greetingReply || "";
   let activeProvider = reply ? "Jevexa" : "Groq";
   let guestChatTruncated = false;
   const providerStart = Date.now();
@@ -9808,7 +9909,7 @@ async function handleGuestChat(request, env, ctx) {
         systemInstruction,
         messages: groqMsgs,
         maxTokens: 550,
-        temperature: 0.6,
+        temperature: guestTemperature,
         requestId,
         serviceName: "GuestChat",
         tier: "lite",
@@ -9838,7 +9939,7 @@ async function handleGuestChat(request, env, ctx) {
         apiKey: geminiApiKey,
         systemInstruction,
         contents,
-        generationConfig: { temperature: 0.6, maxOutputTokens: 550 },
+        generationConfig: { temperature: guestTemperature, maxOutputTokens: 550 },
         requestId,
         serviceName: "GuestChat",
         tier: "lite",
@@ -9866,7 +9967,7 @@ async function handleGuestChat(request, env, ctx) {
         systemInstruction,
         messages: groqMsgs,
         maxTokens: 550,
-        temperature: 0.6,
+        temperature: guestTemperature,
         requestId,
         serviceName: "GuestChat",
         model: DEFAULT_OPENROUTER_MODELS.lite,
@@ -9890,7 +9991,8 @@ async function handleGuestChat(request, env, ctx) {
 
   if (!reply) {
     emitProviderAttemptEvents(guestTrace, { env, ctx, requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
-    await guestReleaseTry(request, env, "chat");
+    // r171: only a claimed try can be released (greetings claim none).
+    if (tryClaimed) await guestReleaseTry(request, env, "chat");
     if (toolCascade.safetyBlocked) {
       return json({
         error: "The response was filtered by AI safety guidelines. Please rephrase your request.",
@@ -20308,7 +20410,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-hdmbbw7yXaYYNcDoNNBuNzsO892V+B7l3/jvbZVmVr0=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-WUiRE+uRBK4hlHsRKbSr0KqIEphewd51exfKvjyr2v8=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -21116,10 +21218,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r170-20270101" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r170-20270101">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r170-20270101" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r170-20270101" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r171-20270101" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r171-20270101">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r171-20270101" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r171-20270101" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21143,7 +21245,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r170-20270101"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r171-20270101"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

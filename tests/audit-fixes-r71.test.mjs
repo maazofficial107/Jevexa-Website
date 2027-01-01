@@ -100,6 +100,6 @@ test('r71: boost/checkout unready state is honest, not "coming soon"', () => {
 });
 
 test('r71: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r167-20270101"/);
-  assert.match(read('index.html'), /r167-20270101/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r168-20270101"/);
+  assert.match(read('index.html'), /r168-20270101/);
 });

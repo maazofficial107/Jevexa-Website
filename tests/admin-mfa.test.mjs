@@ -631,5 +631,5 @@ test("admin MFA asset cache-bust r104 wired through build", () => {
   const build = fs.readFileSync(new URL("../scripts/build-assets.mjs", import.meta.url), "utf8");
   assert.match(admin, /admin-mfa\.min\.js\?v=r104-20261228/);
   assert.match(build, /ADMIN_MFA_ASSET_VERSION = "r104-20261228"/);
-  assert.match(build, /ASSET_VERSION = "r167-20270101"/);
+  assert.match(build, /ASSET_VERSION = "r168-20270101"/);
 });

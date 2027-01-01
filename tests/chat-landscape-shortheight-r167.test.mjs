@@ -15,7 +15,7 @@ const credits = read("credits.js");
 const build = read("scripts/build-assets.mjs");
 
 test("r167 landscape: main pinned to column 1, resizer hidden, drawer shown", () => {
-  const i = css.lastIndexOf("@media(orientation:landscape) and (max-height:500px) and (pointer:coarse)");
+  const i = css.indexOf("@media(orientation:landscape) and (max-height:500px) and (pointer:coarse)", css.indexOf("r167 live DevTools"));
   assert.notEqual(i, -1, "landscape coarse-pointer block exists");
   const block = css.slice(i);
   assert.match(block, /\.chat-main\{[^}]*grid-column:1\/-1/, "main must span the single column");
@@ -49,5 +49,5 @@ test("r167 plus menu: JS clamps menu inside visual viewport on open/resize", () 
 });
 
 test("r167 asset version bumped so fixed CSS/JS cannot be served stale", () => {
-  assert.match(build, /ASSET_VERSION = "r167-20270101"/);
+  assert.match(build, /ASSET_VERSION = "r168-20270101"/);
 });

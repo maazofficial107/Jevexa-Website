@@ -4120,15 +4120,21 @@
         const sidebar = document.getElementById('chatSidebar');
         const chatbotWin = document.getElementById('chatbotWindow');
 
+        // r166 QA: drawer layout = portrait phone OR landscape phone
+        // (coarse pointer, short height) — matches the S4 CSS, else the
+        // landscape drawer could never open.
+        const isDrawerLayout = () => window.innerWidth <= 767
+            || Boolean(window.matchMedia
+                && window.matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)').matches);
         const syncDrawerA11y = (isOpen) => {
             toggleBtn?.setAttribute('aria-expanded', String(!!isOpen));
             if (sidebar) {
-                if (window.innerWidth <= 767 && !isOpen) sidebar.setAttribute('inert', '');
+                if (isDrawerLayout() && !isOpen) sidebar.setAttribute('inert', '');
                 else sidebar.removeAttribute('inert');
             }
         };
         const toggleSidebar = () => {
-            if (window.innerWidth <= 767) {
+            if (isDrawerLayout()) {
                 const isOpen = sidebar?.classList.toggle('open') || false;
                 chatbotWin?.classList.toggle('chat-history-open', isOpen);
                 syncDrawerA11y(isOpen);
@@ -4137,7 +4143,7 @@
         };
 
         const closeSidebar = (restoreFocus = false) => {
-            if (window.innerWidth <= 767) {
+            if (isDrawerLayout()) {
                 sidebar?.classList.remove('open');
                 chatbotWin?.classList.remove('chat-history-open');
                 syncDrawerA11y(false);
@@ -4153,7 +4159,7 @@
             if (resizeFrame) return;
             resizeFrame = window.requestAnimationFrame(() => {
                 resizeFrame = 0;
-                if (window.innerWidth > 767) {
+                if (!isDrawerLayout()) {
                     sidebar?.classList.remove('open');
                     chatbotWin?.classList.remove('chat-history-open');
                     syncDrawerA11y(false);
@@ -4165,7 +4171,7 @@
         // falling through to the composer (which opened the keyboard).
         // Capture-phase pointerdown + preventDefault stops focus.
         chatbotWin?.addEventListener('pointerdown', (e) => {
-            if (window.innerWidth <= 767 && chatbotWin?.classList.contains('chat-history-open')) {
+            if (isDrawerLayout() && chatbotWin?.classList.contains('chat-history-open')) {
                 if (!sidebar?.contains(e.target) && !toggleBtn?.contains(e.target)) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -4174,7 +4180,7 @@
             }
         }, { capture: true });
         bindSafe(chatbotWin, 'click', (e) => {
-            if (window.innerWidth <= 767 && chatbotWin?.classList.contains('chat-history-open')) {
+            if (isDrawerLayout() && chatbotWin?.classList.contains('chat-history-open')) {
                 if (e.target === chatbotWin || (!sidebar?.contains(e.target) && !toggleBtn?.contains(e.target))) {
                     closeSidebar();
                 }
@@ -9183,7 +9189,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r165-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r166-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

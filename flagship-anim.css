@@ -1252,3 +1252,87 @@ html[data-jevexa-theme="light"] .jv16-chip{color:#1c1830}
 .jv16-hero .hero-subtitle{font-size:16.5px;line-height:1.6;color:var(--text-muted,#a3a3a3);max-width:600px;min-height:0}
 
 @media(max-width:960px){.flagship-trust-strip{margin-top:72px}}
+
+/* ===== r174: hero fits first screen like demo + clean colourful pricing ===== */
+body .jv16-hero{padding:92px 24px 26px!important;max-width:none}
+body .jv16-wrap{max-width:1320px;gap:40px}
+body .jv16-hero .jv16-title{font-size:clamp(34px,3.4vw,46px)!important;line-height:1.08;margin:13px 0 10px}
+body .jv16-hero .hero-subtitle{font-size:15.5px;line-height:1.55;margin-bottom:0}
+body .jv16-svc-label{margin:15px 0 9px}
+body .jv16-chips{gap:8px}
+body .jv16-chip{font-size:13px;padding:7px 14px 7px 7px}
+body .jv16-chip i{width:24px;height:24px}
+body .jv16-ctas{margin-top:18px}
+body .jv16-micro{margin-top:11px;font-size:13px}
+body .jv16-panel{max-height:505px}
+body .jv16-body{padding:18px 20px 14px}
+body .jv16-svc{margin-bottom:13px}
+body .jv16-tile{width:44px;height:44px}
+body .jv16-bubble{padding:13px 16px;font-size:15px;margin-bottom:12px}
+body .jv16-ai{height:168px;min-height:168px}
+@media(max-width:960px){body .jv16-hero{padding:88px 18px 24px!important}body .jv16-panel{max-height:none}}
+
+/* r174 pricing clean colourful */
+/* pricing: clean, colourful, shorter */
+.price-card{--pc:#8b6cff;position:relative;padding:24px 22px!important;border-radius:22px!important;
+  border:1.5px solid color-mix(in srgb,var(--pc) 55%,transparent)!important;
+  background:color-mix(in srgb,var(--pc) 10%,#171717)!important;
+  display:flex;flex-direction:column;box-shadow:0 18px 44px rgba(0,0,0,.35)}
+.price-card[data-pricing-plan="free"]{--pc:#34d399}
+.price-card[data-pricing-plan="starter"]{--pc:#38bdf8}
+.price-card[data-pricing-plan="pro"]{--pc:#ec4899}
+.price-card[data-pricing-plan="business"]{--pc:#f59e0b}
+.price-card[data-pricing-plan="ultra"]{--pc:#a78bfa}
+.price-card .price-header h3{color:var(--pc);font-size:21px;margin-bottom:4px}
+.price-card .price-desc{font-size:13px;line-height:1.45;min-height:0}
+.price-card .price-amount{margin:12px 0 4px}
+.price-card .price-amount .amount{font-size:38px;font-weight:800;color:#fff}
+.price-card .discount-tag{font-size:11.5px;line-height:1.45;padding:7px 10px;border-radius:10px;
+  background:color-mix(in srgb,var(--pc) 16%,transparent);color:#e9e4ff;margin:8px 0 4px}
+.price-card .price-features{margin:12px 0 18px;display:grid;gap:8px}
+.price-card .price-features li{font-size:13.5px;line-height:1.45;padding:0;color:#e6e2f5}
+.price-card .price-features li i{color:var(--pc);margin-right:7px}
+.price-card .price-features li.disabled{opacity:.55;font-size:12.5px}
+.price-card .btn{margin-top:auto;width:100%;justify-content:center;padding:13px 16px;border-radius:13px;
+  font-weight:700;border:1.5px solid var(--pc)!important;color:#fff!important;
+  background:color-mix(in srgb,var(--pc) 42%,#171717)!important}
+.price-card.popular{box-shadow:0 0 0 1px var(--pc),0 24px 60px color-mix(in srgb,var(--pc) 35%,transparent)}
+html[data-jevexa-theme="light"] .price-card .price-amount .amount{color:#17132b}
+html[data-jevexa-theme="light"] .price-card .price-features li{color:#2c2745}
+html[data-jevexa-theme="light"] .price-card .discount-tag{color:#2c2745}
+/* r174 pricing-card (pricing.html) colourful compact */
+.pricing-card{--pc:#8b6cff;padding:24px 22px!important;border-radius:22px!important;
+  border:1.5px solid color-mix(in srgb,var(--pc) 55%,transparent)!important;
+  background:color-mix(in srgb,var(--pc) 10%,#171717)!important}
+.pricing-card[data-plan-card="free"]{--pc:#34d399}
+.pricing-card[data-plan-card="lite"]{--pc:#38bdf8}
+.pricing-card[data-plan-card="pro"]{--pc:#ec4899}
+.pricing-card[data-plan-card="max"]{--pc:#f59e0b}
+.pricing-card[data-plan-card="ultra"]{--pc:#a78bfa}
+.pricing-card .pricing-header h3{color:var(--pc);font-size:21px;margin-bottom:4px}
+.pricing-card .pricing-header p{font-size:13px;line-height:1.45}
+.pricing-card .pricing-price{margin:12px 0 4px}
+.pricing-card .pricing-price .amount{font-size:38px;font-weight:800;color:#fff}
+.pricing-card .annual-note{font-size:12px;padding:7px 10px;border-radius:10px;text-align:center;
+  background:color-mix(in srgb,var(--pc) 16%,transparent);color:#e9e4ff;margin:8px 0 4px}
+.pricing-card .annual-price-static{font-size:11.5px;line-height:1.45;color:#b9b3d6;margin:6px 0 0}
+.pricing-card .pricing-features{margin:12px 0 18px;display:grid;gap:8px}
+.pricing-card .pricing-features li{font-size:13.5px;line-height:1.45;color:#e6e2f5}
+.pricing-card .pricing-features li i{color:var(--pc);margin-right:7px}
+.pricing-card .pricing-features li.disabled{opacity:.55;font-size:12.5px}
+.pricing-card .btn{margin-top:auto;width:100%;justify-content:center;padding:13px 16px;border-radius:13px;
+  font-weight:700;border:1.5px solid var(--pc)!important;color:#fff!important;
+  background:color-mix(in srgb,var(--pc) 42%,#171717)!important}
+.pricing-card.pricing-featured{box-shadow:0 0 0 1px var(--pc),0 24px 60px color-mix(in srgb,var(--pc) 35%,transparent)}
+html[data-jevexa-theme="light"] .pricing-card .pricing-price .amount{color:#17132b}
+html[data-jevexa-theme="light"] .pricing-card .pricing-features li{color:#2c2745}
+body .pricing-card .pricing-header h3,body .price-card .price-header h3{color:var(--pc)!important}
+body .pricing-card .pricing-price .amount,body .price-card .price-amount .amount{color:#fff!important}
+html[data-jevexa-theme="light"] body .pricing-card .pricing-price .amount,
+html[data-jevexa-theme="light"] body .price-card .price-amount .amount{color:#17132b!important}
+
+@media(min-width:1025px) and (max-height:780px){body .hero-stage-telemetry{display:none}}
+
+@media(min-width:1025px){body .flagship-trust-strip{max-width:min(980px,calc(100% - 200px));margin-left:auto;margin-right:auto}}
+@media(min-width:1025px){body .flagship-trust-strip{width:min(980px,calc(100% - 360px))!important;max-width:min(980px,calc(100% - 360px))!important;margin-left:auto!important;margin-right:auto!important}}
+@media(max-width:1024px){body .flagship-trust-strip{width:calc(100% - 84px)!important;max-width:calc(100% - 84px)!important;margin-left:12px!important;margin-right:auto!important}}

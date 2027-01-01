@@ -5045,3 +5045,82 @@ body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
 #chatbotWindow .chatbot-header{position:relative;z-index:36}
 #chatbotWindow .studio-route{white-space:normal;overflow:visible;text-overflow:clip}
 @media(min-width:768px){#chatbotWindow .studio-route{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+
+/* ===== r171 deep-check fix loop (Playwright matrix 2027-01-01) =====
+   1) Short user bubble wrapped mid-word ("Hell/o", ~61px): the bubble's
+      max-width:82% resolved against the shrink-to-fit .msg-user-col,
+      whose width was set by the 74px icon-actions row, and
+      overflow-wrap:anywhere let fit-content collapse into the word.
+      The column now spans the message row, so 82% means 82% of the
+      conversation column; break-word only breaks a word that cannot
+      fit the cap (long URLs), never a short message.
+   2) Guest Sign-in pill overlapped the first bubble on mobile: the
+      bundle's height:auto!important collapsed the r169 in-flow header
+      band to ~5px while the absolute controls stayed at y6-52. The
+      band height is restored with !important; messages start below it
+      and scroll under its opaque background, never under the pill.
+   3) 360px compose New Chat overlapped the model selector by 7px:
+      New Chat moves closer to the pill and the model label truncates.
+   4) Dock/message/disclaimer right edges drifted (+12 landscape,
+      -4 short, +2 at 412): fixed margin-inline/max-width overrides and
+      the messages scrollbar gutter shifted each row differently. One
+      column width, auto margins, stable both-edges gutter.
+   13) Desktop meta nowrap could ellipsize exact credits: wrap always. */
+#chatbotWindow .message.user .msg-user-col{width:100%;max-width:100%}
+#chatbotWindow .message.user.is-editing .msg-user-col{
+ width:min(88%,720px);max-width:min(88%,720px);margin-left:auto}
+#chatbotWindow .message.user .msg-content{
+ width:fit-content;max-width:min(82%,100%);
+ overflow-wrap:break-word;word-break:normal}
+@media(max-width:767px){
+ #chatbotWindow .message.user .msg-content{max-width:min(84%,100%)}
+ #chatbotWindow .chatbot-header{flex:none;
+  min-height:calc(56px + env(safe-area-inset-top))!important;
+  height:calc(56px + env(safe-area-inset-top))!important}
+ #chatbotWindow .chat-messages{padding-top:16px;scroll-padding-top:16px}
+ /* Guest: pill (right:12) + New Chat + model share one row, no overlap. */
+ #chatbotWindow:has(#chatSignInPrompt:not([hidden])) .chat-new-top-btn{right:92px}
+ #chatbotWindow:has(#chatSignInPrompt:not([hidden])) .chat-model-top-btn{
+  max-width:calc(100vw - 196px)}
+ #chatbotWindow:not(:has(#chatSignInPrompt:not([hidden]))) .chat-model-top-btn{
+  max-width:calc(100vw - 124px)}
+}
+/* Model selector must sit above the restored opaque header band
+   (z36); it was z30 and the band hid it on mobile. */
+#chatbotWindow .chat-model-top-btn{z-index:40}
+#chatbotWindow .chat-model-top-btn .chat-model-top-label{
+ min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chatbotWindow .chat-model-top-btn svg{flex:none}
+/* Landscape phones: header is already in-flow (48px), so the desktop
+   84px floating-controls padding double-counted the band. */
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ #chatbotWindow .chat-messages{padding-top:16px;scroll-padding-top:16px}
+}
+/* Short desktop windows: 60px opaque band + 8px breathing room. */
+@media(min-width:768px) and (max-height:500px){
+ #chatbotWindow .chat-messages{padding-top:68px;scroll-padding-top:68px}
+}
+/* One column: dock, guest prompt, credit notice and disclaimer derive
+   from --jv-col exactly like the message rows, centred the same way. */
+#chatbotWindow :is(.chat-composer-dock,.chat-signin-prompt,.chat-disclaimer,.chat-credit-notice){
+ width:var(--jv-col)!important;max-width:var(--jv-col)!important;
+ margin-inline:auto!important;align-self:center;box-sizing:border-box}
+#chatbotWindow .chat-messages{scrollbar-gutter:stable both-edges}
+/* --jv-col's % resolved against different boxes (messages content box,
+   narrowed by the scrollbar gutter, vs the main column), so the row
+   and dock widths differed by the gutter width on classic-scrollbar
+   desktops. cqw resolves against .chat-main for every consumer. */
+@supports(container-type:inline-size){
+ #chatbotWindow .chat-main{container-type:inline-size}
+ #chatbotWindow{--jv-col:min(800px,calc(100cqw - 32px))}
+ @media(max-width:767px){#chatbotWindow{--jv-col:calc(100cqw - 16px)}}
+}
+/* Empty-state mobile prompt had margin-inline:12px/width:auto from the
+   r83 stack rule (higher :has specificity) — same column as the dock. */
+@media(max-width:767px){
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-signin-prompt{
+  margin-inline:auto!important;width:var(--jv-col)!important;
+  max-width:var(--jv-col)!important}
+}
+/* Meta wraps on desktop too: exact credits are never ellipsized. */
+#chatbotWindow .studio-route{white-space:normal;overflow:visible;text-overflow:clip}

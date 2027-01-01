@@ -637,8 +637,11 @@
         // "⚡ 11,810"), used credits once under each reply. The footer
         // status stays a short transient line only — no duplication.
         const engine = getActiveEngineLabel(tier);
+        // r171: guest tries are shown ONCE — the meta line under the
+        // reply (or the prompt row before the first message). The
+        // composer status stays neutral, exactly like signed-in.
         if (!activeAuthUserId) {
-            return engine + '   ' + Math.max(0, GUEST_CHAT_MAX_TRIES - getGuestChatTriesUsed()) + ' guest tries left';
+            return `${engine}   Ready`;
         }
         const enginePrefix = (webSearch && isWebSearchAllowed()) ? `${engine} (Web Search)` : engine;
         return `${enginePrefix}   Ready`;
@@ -2766,6 +2769,8 @@
         renderChatHistory();
         updateChatHeaderTitle('Jevexa AI');
         setStatus(formatMinimalStatus());
+        // r171: fresh chat = count returns to the prompt row (single source).
+        if (!activeAuthUserId) renderGuestChatIndicator();
         restoreChatDraft(undefined, true);
         if (input && !input.value.trim()) {
             input.style.height = '';
@@ -7589,9 +7594,17 @@
         const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - used);
         if (promptText) {
             promptText.title = 'Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.';
-            promptText.textContent = rem > 0
-                ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left`
-                : 'Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits';
+            // r171: the count lives in ONE place. Before the first
+            // message it is this prompt row; once the conversation has
+            // started the meta line under the latest reply carries it,
+            // so the prompt row keeps only the sign-in prompt text.
+            const conversationStarted = conversation.some(m => m?.role === 'user' || m?.role === 'assistant')
+                || document.getElementById('chatEmptyState')?.hidden === true;
+            promptText.textContent = conversationStarted
+                ? 'Free preview'
+                : rem > 0
+                    ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left`
+                    : 'Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits';
         }
     }
 
@@ -8265,7 +8278,9 @@
                 } else {
                     appendMessage(replyText, false, conversation.length - 1, botMeta);
                 }
-                setStatus(guestNote);
+                // r171: count shows once, in the meta line above; the
+                // composer status is neutral like signed-in.
+                setStatus(formatMinimalStatus({ tier: 'lite' }));
                 playCompletionChime();
                 if (chatCustomSettings.voiceAutoPlay && replyText) speakTextAloud(replyText, null, conversation.length - 1);
             } catch (err) {
@@ -8491,7 +8506,18 @@
             // The Worker enforces authoritative atomic credit reservation on /api/chat.
             const minRequiredFallback = isImageRequest ? imageQualityOption(imageRequestQuality).credits : 0.1;
             const cachedBalance = getCachedRemainingCredits();
-            if (Number.isFinite(cachedBalance) && cachedBalance < minRequiredFallback) {
+            // r171: a first-turn Instant pure greeting is deterministic
+            // and zero-credit on the server, so a zero cached balance
+            // must not block it here. Mirror of the server gate; if this
+            // ever drifts wider, the server reserve still decides.
+            const isPureGreeting = selectedTier === 'lite'
+                && preferences.thinkingLevel === 'instant'
+                && !effectiveWebSearch
+                && chatAttachments.length === 0
+                && historyForApi.length === 0
+                && (!chatPayload.customSettings?.language || chatPayload.customSettings.language === 'auto')
+                && /^(hi+|hello+|hey+|hola|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|سلام)[!.\s]*$/i.test(text.trim());
+            if (!isPureGreeting && Number.isFinite(cachedBalance) && cachedBalance < minRequiredFallback) {
                 removeTyping();
                 removeImageProgressCard();
                 const requiredPlanName = currentPlanKnown && currentUserPlan === 'free' ? 'Lite' : 'Pro';
@@ -9202,7 +9228,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r170-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r171-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

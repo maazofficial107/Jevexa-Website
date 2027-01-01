@@ -1643,8 +1643,8 @@
                 script.onerror = () => { script.remove(); reject(new Error(src)); };
                 document.head.appendChild(script);
             });
-            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r167-20270101')
-                .catch(() => loadScript('/webhooks.js?v=r167-20270101'))
+            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r168-20270101')
+                .catch(() => loadScript('/webhooks.js?v=r168-20270101'))
                 .catch(() => {
                     webhooksLoadPromise = null;
                     delete mount.dataset.whLoading;

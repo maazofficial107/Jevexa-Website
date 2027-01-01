@@ -131,8 +131,13 @@
                         revealEl(el); io.unobserve(el);
                     }
                 });
+                let sweepTick = false;
+                const sweepThrottled = () => {
+                    if (sweepTick) return; sweepTick = true;
+                    requestAnimationFrame(() => { sweepTick = false; sweep(); });
+                };
                 window.addEventListener('hashchange', sweep);
-                window.addEventListener('scroll', sweep, { passive: true });
+                window.addEventListener('scroll', sweepThrottled, { passive: true });
                 window.setTimeout(() => {
                     pending.forEach((el) => {
                         if (el.classList.contains('px-reveal-pending')) {

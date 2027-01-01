@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r172-20270101" fetchpriority="high">
+    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r173-20270102" fetchpriority="high">
 
     <title>JEVEXA | AI Automation Tools &amp; Workflow Studio</title>
 
@@ -97,10 +97,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r172-20270101">
-    <link rel="stylesheet" href="/assets/icons.min.css?v=r172-20270101" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r172-20270101"></noscript>
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r172-20270101">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r173-20270102">
+    <link rel="stylesheet" href="/assets/icons.min.css?v=r173-20270102" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r173-20270102"></noscript>
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r173-20270102">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
 </head>
 
@@ -228,196 +228,30 @@
 
     <!-- Hero -->
 
-    <section id="home" class="hero flagship-hero">
-
-        <div class="hero-glow"></div>
-        <div class="hero-grid-lines" aria-hidden="true"></div>
-        <div class="hero-ambient-aurora" aria-hidden="true"></div>
-        <div class="jv-aurora-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
-
-        <div class="hero-content">
-
-            <div class="hero-badge">
-
-                <span class="badge-pulse"></span>
-
-                <span class="hero-badge-total"><i class="fas fa-bolt" aria-hidden="true"></i> 10 AI Tools</span>
-
-                <span class="hero-badge-sep" aria-hidden="true">•</span>
-
-                <span class="hero-badge-split">6 Guest Open + 4 Free Sign-In</span>
-
-            </div>
-
-            <h1 class="hero-title" dir="auto">
-
-                One Platform. <br>
-
-                <span class="gradient-text">Endless Possibilities.</span>
-
-            </h1>
-
-            <p class="hero-subtitle">
-                One AI automation workspace — content, social, OCR, analytics and data tools for businesses, teams and creators.
-                <span class="hero-sub-static">Draft, organise and automate — no coding required.</span>
-            </p>
-
-            <div class="hero-ctas">
-
-                <a href="#features" class="btn btn-primary btn-magnetic" data-hero-primary-cta>
-
-                    <span data-hero-primary-label>Try 6 Free Tools — No Sign-up</span>
-
-                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
-
-                </a>
-
-                <a href="/tools/ai-chatbot" class="btn btn-secondary btn-hero-explore" data-hero-chatbot-cta>
-
-                    <span>Open AI Chatbot</span>
-
-                    <i class="fas fa-comments" aria-hidden="true"></i>
-
-                </a>
-
-                <a href="/signup" class="btn btn-secondary btn-hero-explore" data-auth-action="signup">
-
-                    <span>Sign Up Free — 100 Credits</span>
-
-                    <i class="fas fa-rocket" aria-hidden="true"></i>
-
-                </a>
-
-            </div>
-            <!-- Quick Workspace Launcher moved into #features (single unified tool directory) -->
-            <div class="flagship-preview glass jv-wallet" data-jv-reveal aria-label="JEVEXA credit wallet">
-                <div class="jv-wallet-head">
-                    <div>
-                        <p class="flagship-preview-title">One <span class="gradient-text">Credit Wallet.</span></p>
-                        <p class="flagship-preview-sub">Every workspace draws from the same balance. Boost top-ups add balance only — your plan decides which engines and features are unlocked.</p>
-                    </div>
-                    <div class="jv-wallet-ring" aria-hidden="true"><span class="jv-wallet-ring-num">1</span><span class="jv-wallet-ring-label">balance for<br>every tool</span></div>
-                </div>
-                <p class="jv-wallet-summary">Paid plans go up to <strong>15,000 credits/month</strong> — full plan detail is on the <a href="/pricing">Pricing page</a>.</p>
-                <div class="jv-wallet-foot">
-                    <span><i class="fas fa-bolt" aria-hidden="true"></i> Transparent per-run credit receipts</span>
-                    <span><i class="fas fa-lock-open" aria-hidden="true"></i> Paid credits reset monthly, annual included</span>
-                    <a class="jv-wallet-cta" href="/pricing">See plans <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
-                </div>
-            </div>
-
-            <div class="jv-hero-flow" aria-label="How JEVEXA automation flows between tools">
-                <svg class="jv-flow-svg" viewBox="0 0 640 92" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                    <path class="jv-flow-line" d="M70 46 C 170 10, 230 82, 320 46 S 500 10, 570 46" fill="none"/>
-                    <circle class="jv-flow-pulse" r="5"><animateMotion dur="5s" repeatCount="indefinite" path="M70 46 C 170 10, 230 82, 320 46 S 500 10, 570 46"/></circle>
-                    <circle class="jv-flow-pulse jv-flow-pulse-late" r="4"><animateMotion dur="5s" begin="-2.5s" repeatCount="indefinite" path="M70 46 C 170 10, 230 82, 320 46 S 500 10, 570 46"/></circle>
-                </svg>
-                <ol class="jv-flow-nodes">
-                    <li class="jv-flow-node"><i class="fas fa-bolt" aria-hidden="true"></i><span>Trigger</span></li>
-                    <li class="jv-flow-node"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>AI Tool</span></li>
-                    <li class="jv-flow-node"><i class="fas fa-diagram-project" aria-hidden="true"></i><span>Workflow</span></li>
-                    <li class="jv-flow-node"><i class="fas fa-address-book" aria-hidden="true"></i><span>CRM / Email</span></li>
-                </ol>
-            </div>
-            <div class="hero-stats">
-
-                <div class="stat glass">
-
-                    <span class="stat-number" data-count="3">3</span>
-
-                    <span class="stat-label">Free Guest Tries — AI Chat &amp; Content</span>
-
-                </div>
-
-                <div class="stat glass">
-
-                    <span class="stat-number" data-count="20">20</span>
-
-                    <span class="stat-label">% Annual Plan Saving</span>
-
-                </div>
-
-                <div class="stat glass">
-
-                    <span class="stat-number" data-count="24">24</span>
-
-                    <span class="stat-label">Hour Email Support Response (Mon–Sat)</span>
-                </div>
-
-            </div>
-
-        </div>
-
-        <div class="hero-visual">
-
-            <div class="ai-core-container">
-
-                <div class="hero-stage-backdrop" aria-hidden="true"></div>
-
-                <div class="hero-feature-stage" id="heroFeatureOrbit" aria-label="JEVEXA Studio features">
-                    <article class="hero-orbit-card" data-hero-feature-card aria-label="Social Media Assistant: Guest Open">
-                        <i class="fas fa-comments" aria-hidden="true"></i>
-                        <span class="hero-orbit-copy">
-                            <strong class="hero-orbit-title">Social Media Assistant</strong>
-                            <span class="hero-orbit-state">Guest Open</span>
-                        </span>
-                    </article>
-                    <article class="hero-orbit-card" data-hero-feature-card aria-label="Mini CRM: Free Sign-In">
-                        <i class="fas fa-file-lines" aria-hidden="true"></i>
-                        <span class="hero-orbit-copy">
-                            <strong class="hero-orbit-title">Mini CRM</strong>
-                            <span class="hero-orbit-state is-signin">Free Sign-In</span>
-                        </span>
-                    </article>
-                    <article class="hero-orbit-card" data-hero-feature-card aria-label="Content Generation: Guest Open">
-                        <i class="fas fa-diagram-project" aria-hidden="true"></i>
-                        <span class="hero-orbit-copy">
-                            <strong class="hero-orbit-title">Content Generation</strong>
-                            <span class="hero-orbit-state">Guest Open</span>
-                        </span>
-                    </article>
-                </div>
-
-                <!-- Main Orb -->
-
-                <div class="ai-orb">
-
-                    <div class="orb-glow-outer"></div>
-
-                    <div class="orb-orbit orbit-1"></div>
-
-                    <div class="orb-orbit orbit-2"></div>
-
-                    <div class="orb-orbit orbit-3"></div>
-
-                    <div class="orb-orbit orb-telemetry" aria-hidden="true"></div>
-
-                    <div class="orb-sphere">
-
-                        <div class="sphere-prism-grid" aria-hidden="true"></div>
-
-                        <div class="sphere-core"></div>
-
-                        <div class="sphere-highlight"></div>
-
-                        <div class="sphere-star"></div>
-
-                    </div>
-
-                </div>
-
-                <div class="hero-stage-telemetry" aria-hidden="true">
-                    <span class="telemetry-item"><span class="telemetry-dot"></span> JEVEXA AI Studio</span>
-                    <span class="telemetry-sep">·</span>
-                    <span class="telemetry-item">Live Tools</span>
-                    <span class="telemetry-sep">·</span>
-                    <span class="telemetry-item">Secure Checkout</span>
-                </div>
-
-            </div>
-
-        </div>
-    
+    <section id="home" class="hero flagship-hero jv16-hero">
+  <div class="jv16-wrap">
+    <div class="jv16-copy">
+      <span class="jv16-pill"><span class="jv16-dot" aria-hidden="true"></span>✦ LIVE DEMO — TAP A SERVICE, WATCH IT WORK</span>
+      <h1 class="hero-title jv16-title" dir="auto">Do the work of a team.<br><span class="gradient-text">Pay for one workspace.</span></h1>
+      <p class="hero-subtitle">This is JEVEXA working, right here. Pick any of the 10 services — see the result and the exact credit cost. Start free, upgrade from just <strong><span class="jv16-amount" data-charge-plan="lite" data-price-usd-monthly="5">$5</span>/month</strong>.</p>
+      <div class="jv16-svc-label">▼ &nbsp;OUR 10 SERVICES — TAP TO TRY</div>
+      <div class="jv16-chips" id="jv16Chips" role="group" aria-label="JEVEXA services live demo"><button type="button" class="jv16-chip on" data-jv16-svc="0" style="--c:#8b6cff" aria-pressed="true"><i aria-hidden="true">💬</i>AI Chat</button><button type="button" class="jv16-chip" data-jv16-svc="1" style="--c:#ec4899" aria-pressed="false"><i aria-hidden="true">✎</i>Content Generation</button><button type="button" class="jv16-chip" data-jv16-svc="2" style="--c:#38bdf8" aria-pressed="false"><i aria-hidden="true">▤</i>Document OCR</button><button type="button" class="jv16-chip" data-jv16-svc="3" style="--c:#f59e0b" aria-pressed="false"><i aria-hidden="true">#</i>Social Media</button><button type="button" class="jv16-chip" data-jv16-svc="4" style="--c:#34d399" aria-pressed="false"><i aria-hidden="true">↗</i>Business Analytics</button><button type="button" class="jv16-chip" data-jv16-svc="5" style="--c:#22d3ee" aria-pressed="false"><i aria-hidden="true">▦</i>Data Management</button><button type="button" class="jv16-chip" data-jv16-svc="6" style="--c:#a78bfa" aria-pressed="false"><i aria-hidden="true">👥</i>Team Admin</button><button type="button" class="jv16-chip" data-jv16-svc="7" style="--c:#facc15" aria-pressed="false"><i aria-hidden="true">⚡</i>Workflow Automation</button><button type="button" class="jv16-chip" data-jv16-svc="8" style="--c:#fb7185" aria-pressed="false"><i aria-hidden="true">▣</i>Mini CRM</button><button type="button" class="jv16-chip" data-jv16-svc="9" style="--c:#60a5fa" aria-pressed="false"><i aria-hidden="true">✉</i>Email & Outreach</button></div>
+      <div class="hero-ctas jv16-ctas">
+        <a href="#features" class="btn btn-primary" data-hero-primary-cta><span data-hero-primary-label>Try 6 Free Tools — No Sign-up</span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        <a href="/pricing" class="btn btn-secondary btn-hero-explore"><span>See plans</span></a>
+      </div>
+      <div class="jv16-micro"><span>✓ No card required</span><span>✓ Failed runs cost 0 credits</span><span>✓ Cancel anytime</span></div>
+    </div>
+    <div class="jv16-panel" id="jv16Panel" aria-label="JEVEXA live workspace demo">
+      <div class="jv16-head"><span class="jv16-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="jv16-url">jevexaai.com/workspace</span><span class="jv16-wallet">⚡ <b id="jv16Wallet">100</b> credits</span></div>
+      <div class="jv16-body">
+        <div class="jv16-svc"><span class="jv16-tile" id="jv16Tile">💬</span><span><b id="jv16Name">AI Chat</b><small id="jv16Kind">GUEST OPEN — TRY NOW</small></span><span class="jv16-live">● LIVE</span></div>
+        <div class="jv16-bubble jv16-user" id="jv16Prompt"></div>
+        <div class="jv16-bubble jv16-ai" aria-live="polite"><span class="jv16-spark" aria-hidden="true">✦</span><span id="jv16Result"></span></div>
+        <div class="jv16-foot"><span id="jv16Receipt">Jevexa is working…</span><span class="jv16-progress" aria-hidden="true"><i id="jv16Bar"></i></span></div>
+      </div>
+    </div>
+  </div>
 </section>
 
     <section class="flagship-trust-strip" aria-label="How JEVEXA access and billing work">
@@ -495,7 +329,7 @@
                         </div>
                         <div class="tool-card-content">
                             <h3 class="tool-card-title">AI Chat</h3>
-                            <p class="tool-card-desc">Ask questions and draft workflows across Jevexa Fast, Smart, Deep and Expert engines.</p>
+                            <p class="tool-card-desc">Ask questions and draft workflows on Jevexa Fast as a guest — Smart, Deep and Expert engines unlock on paid plans.</p>
                             <ul class="feature-list">
                                 <li><i class="fas fa-check"></i> 3 guest replies without sign-in</li>
                                 <li><i class="fas fa-check"></i> Instant, Low &amp; higher reasoning tiers</li>
@@ -2963,7 +2797,7 @@
                     </div>
                     <div class="credit-explainer-item">
                         <span class="credit-exp-badge">Optional Add-Ons</span>
-                        <p>Web Search (<strong>+2 credits</strong>) · Image attachment (<strong>+2 credits</strong>) · Document, PDF or ZIP (<strong>+1 credit</strong>). Every reply shows Used &amp; Remaining credits.</p>
+                        <p>Web Search (<strong>+2 credits per search query</strong> — a reply may run several) · Image attachment (<strong>+2 credits</strong>) · Document, PDF or ZIP (<strong>+1 credit</strong>). Every reply shows Used &amp; Remaining credits.</p>
                     </div>
                 </div>
 
@@ -3064,7 +2898,7 @@
                     <ul class="price-features">
 
                         <li><i class="fas fa-check"></i> <span data-plan-credits>1,000 credits/month, reset monthly (12,000 over a year)</span></li>
-                        <li><i class="fas fa-check"></i> Jevexa Fast &amp; Smart engines unlocked</li>
+                        <li><i class="fas fa-check"></i> Engines: Jevexa Fast (1.0x) + Smart (2.5x)</li>
                         <li><i class="fas fa-check"></i> Images, PDF (25 pgs) &amp; ZIP archives (15 MB)</li>
                         <li><i class="fas fa-check"></i> 5 files/chat (10 MB/file) · 5 team seats (owner included) · 250 CRM contacts</li>
                         <li><i class="fas fa-check"></i> All 10 workspaces · 100 workflow runs/month</li>
@@ -3113,9 +2947,9 @@
                     <ul class="price-features">
 
                         <li><i class="fas fa-check"></i> <span data-plan-credits>3,500 credits/month, reset monthly (42,000 over a year)</span></li>
-                        <li><i class="fas fa-check"></i> Jevexa Fast, Smart &amp; Deep (5.0x) engines for structured analysis</li>
+                        <li><i class="fas fa-check"></i> Engines: Fast (1.0x) + Smart (2.5x) + Deep (5.0x)</li>
                         <li><i class="fas fa-check"></i> Instant to High reasoning enabled</li>
-                        <li><i class="fas fa-check"></i> Real-Time Web Search (15 searches/day)</li>
+                        <li><i class="fas fa-check"></i> Real-Time Web Search (15 search queries/day)</li>
                         <li><i class="fas fa-check"></i> 8 files/chat (25 MB/file) · PDF (60 pgs) &amp; ZIP (50 MB)</li>
                         <li><i class="fas fa-check"></i> 15 team seats (owner included) · 1,000 CRM contacts · 1,000 workflow runs/month</li>
 
@@ -3155,9 +2989,9 @@
                     <ul class="price-features">
 
                         <li><i class="fas fa-check"></i> <span data-plan-credits>7,500 credits/month, reset monthly (90,000 over a year)</span></li>
-                        <li><i class="fas fa-check"></i> Jevexa Expert (8.0x) for strategy &amp; code</li>
+                        <li><i class="fas fa-check"></i> Engines: Fast (1.0x) + Smart (2.5x) + Deep (5.0x) + Expert (8.0x)</li>
                         <li><i class="fas fa-check"></i> Instant to High reasoning</li>
-                        <li><i class="fas fa-check"></i> Real-Time Web Search (50 searches/day)</li>
+                        <li><i class="fas fa-check"></i> Real-Time Web Search (50 search queries/day)</li>
                         <li><i class="fas fa-check"></i> 12 files/chat (50 MB/file) · PDF (150 pgs) &amp; ZIP (120 MB) · workflows 20 steps / 10,000 runs per month</li>
                         <li><i class="fas fa-check"></i> 50 team seats (owner included) · 5,000 CRM contacts · 500 reports/day</li>
 
@@ -3187,9 +3021,9 @@
 
                     <ul class="price-features">
                         <li><i class="fas fa-check"></i> <span data-plan-credits>15,000 credits/month, reset monthly (180,000 over a year)</span></li>
-                        <li><i class="fas fa-check"></i> Jevexa Expert (8.0x) with Extended reasoning</li>
+                        <li><i class="fas fa-check"></i> Engines: Fast (1.0x) + Smart (2.5x) + Deep (5.0x) + Expert (8.0x) + Extended reasoning</li>
                         <li><i class="fas fa-check"></i> Extended reasoning depth (Ultra exclusive) &amp; longest context memory</li>
-                        <li><i class="fas fa-check"></i> Highest Live Web Search quota (150 searches/day)</li>
+                        <li><i class="fas fa-check"></i> Highest Live Web Search quota (150 search queries/day)</li>
                         <li><i class="fas fa-check"></i> 20 files/chat (100 MB/file) · PDF (400 pgs, processing up to 50 MB) &amp; ZIP (300 MB cap; inline chat transport ~24 MB/message) · workflows 50 steps / 50,000 runs per month</li>
                         <li><i class="fas fa-check"></i> 250 roster entries (not 250 login accounts; credits stay in the owner wallet) · 25,000 CRM contacts · expanded limits</li>
                     </ul>
@@ -3200,7 +3034,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r172-20270101" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r173-20270102" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3222,7 +3056,7 @@
                         <a class="btn btn-outline" href="/checkout?pack=power" data-boost="power" data-price-usd="25" data-price-template="{price} · Buy once" data-price-aria-template="Buy Power Boost for {price} one-time" aria-label="Buy Power Boost for $25 one-time">$25 · Buy once</a>
                     </article>
                 </div>
-                <p>One-time purchase · Never expires while your account is active · No auto-renewal</p>
+                <p>One-time purchase · Never expires while your account is active · Non-refundable once delivered (except billing error or law) while your account is active · No auto-renewal</p>
                 <p>Monthly plan credits are always used first; top-up credits are used only after your monthly balance reaches 0.</p>
                 <p>Top-up credits add extra balance only and use the engines unlocked by your current plan.</p>
                                 <p class="roster-note">Team seats include the owner. Members join by copy-link invite (no email sent) with their own account; credits stay in the owner wallet. Ultra's 250 are roster entries, not 250 login accounts.</p>
@@ -3251,7 +3085,7 @@
                     </div>
             <div class="glass" style="margin:24px auto; padding:20px 24px; border-radius:14px; max-width:860px;">
                     <h3 style="margin-bottom:8px;">What credits get you — usage examples</h3>
-                    <p style="color:var(--text-secondary); line-height:1.65;">Minimum 0.1 credit per successful run · web search +2 credits · image attachment +2 · document +1 · image generation coming soon (planned Standard 12 credits paid / Quality 45 credits Pro+; not available yet). Full metering table on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.<br>
+                    <p style="color:var(--text-secondary); line-height:1.65;">Minimum 0.1 credit per successful run · web search +2 credits per search query (a reply may run several) · image attachment +2 · document +1 · image generation coming soon (planned Standard 12 credits paid / Quality 45 credits Pro+; not available yet). Full metering table on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.<br>
                     <strong>Usage examples (actual length varies):</strong> a short chat turn of about 2,000 tokens in total — including system/context tokens, your message and the reply — costs about 2 credits on Jevexa Fast, 5 on Jevexa Smart, 10 on Jevexa Deep and 16 on Jevexa Expert, before search/image/document add-ons. So 100 welcome credits (100,000 Fast tokens) cover roughly 50 such Fast turns, and Lite's 1,000 credits/month (1,000,000 Fast tokens) cover roughly 200 such turns on the Smart engine. Longer conversations cost more per turn because history is counted each time. Failed runs cost 0 credits.</p>
                 </div>
                 <p class="founder-line" style="text-align:center;color:var(--text-secondary);margin:18px auto 6px;max-width:760px;line-height:1.65;">Built and owned by <strong>Muhammad Maaz</strong> (Yazman, Punjab, Pakistan) — one workspace, ten AI tools, direct support at support@jevexaai.com. <a href="/about#founder" style="color:var(--cyan);text-decoration:underline;">Muhammad Maaz, Owner &amp; Founder of JEVEXA AI →</a></p>
@@ -4619,11 +4453,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r172-20270101"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r172-20270101"></script>
- <script defer src="/assets/js/script.min.js?v=r172-20270101"></script>
-<script defer src="/assets/js/currency.min.js?v=r172-20270101"></script>
- <script defer src="/assets/js/content.min.js?v=r172-20270101" fetchpriority="low"></script>
+ <script defer src="/assets/js/i18n.min.js?v=r173-20270102"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r173-20270102"></script>
+ <script defer src="/assets/js/script.min.js?v=r173-20270102"></script>
+<script defer src="/assets/js/currency.min.js?v=r173-20270102"></script>
+ <script defer src="/assets/js/content.min.js?v=r173-20270102" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4979,7 +4813,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r172-20270101" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r173-20270102" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -5035,8 +4869,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r172-20270101" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r172-20270101" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r173-20270102" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r173-20270102" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

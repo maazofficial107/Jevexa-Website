@@ -77,7 +77,7 @@ test("r90 single-line typer bar docks bottom after send", () => {
 });
 
 test("r98k verification indicator: green only with sources, amber only when search failed, else hidden", () => {
-  assert.ok(credits.includes("'✓ Verified · sources below'"));
+  assert.ok(credits.includes("'✓ Sources · live search'"));
   assert.ok(credits.includes("'⚠ No live sources — may be outdated'"));
   assert.ok(!credits.includes("✕ Unverified — no sources"), "per-message unverified noise removed");
   assert.ok(credits.includes("'✕ Error — not verified'"));

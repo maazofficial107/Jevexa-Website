@@ -1752,7 +1752,7 @@
  "Failed": "Échec",
  "Not sent": "Non envoyé",
  "Web Grounded": "Basé sur le web",
- "✓ Verified · sources below": "✓ Vérifié · sources ci-dessous",
+ "✓ Sources · live search": "✓ Sources · recherche en direct",
  "⚠ No live sources — may be outdated": "⚠ Aucune source en direct — peut être obsolète",
  "✕ Error — not verified": "✕ Erreur — non vérifié",
  "Searching the web...": "Recherche sur le web...",

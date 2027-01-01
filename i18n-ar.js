@@ -1752,7 +1752,7 @@
  "Failed": "فشل",
  "Not sent": "لم يُرسل",
  "Web Grounded": "مدعوم بالويب",
- "✓ Verified · sources below": "✓ تم التحقق · المصادر بالأسفل",
+ "✓ Sources · live search": "✓ المصادر · بحث مباشر",
  "⚠ No live sources — may be outdated": "⚠ لا توجد مصادر مباشرة — قد تكون المعلومات قديمة",
  "✕ Error — not verified": "✕ خطأ — غير مُتحقق منه",
  "Searching the web...": "جارٍ البحث في الويب...",

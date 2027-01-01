@@ -1752,7 +1752,7 @@
  "Failed": "Nakam",
  "Not sent": "Nahi bheja gaya",
  "Web Grounded": "Web se tasdeeq shuda",
- "✓ Verified · sources below": "✓ Tasdeeq shuda · zaraye neeche hain",
+ "✓ Sources · live search": "✓ Zaraye · live search",
  "⚠ No live sources — may be outdated": "⚠ Koi live zaraye nahi — maloomat purani ho sakti hain",
  "✕ Error — not verified": "✕ Ghalti — tasdeeq nahi hui",
  "Searching the web...": "Web par talash ho rahi hai...",

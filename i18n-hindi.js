@@ -1752,7 +1752,7 @@
  "Failed": "विफल",
  "Not sent": "नहीं भेजा गया",
  "Web Grounded": "वेब से सत्यापित",
- "✓ Verified · sources below": "✓ सत्यापित · स्रोत नीचे हैं",
+ "✓ Sources · live search": "✓ स्रोत · लाइव खोज",
  "⚠ No live sources — may be outdated": "⚠ कोई लाइव स्रोत नहीं — जानकारी पुरानी हो सकती है",
  "✕ Error — not verified": "✕ त्रुटि — सत्यापित नहीं",
  "Searching the web...": "वेब पर खोज हो रही है...",

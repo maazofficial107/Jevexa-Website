@@ -1756,7 +1756,7 @@
  "Failed": "ناکام",
  "Not sent": "نہیں بھیجا گیا",
  "Web Grounded": "ویب سے تصدیق شدہ",
- "✓ Verified · sources below": "✓ تصدیق شدہ · ذرائع نیچے ہیں",
+ "✓ Sources · live search": "✓ ذرائع · لائیو تلاش",
  "⚠ No live sources — may be outdated": "⚠ کوئی لائیو ذرائع نہیں — معلومات پرانی ہو سکتی ہیں",
  "✕ Error — not verified": "✕ خرابی — تصدیق نہیں ہوئی",
  "Searching the web...": "ویب پر تلاش ہو رہی ہے...",

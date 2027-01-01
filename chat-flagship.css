@@ -4814,3 +4814,50 @@ body.chat-modal-open{overflow:hidden;overscroll-behavior:none}
  #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .studio-hero h2{
   font-size:26px!important;line-height:1.2!important}
 }
+
+/* ==========================================================================
+   r167 live DevTools verify fixes (2027-01-01):
+   1) Landscape phones rendered BLANK: the r165 landscape rule set the
+      window grid to one column but .chat-main stayed in implicit column 2
+      (sidebar/resizer/main auto-placement), squeezing chat off the right
+      edge. Pin main to column 1, drop the resizer, show the drawer button.
+   2) Short-height windows (845x362): + menu opened upward past the top of
+      the viewport (top:-63) and the empty-state heading overlapped the
+      model button. Menus are height-capped + scrollable everywhere (JS in
+      credits.js also clamps the + menu into the visual viewport), hero
+      compacts, decorative studio cards hide.
+   ========================================================================== */
+#chatbotWindow :is(#chatTierOptions,#chatThinkingOptions,#chatPlusMenu){
+ max-height:calc(var(--vvh,100dvh) - 16px)!important;
+ overflow-y:auto!important;overscroll-behavior:contain}
+#chatbotWindow .chat-composer-dock textarea{scroll-padding-top:10px}
+@media(max-height:500px){
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{margin-top:44px!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero :is(h1,h2){
+  font-size:clamp(22px,7vh,30px)!important;line-height:1.15!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{display:none!important}
+ #chatbotWindow #chatEmptyState .chat-welcome-chips{margin-top:10px!important}
+}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ #chatbotWindow .chat-main{grid-column:1/-1!important;grid-row:1!important;
+  width:100%!important;min-width:0!important}
+ #chatbotWindow .chat-sidebar-resizer{display:none!important}
+ #chatbotWindow .chatbot-header{display:flex!important;min-height:48px;height:48px;
+  padding:max(4px,env(safe-area-inset-top)) 10px 4px;border-bottom:0;background:transparent!important}
+ #chatbotWindow .chatbot-header :is(.workspace-back-btn,.chatbot-header-center,.studio-tabs,.studio-actions,.chatbot-header-right,.chat-sidebar-expand-btn){display:none!important}
+ #chatbotWindow .chat-sidebar-drawer-btn{display:inline-flex!important;min-width:44px;min-height:44px;
+  border-radius:11px;background:transparent!important;border:0!important;color:var(--jv-muted)!important;box-shadow:none!important}
+ #chatbotWindow .chat-drawer-btn-label{display:none!important}
+ #chatbotWindow .chat-model-top-btn{top:calc(6px + env(safe-area-inset-top));left:54px;min-height:44px;
+  max-width:calc(100vw - 170px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #chatbotWindow .chat-empty-state{padding-inline:16px;overflow-x:hidden}
+ #chatbotWindow .chat-composer-dock{margin-inline:10px;margin-bottom:8px;
+  max-width:calc(100vw - 20px);box-sizing:border-box}
+ #chatbotWindow #chatEmptyState .chat-welcome-chips{
+  display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;
+  scrollbar-width:none;padding-bottom:2px}
+ #chatbotWindow #chatEmptyState .chat-welcome-chips::-webkit-scrollbar{display:none}
+ #chatbotWindow .chat-welcome-chip{flex:none!important}
+}
+/* r167: open + menu must paint above the model top button. */
+#chatbotWindow .chat-composer-dock:has(#chatPlusMenu:not([hidden])){z-index:90!important}

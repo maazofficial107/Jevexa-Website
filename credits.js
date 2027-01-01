@@ -9189,7 +9189,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r166-20270101'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r167-20270101'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9871,14 +9871,61 @@
         // r98 (M3): composer DOM relocation is complete — CSS can now
         // reveal the final bar / stop hiding pre-relocation duplicates.
         document.body.classList.add('jv-chat-ready');
+        // r167: clamp the + menu inside the visual viewport at every
+        // height. CSS anchored it above the dock with no top clamp, so
+        // short windows (845x362) pushed the first rows off-screen
+        // (measured top:-63). Same pattern as positionChatSelectMenu.
+        const positionPlusMenu = () => {
+            if (plusMenu.hidden) return;
+            const vv = window.visualViewport;
+            const vw = vv ? vv.width : window.innerWidth;
+            const vh = vv ? vv.height : window.innerHeight;
+            const vTop = vv ? vv.offsetTop : 0;
+            const vLeft = vv ? vv.offsetLeft : 0;
+            const margin = 8;
+            const dock = plusBtn.closest('.chat-composer-dock') || plusBtn;
+            const dockRect = dock.getBoundingClientRect();
+            plusMenu.style.setProperty('position', 'fixed', 'important');
+            plusMenu.style.setProperty('z-index', '100005', 'important');
+            plusMenu.style.setProperty('max-height', `${Math.max(120, Math.round(vh - 2 * margin))}px`, 'important');
+            plusMenu.style.setProperty('overflow-y', 'auto', 'important');
+            plusMenu.style.setProperty('overscroll-behavior', 'contain', 'important');
+            const menuWidth = plusMenu.offsetWidth;
+            const menuHeight = Math.min(plusMenu.scrollHeight || plusMenu.offsetHeight, vh - 2 * margin);
+            let top = dockRect.top - menuHeight - 10;
+            if (top < vTop + margin) top = vTop + margin;
+            if (top + menuHeight > vTop + vh - margin) top = Math.max(vTop + margin, vTop + vh - menuHeight - margin);
+            let left = dockRect.left;
+            if (left + menuWidth > vLeft + vw - margin) left = vLeft + vw - menuWidth - margin;
+            if (left < vLeft + margin) left = vLeft + margin;
+            plusMenu.style.setProperty('top', `${Math.round(top)}px`, 'important');
+            plusMenu.style.setProperty('left', `${Math.round(left)}px`, 'important');
+            plusMenu.style.setProperty('right', 'auto', 'important');
+            plusMenu.style.setProperty('bottom', 'auto', 'important');
+            // A transformed/filtered ancestor makes fixed positioning
+            // relative to that ancestor, not the viewport (measured:
+            // inline top:8 rendered at top:133 on short desktop).
+            // Measure the real rect and shift by the delta once.
+            const actual = plusMenu.getBoundingClientRect();
+            const dx = Math.round(left - actual.left);
+            const dy = Math.round(top - actual.top);
+            if (dx || dy) {
+                plusMenu.style.setProperty('top', `${Math.round(top + dy)}px`, 'important');
+                plusMenu.style.setProperty('left', `${Math.round(left + dx)}px`, 'important');
+            }
+        };
         const setOpen = (open) => {
             if (open) syncImagePickerUI();
             plusMenu.hidden = !open;
             plusBtn.setAttribute('aria-expanded', String(open));
             if (open) {
                 plusMenu.querySelectorAll('button').forEach(btn => btn.setAttribute('role', 'menuitem'));
+                positionPlusMenu();
+                requestAnimationFrame(positionPlusMenu);
             }
         };
+        window.addEventListener('resize', positionPlusMenu, { passive: true });
+        window.visualViewport?.addEventListener('resize', positionPlusMenu, { passive: true });
         window.JEVEXA_CLOSE_PLUS_MENU = () => setOpen(false);
         plusMenu.addEventListener('keydown', (event) => {
             const items = [...plusMenu.querySelectorAll('button:not([disabled])')];

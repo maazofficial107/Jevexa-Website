@@ -58,6 +58,6 @@ test("persistence migration additive with RLS", () => {
 });
 
 test("asset version r153 everywhere in source entry points", () => {
-  assert.match(read("scripts/build-assets.mjs"), /r171-20270101/);
+  assert.match(read("scripts/build-assets.mjs"), /r172-20270101/);
   assert.doesNotMatch(index, /r149-20261231/);
 });

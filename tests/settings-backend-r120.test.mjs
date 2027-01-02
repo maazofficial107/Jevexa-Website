@@ -13,7 +13,7 @@ const USER_ID = "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1";
 const baseEnv = {
   JEVEXA_ENVIRONMENT: "production",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon-key",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   TURNSTILE_SECRET_KEY: "unit-turnstile-secret"
 };
@@ -205,7 +205,9 @@ test("S-01 MFA: unrecognised mode value fails closed to enforce, aal2 still pass
 test("S-01 MFA: documented values keep exact meaning; status reports real mode incl. off", async t => {
   adminHarness(t);
   for (const [value, aal1Status, reported] of [
-    [undefined, 200, "log"], ["log", 200, "log"], ["off", 200, "off"],
+    // r176: unset enforces in production (fail-closed default);
+    // log-only is explicit-only.
+    [undefined, 403, "enforce"], ["log", 200, "log"], ["off", 200, "off"],
     ["enforce", 403, "enforce"], ["true", 403, "enforce"],
     ["1", 403, "enforce"], ["required", 403, "enforce"],
     ["typo-value", 403, "enforce"]

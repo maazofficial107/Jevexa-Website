@@ -222,7 +222,7 @@ test("audit 9: nav-auth clears stale session on definitive refresh failure, keep
 const baseEnv = {
   JEVEXA_ENVIRONMENT: "production",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon-key",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   TURNSTILE_SECRET_KEY: "unit-turnstile-secret"
 };
@@ -348,10 +348,13 @@ const adminReq = aal => new Request("https://jevexaai.com/api/admin/contacts", {
 });
 const adminEnv = extra => ({ ...baseEnv, JEVEXA_ADMIN_EMAIL: ADMIN_EMAIL, ...extra });
 
-test("audit 11: admin MFA log-by-default, enforce blocks aal1, allows aal2", async t => {
+test("audit 11: admin MFA enforce-by-default in production (r176), explicit log allows aal1, enforce allows aal2", async t => {
   adminStub(t);
-  const logMode = await worker.fetch(adminReq("aal1"), adminEnv({}));
-  assert.equal(logMode.status, 200, "default log mode never locks owner out");
+  const unsetMode = await worker.fetch(adminReq("aal1"), adminEnv({}));
+  assert.equal(unsetMode.status, 403, "production unset enforces (fail-closed)");
+  const logMode = await worker.fetch(adminReq("aal1"),
+    adminEnv({ JEVEXA_ADMIN_REQUIRE_AAL2: "log" }));
+  assert.equal(logMode.status, 200, "explicit log mode never locks owner out");
   const enforced1 = await worker.fetch(adminReq("aal1"),
     adminEnv({ JEVEXA_ADMIN_REQUIRE_AAL2: "enforce" }));
   assert.equal(enforced1.status, 403);

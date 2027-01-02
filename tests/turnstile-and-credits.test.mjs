@@ -58,7 +58,7 @@ class SimpleCdp {
 test("Controlled Credit Pricing Audit: Fast (1.0x) vs Smart (2.5x) quote metadata, settlement & refund release", async () => {
   const baseEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     GEMINI_API_KEY: "test-gemini-key",
     JEVEXA_ENVIRONMENT: "production"

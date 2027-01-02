@@ -22,7 +22,7 @@ const workerSrc = read("worker.js");
 
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
@@ -297,7 +297,11 @@ test("B-03 account deletion: confirm, active-sub block, success + cookie clear",
     }
   });
   try {
-    const headers = { Authorization: "Bearer tok" };
+    // r176: deletion requires recent auth — bearer carries a fresh amr.
+    const payload = Buffer.from(JSON.stringify({
+      sub: user.id, amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }]
+    })).toString("base64url");
+    const headers = { Authorization: `Bearer header.${payload}.sig` };
     const bad = await worker.fetch(post("/api/account/delete",
       { confirm: "yes", email: user.email }, headers), baseEnv, {});
     assert.equal(bad.status, 400);

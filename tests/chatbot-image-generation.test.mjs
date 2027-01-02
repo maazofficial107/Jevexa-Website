@@ -861,7 +861,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     // r125 v3 credit surface: footer status is the short transient line
     // only; exact used credits sit under the reply and the remaining
     // balance lives once in the header (no duplicated footer receipt).
-    assert.match(finalState.statusText, /^Jevexa Fast\s+Ready$/);
+    assert.equal(finalState.statusText, '', 'r184: idle Ready line removed');
     assert.equal(finalState.usedText, "3 credits used");
     assert.equal(finalState.usedData, "3");
     assert.equal(finalState.remainingData, "97");

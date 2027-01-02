@@ -24,5 +24,5 @@ test("repeated hero claims appear once in their best place", () => {
   assert.equal((hero.match(/data-jv16-svc=/g) || []).length, 10, "10 chips in hero");
   assert.ok(!hero.includes("100 Free Credits"), "telemetry no longer repeats credits claim");
   assert.ok(!index.includes("10 AI TOOLS • 6 GUEST OPEN"), "launcher pill deduped");
-  assert.ok(index.includes("r183-20270102"));
+  assert.ok(index.includes("r184-20270102"));
 });

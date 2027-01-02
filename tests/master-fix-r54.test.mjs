@@ -19,8 +19,8 @@ const baseEnv = {
 test("r54 F1: Lite never advertised with Jevexa Deep/Expert; usage examples truthful", () => {
   for (const html of [index, pricing]) {
     assert.doesNotMatch(html, /Deep Reasoning/);
-    assert.match(html, /including system\/context tokens/);
-    assert.match(html, /100 welcome credits \(100,000 Fast tokens\) cover roughly 50 such Fast turns/);
+    assert.match(html, /system instructions are never charged/);
+    assert.match(html, /100 welcome credits \(100,000 counted Fast tokens\) cover roughly 500 such short Fast turns/);
   }
 });
 
@@ -140,5 +140,5 @@ test("r54 F8/F11/F13/F14: migration guards, data flags, admin revenue, CSP", () 
   assert.match(workerJs, /unpkg\.com\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js/);
   assert.match(pricing, /favicon-16x16\.png/);
   assert.match(pricing, /Prices in USD — charged in USD\./);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r182-20270102"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r183-20270102"/);
 });

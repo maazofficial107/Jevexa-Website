@@ -399,8 +399,8 @@ export function engineRoutingMetadata(tier) {
 // ---------------------------------------------------------------------------
 // C-01/C-02/C-03 non-price mitigations: margin decision numbers for the
 // owner. Worst case = all credits spent as all-output tokens on the
-// priciest primary route (bound, not forecast). Prices/credits/search+2
-// are the settled truth and are NOT changed by this module.
+// priciest primary route (bound, not forecast). Prices/credits unchanged; search charge +6/query
+// (owner-approved r180) is the settled truth and are NOT changed by this module.
 // ---------------------------------------------------------------------------
 export function marginDecisionNumbers() {
   const polarFee = price => price * 0.065 + 0.5; // Starter 5%+50c, +1.5% non-US
@@ -425,14 +425,16 @@ export function marginDecisionNumbers() {
       marginPercent: Math.round((net - aiCost) / price * 1000) / 10
     };
   });
-  // Search route: grounding $0.014/query, +2 credits/query (settled).
+  // Search route: grounding $0.014/query, +6 credits/query (settled,
+  // owner-approved r180). Query counts are the binding bound:
+  // min(daily cap x 30, plan/Boost credits / 6).
   const search = [
     ["Pro search max (450 q/mo)", 15, 450],
-    ["Max search max (1500 q/mo)", 29, 1500],
-    ["Ultra search max (4500 q/mo)", 49, 4500],
-    ["Boost Mini all-search (375 q)", 5, 375],
-    ["Boost Standard all-search (1000 q)", 10, 1000],
-    ["Boost Power all-search (2750 q)", 25, 2750]
+    ["Max search max (1250 q/mo)", 29, 1250],
+    ["Ultra search max (2500 q/mo)", 49, 2500],
+    ["Boost Mini all-search (125 q)", 5, 125],
+    ["Boost Standard all-search (333 q)", 10, 333],
+    ["Boost Power all-search (916 q)", 25, 916]
   ].map(([plan, price, queries]) => {
     const grounding = queries * 0.014;
     const net = price - polarFee(price);
@@ -446,7 +448,7 @@ export function marginDecisionNumbers() {
     tokenRoute: rows,
     searchRoute: search,
     ownerDecisionNeeded: [
-      "Ultra/Boost search bound stays negative before tokens: only a price/credit/search-charge/cap change (owner decision) or a cheaper grounding provider removes it. Code mitigations shipped: global daily search ceiling + alert, Deep search on cheaper 3.8 Flash route, executed-query cap at reserved count.",
+      "Search charge raised +2 -> +6 credits/query (owner-approved r180): the Ultra/Boost all-search bound is now positive before tokens. Code mitigations shipped: global daily search ceiling + alert, Deep search on cheaper 3.8 Flash route, executed-query cap at reserved count.",
       "Ultra annual token bound stays slightly negative at all-output Expert usage; realistic input/output mixes stay positive. Owner options: annual price, Ultra credits, or Expert routing — none changed here."
     ]
   };

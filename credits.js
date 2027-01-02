@@ -617,7 +617,7 @@
         // is removed entirely — no changing numbers, no layout jitter.
         // The stable mistake disclaimer under the composer is the footer.
         // Flat-charge disclosure stays where the charge is chosen: the
-        // + menu (+2 search, image 12/45) and the image mode bar price.
+        // + menu (+6 search, image 12/45) and the image mode bar price.
         // Kept as a no-op so every existing caller stays safe; if a stale
         // cached page still has the element, clear it.
         const el = document.getElementById('chatCreditEstimate');
@@ -700,8 +700,8 @@
             const subEl = btn.querySelector('.chat-web-search-sub');
             if (subEl) {
                 subEl.innerHTML = !allowed
-                    ? 'Current info from the web · +2 credits per search query<small class="chat-plus-sub-line">Pro 15/day · Max 50/day · Ultra 150/day</small>'
-                    : 'Current info from the web · +2 credits per search query (a reply may run several)';
+                    ? 'Current info from the web · +6 credits per search query<small class="chat-plus-sub-line">Pro 15/day · Max 50/day · Ultra 150/day</small>'
+                    : 'Current info from the web · +6 credits per search query (a reply may run several)';
             }
             const pillEl = btn.querySelector('.chat-web-search-pill');
             if (pillEl) {
@@ -720,20 +720,20 @@
                 }
             }
             btn.title = !allowed
-                ? 'Web Search · Requires Pro (15/day), Max (50/day), or Ultra (150/day) · +2 credits per search query (a reply may run several)'
+                ? 'Web Search · Requires Pro (15/day), Max (50/day), or Ultra (150/day) · +6 credits per search query (a reply may run several)'
                 : (webSearchEnabled
-                    ? 'Web Search ON (+2 credits per search query; a reply may run several) · Click to turn off'
-                    : 'Web Search (+2 credits per search query; a reply may run several) · Click to enable');
+                    ? 'Web Search ON (+6 credits per search query; a reply may run several) · Click to turn off'
+                    : 'Web Search (+6 credits per search query; a reply may run several) · Click to enable');
             btn.setAttribute(
                 'aria-label',
                 !allowed
-                    ? 'Web Search, locked. Requires Pro (15/day), Max (50/day), or Ultra (150/day), +2 credits per search query. Click to view upgrade options.'
-                    : `Web Search (+2 credits per search query; a reply may run several): ${webSearchEnabled ? 'Active' : 'Off'}`
+                    ? 'Web Search, locked. Requires Pro (15/day), Max (50/day), or Ultra (150/day), +6 credits per search query. Click to view upgrade options.'
+                    : `Web Search (+6 credits per search query; a reply may run several): ${webSearchEnabled ? 'Active' : 'Off'}`
             );
         }
         if (badge) {
             badge.hidden = !webSearchEnabled;
-            badge.textContent = webSearchEnabled ? 'Live Web Search active (+2 credits per search query)' : '';
+            badge.textContent = webSearchEnabled ? 'Live Web Search active (+6 credits per search query)' : '';
         }
         updateComposerCreditEstimate();
     }
@@ -6341,7 +6341,7 @@
         let remaining = settlementRemainingCredits(meta);
 
         const webGrounded = Boolean(meta.webSearch);
-        const webSurcharge = Number(meta.webSearchSurcharge) || 2;
+        const webSurcharge = Number(meta.webSearchSurcharge) || 6;
         // Phase-3 QA: historical meta must not present an old remaining
         // balance as current when opening an old chat.
         if (used !== null && remaining !== null && !meta._fromHistory) {
@@ -7870,7 +7870,7 @@
                     window.storePendingServiceIntent('chatbot');
                 }
                 const promptMsg = isPaidFeatureNow && triesUsedNow < GUEST_CHAT_MAX_TRIES
-                    ? 'Sign in or create a free account for 100 credits to use attachments or higher engines. Live Web Search requires Pro, Max, or Ultra (+2 credits per search query).'
+                    ? 'Sign in or create a free account for 100 credits to use attachments or higher engines. Live Web Search requires Pro, Max, or Ultra (+6 credits per search query).'
                     : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
                 if (typeof window.showToast === 'function') window.showToast(promptMsg);
                 setStatus(promptMsg, true);
@@ -8168,7 +8168,7 @@
                 removeTyping();
                 removeImageProgressCard();
                 const promptMsg = isPaidFeature && triesUsed < GUEST_CHAT_MAX_TRIES
-                    ? 'Sign in or create a free account for 100 credits to use attachments or higher engines. Live Web Search requires Pro, Max, or Ultra (+2 credits per search query).'
+                    ? 'Sign in or create a free account for 100 credits to use attachments or higher engines. Live Web Search requires Pro, Max, or Ultra (+6 credits per search query).'
                     : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
                 restoreImageDraft();
@@ -9357,7 +9357,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r179-20270102'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r180-20270102'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -10727,8 +10727,8 @@
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'Live Web Search', btn);
             } else {
-                setStatus('Live Web Search requires Pro ($15/mo · 15/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day), +2 credits per search query.', true);
-                window.showToast?.('Live Web Search requires Pro, Max, or Ultra (+2 credits per search query). Visit /pricing to upgrade.');
+                setStatus('Live Web Search requires Pro ($15/mo · 15/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day), +6 credits per search query.', true);
+                window.showToast?.('Live Web Search requires Pro, Max, or Ultra (+6 credits per search query). Visit /pricing to upgrade.');
             }
             return;
         }

@@ -732,7 +732,7 @@ export function searchReservePlan({ dailyLimit = 0, usedToday = 0, worstCaseQuer
 /**
  * H2/CB-M8: chargeable search queries at settlement — executed
  * queries (grounded or not, the provider cost was incurred and the
- * UI discloses +2 per query) capped to what was reserved/held, so
+ * UI discloses +6 per query) capped to what was reserved/held, so
  * SQL settle quota/balance checks can never reject a delivered
  * reply into a free answer.
  */
@@ -759,7 +759,7 @@ export function partialSettlementPlan({
   reservedCredits = 0,
   executedSearchQueries = 0,
   reservedSearchQueries = 0,
-  searchCreditPerQuery = 2
+  searchCreditPerQuery = 6
 } = {}) {
   const chars = nonNegInt(deliveredChars);
   const events = nonNegInt(tokenEvents);
@@ -773,7 +773,7 @@ export function partialSettlementPlan({
     ? Math.max(0, reservedCredits) : 0;
   const perQuery = typeof searchCreditPerQuery === "number"
     && Number.isFinite(searchCreditPerQuery) && searchCreditPerQuery >= 0
-    ? searchCreditPerQuery : 2;
+    ? searchCreditPerQuery : 6;
   if ((chars <= 0 && events <= 0) || cap < 0.1) {
     return Object.freeze({
       shouldSettle: false, deliveredTokens, settleTokens: 0,

@@ -156,7 +156,7 @@ test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   // script-src-attr is 'unsafe-hashes' + fixed handler hashes (no
   // 'unsafe-inline'); style-src-attr keeps it for style="" attributes;
   // jsDelivr narrowed to the pinned Supabase UMD path.
-  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com\n  Content-Security-Policy: script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+\n  Content-Security-Policy: style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
+  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/unpkg\.com\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com\n  Content-Security-Policy: script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+\n  Content-Security-Policy: style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
   assert.doesNotMatch(headers, /cdnjs/);
   assert.doesNotMatch(headers, /script-src-attr 'unsafe-inline'/);
   assert.match(headers, /img-src 'self' data: blob: https:\/\/byopcuspgnhwsrmsxqvm\.supabase\.co https:\/\/qibnzlmgewlwzdrihcrs\.supabase\.co;/);
@@ -166,7 +166,8 @@ test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   const csp = [...headers.matchAll(/^\s+Content-Security-Policy: (.+)$/gm)].map((m) => m[1]).join("; ");
   const reportOnly = [...headers.matchAll(/^\s+Content-Security-Policy-Report-Only: (.+)$/gm)].map((m) => m[1]).join("; ");
   assert.equal(reportOnly, csp
-    .replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'"));
+    .replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'")
+    .replace("; upgrade-insecure-requests", "")); // A-09: ignored in report-only
   // Every HTML route keeps its no-cache rule.
   for (const route of ["/", "/pricing", "/checkout", "/tools/*", "/login",
     "/disclaimer", "/forgot-password", "/reset-password", "/media-kit"])

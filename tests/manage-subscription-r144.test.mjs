@@ -33,7 +33,7 @@ test("r144 frontend: both portal paths show localised message, never server text
   assert.match(nav, /PLAN_RANK\[fallbackPlan\] < PLAN_RANK\[currentPlan\]/);
 });
 
-test("r144 i18n: new message translated x7, no Polar name, parity 1949", async () => {
+test("r144 i18n: new message translated x7, no Polar name, parity 1950", async () => {
   const files = {
     roman_urdu: "i18n-roman-urdu.js", urdu: "i18n-urdu.js", hindi: "i18n-hindi.js",
     es: "i18n-es.js", fr: "i18n-fr.js", de: "i18n-de.js", ar: "i18n-ar.js"
@@ -46,7 +46,7 @@ test("r144 i18n: new message translated x7, no Polar name, parity 1949", async (
     dicts[code] = sandbox.window.JEVEXA_I18N_LOCALES?.[code];
   }
   const base = Object.keys(dicts.roman_urdu).sort();
-  assert.equal(base.length, 1949, "dictionary parity count");
+  assert.equal(base.length, 1950, "dictionary parity count");
   for (const [code, dict] of Object.entries(dicts)) {
     assert.deepEqual(Object.keys(dict).sort(), base, `${code} parity`);
     assert.equal(typeof dict[MSG], "string", `${code} missing message`);

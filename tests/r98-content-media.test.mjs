@@ -69,7 +69,7 @@ test("r98 D7: icon images carry srcset/sizes; chat sidebar logo is eager", () =>
 });
 
 test("r98 annual label: badge is a sibling of the label span, hooks intact", () => {
-  assert.match(pricing, /data-billing="annual" aria-pressed="false"><span class="billing-btn-label">Annual Plan<\/span> <span class="save-badge">Save 20%<\/span><\/button>/);
+  assert.match(pricing, /data-billing="annual" aria-pressed="false"><span class="billing-btn-label">Annual Plan<\/span> <span class="save-badge">Save ~20%<\/span><\/button>/);
   assert.match(pricing, /data-billing="monthly" aria-pressed="true"><span class="billing-btn-label">Monthly Plan<\/span><\/button>/);
 });
 
@@ -85,7 +85,7 @@ test("r98 D1 badges: no LIVE WORKSPACE / Live AI Tool repeats, tool titles un-gr
   assert.ok(count(index, /data-jevexa-conn-badge/g) >= 3);
 });
 
-test("r98 D7 sitemap: homepage, pricing and tool URLs bumped (r160: 2026-12-31)", () => {
+test("r98 D7 sitemap: homepage, pricing and tool URLs bumped (UltraMax: 2027-01-02)", () => {
   for (const loc of ["/", "/pricing", "/tools/ai-chatbot", "/tools/content-generator",
     "/tools/ocr-extractor", "/tools/social-media-assistant", "/tools/business-analytics",
     "/tools/team-admin", "/tools/workflow-automation", "/tools/data-management",
@@ -93,7 +93,7 @@ test("r98 D7 sitemap: homepage, pricing and tool URLs bumped (r160: 2026-12-31)"
     const entry = sitemap.match(new RegExp(
       `<loc>https://jevexaai\\.com${loc.replace(/\//g, "\\/")}</loc>\\s*<lastmod>([^<]+)</lastmod>`));
     assert.ok(entry, loc);
-    assert.equal(entry[1], "2026-12-31", loc); // r160 changed pages
+    assert.equal(entry[1], "2027-01-02", loc); // UltraMax 2027-01-02 changed pages
   }
   assert.equal(count(sitemap, /<url>/g), 33);
 });

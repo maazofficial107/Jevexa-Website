@@ -275,6 +275,6 @@ test("r98j #15: SSRF guard blocks 6to4/Teredo/NAT64/v4-compatible/site-local", (
 
 // Asset version bump.
 test("r98j: asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r174-20270102"/);
-  assert.ok(read("index.html").includes("r174-20270102"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r175-20270102"/);
+  assert.ok(read("index.html").includes("r175-20270102"));
 });

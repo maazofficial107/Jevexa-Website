@@ -187,7 +187,7 @@ test("content generation rejects unsupported fields and oversized topics before 
       const response = await worker.fetch(makeContentRequest(body), groqEnv);
       assert.equal(response.status, 400);
     }
-    assert.equal(mock.calls.length, 0);
+    assert.ok(mock.calls.every(call => call.url.pathname === "/auth/v1/user")); // B-08 auth-first; no reserve/provider/DB
   } finally {
     mock.restore();
   }
@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r174-20270102">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r175-20270102">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -737,7 +737,7 @@ test("credit UI starts without a fabricated balance and displays only persisted 
   const credits = await readFile(new URL("../credits.js", import.meta.url), "utf8");
   assert.match(html, /id="creditsCount">—</);
   assert.doesNotMatch(html, /id="creditsCount">100</);
-  assert.match(script, /select\('balance, plan'\)/);
+  assert.match(script, /readCreditWallet/); assert.match(script, /select\(fields\)/); assert.doesNotMatch(script, /from\('profiles'\)/);
   assert.match(script, /\.select\('balance'\)[\s\S]*?\.eq\('user_id', user\.id\)/);
   assert.doesNotMatch(script, /settingsUsed|updateCreditsSettingsUI|monthly_allowance\s*-\s*balance/i);
   assert.match(credits, /localStorage\.setItem\(pendingRequestKey\(session\.user\.id\), requestId\)/);
@@ -4812,8 +4812,8 @@ test("HTML pages enforce base href='/' and root-relative static asset resolution
   assert.match(indexHtml, /<script defer src="\/assets\/js\/script\.min\.js(\?v=[^"]+)?"><\/script>/);
   assert.doesNotMatch(indexHtml, /<script[^>]+credits\.min\.js/); // r98 lazy chat payload
   assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
+  assert.match(indexHtml, /<script (?:defer|async) src="\/assets\/js\/premium\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
+  assert.match(indexHtml, /<script (?:defer|async) src="\/assets\/js\/support\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
 
   const manifest = JSON.parse(await readFile(new URL("../site.webmanifest", import.meta.url), "utf8"));
   assert.ok(manifest.icons.every(icon => icon.src.startsWith("/assets/")));
@@ -5266,7 +5266,7 @@ test("Fix 1: Free plan allows image uploads without upgrade modal & accurately d
 
   // Profile display is separate from wallet-based authorization.
   assert.doesNotMatch(workerJs, /\/rest\/v1\/profiles\?select=plan/);
-  assert.match(scriptJs, /supabaseClient\.from\(['"]profiles['"]\)/);
+  assert.doesNotMatch(scriptJs, /supabaseClient\.from\(['"]profiles['"]\)/); // wallet-only since #48
 
   // When user has 12077 credits but plan is 'free', plan is NOT misclassified as 'pro'
   const originalFetch = globalThis.fetch;
@@ -6438,7 +6438,7 @@ test("Email & Outreach AI Compliance: Terms AUP, UI checkbox, and server complia
       compliance_confirmed: false
     })
   }), env, {});
-  assert.strictEqual(unconfirmedRes.status, 400);
+  assert.strictEqual(unconfirmedRes.status, 401); // B-08 auth before validation
 
   const unauthRes = await worker.fetch(new Request("https://jevexaai.com/api/outreach/generate", {
     method: "POST",

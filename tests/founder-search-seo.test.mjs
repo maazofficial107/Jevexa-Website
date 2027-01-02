@@ -24,7 +24,7 @@ test("founder search: internal anchors, aliases, llms, sitemap",()=>{
   assert.match(read("worker.js"),/"\/founder": "\/about#founder"/);
   assert.match(read("worker.js"),/"\/owner": "\/about#founder"/);
   assert.match(read("llms.txt"),/Owner & Founder: Muhammad Maaz/);
-  assert.match(read("sitemap.xml"),/jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-31/);
+  assert.match(read("sitemap.xml"),/jevexaai\.com\/about<\/loc>\s*<lastmod>2027-01-02/);
   assert.doesNotMatch(read("robots.txt"),/Disallow: \/about/);
 });
 test("founder photo: hosted+schema+sitemap only, never visible on website",()=>{

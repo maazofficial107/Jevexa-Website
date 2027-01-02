@@ -92,7 +92,10 @@ test("Service 03: Document OCR binary upload, multi-currency symbols, and Gemini
         })
     });
     const res = await worker.fetch(invalidOcrReq, {}, {});
-    assert.equal(res.status, 400);
+    // B-08: auth runs before body validation, so an unauthenticated OCR
+    // request is rejected at the auth layer (503 here: no auth config in
+    // this fixture; 401 with config), never 400 validation first.
+    assert.ok([401, 503].includes(res.status), `expected auth-first rejection, got ${res.status}`);
 });
 
 test("Service 04: Social Assistant Threads/Facebook support and calendar empty-post validation", async () => {

@@ -219,9 +219,10 @@ test("team helpers: email, permission matrix, invite token hash/expiry", async (
   for (const bad of ["a@..co", "a@b..com", "a@b_com.com", `${"a".repeat(65)}@company.com`]) {
     assert.equal(validateTeamEmail(bad).ok, false);
   }
-  assert.equal(teamRoleCan("Owner", "transfer_ownership"), true);
+  assert.equal(teamRoleCan("Owner", "transfer_ownership"), false); // B-09 dead permission removed
   assert.equal(teamRoleCan("Admin", "transfer_ownership"), false);
   assert.equal(teamRoleCan("Admin", "billing"), false);
+  assert.equal(teamRoleCan("Owner", "billing"), false); // B-09
   assert.equal(teamRoleCan("Admin", "manage_admin"), false);
   assert.equal(teamRoleCan("Admin", "invite"), true);
   assert.equal(teamRoleCan("Member", "invite"), false);

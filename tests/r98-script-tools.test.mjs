@@ -26,8 +26,8 @@ test("M2: chat CSS/JS are not eager in index.html", () => {
 
 test("M2: script.js lazy-loads chat assets on intent, gated until styled", () => {
   const loader = extractBlock(script, "chat-lazy-loader");
-  assert.match(loader, /\/assets\/chat-flagship\.min\.css\?v=r174-20270102&chat=5/);
-  assert.match(loader, /\/assets\/js\/credits\.min\.js\?v=r174-20270102&chat=4/);
+  assert.match(loader, /\/assets\/chat-flagship\.min\.css\?v=r175-20270102&chat=5/);
+  assert.match(loader, /\/assets\/js\/credits\.min\.js\?v=r175-20270102&chat=4/);
   // Intent preload: hover/focus/press of a chat entry.
   assert.match(loader, /'pointerover', 'focusin', 'pointerdown'/);
   assert.match(loader, /#chatbotToggle/);
@@ -85,7 +85,7 @@ test("M4: stale checkout intent cleared on forgot/reset, summary suppressed in r
 
 test("M11: Supabase CDN failure is surfaced, auth actions visibly disabled", () => {
   assert.match(script, /window\.__jevexaSupabaseCdnFailed === true/);
-  assert.match(script, /Sign-in could not load \(network problem\)\. Guest tools still work/);
+  assert.match(script, /Guest tools still work/); assert.match(script, /Connection problem — showing your saved account view/);
   assert.match(script, /surfaceSupabaseUnavailable\(\)/);
   for (const id of ["authSubmitButton", "authGoogleBtn", "authGithubBtn", "forgotResetSubmit"]) {
     assert.ok(script.includes(`'${id}'`), `${id} disabled on CDN failure`);

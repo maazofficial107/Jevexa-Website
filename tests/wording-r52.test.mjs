@@ -17,7 +17,7 @@ test("marketing surfaces carry JEVEXA branding, no Polar promotion (pricing disc
   // V16 hero dropped the telemetry strip; trust strip carries the claims.
   assert.match(read("index.html"), /flagship-trust-strip[\s\S]*Transparent Credit Metering[\s\S]*Guest-Open Live Demos/);
   // r53: honest point-of-sale disclosure on pricing (not promotion)
-  assert.match(read("pricing.html"), /redirected to Polar, our payment provider, to pay — your receipt may show Polar/);
+  assert.match(read("pricing.html"), /redirected to Polar, our Merchant of Record, to pay — your receipt may show Polar/);
 });
 test("processor disclosure kept where legally necessary", () => {
   for (const f of ["checkout.html","terms.html","refund-policy.html","privacy-policy.html","service-delivery-policy.html"])

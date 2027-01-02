@@ -167,12 +167,14 @@ test("B10 logout clears global timezone/appearance/theme mirrors; guest load kee
   }
 });
 
-test("B13 mailto delete/support shows copyable fallback, never fake prepared/sent", () => {
+test("B13 account deletion via API + support mailto copyable fallback, never fake sent", () => {
   assert.match(script, /const showMailFallback = \(form, subjectText, bodyText\) =>/);
   assert.match(script, /copy this text and send it to <strong>support@jevexaai\.com<\/strong>/);
   assert.match(script, /navigator\.clipboard\.writeText\(area\.value\)/);
   assert.match(script, /showMailFallback\(event\.target, subjectText, bodyText\);/);
-  assert.ok((script.match(/If it did not, copy the text below and send it to support@jevexaai\.com/g) || []).length >= 2);
+  // Deletion is self-serve API now (B-03), not a mailto request.
+  assert.match(script, /fetch\('\/api\/account\/delete'/);
+  assert.match(script, /DELETE MY ACCOUNT/);
   assert.doesNotMatch(script, /prepared in your email app/);
 });
 

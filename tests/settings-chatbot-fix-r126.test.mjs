@@ -38,7 +38,7 @@ test("r126: settings descriptive strings localized in all 7 dictionaries", () =>
     const sandbox = { window: {} };
     vm.runInNewContext(read(file), sandbox);
     dicts[code] = sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dicts[code]).length, 1949, `${code} count`);
+    assert.equal(Object.keys(dicts[code]).length, 1950, `${code} count`);
   }
   const keys = [
     "Settings categories", "Personalization & Memory",
@@ -125,7 +125,7 @@ test("r126: i18n boot divergence trusts explicit guest choice", () => {
       window: {}, localStorage,
       navigator: { languages: ["en"], language: "en" },
       document: {
-        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r174-20270102" },
+        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r175-20270102" },
         documentElement: { setAttribute() {} },
         head: { appendChild() {} },
         body: null,

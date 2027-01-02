@@ -127,7 +127,7 @@ test("currency rates endpoint: live source, validation, failure honesty", async 
   __resetCurrencyCache();
   t.mock.method(globalThis, "fetch", async url => {
     assert.match(String(url), /open\.er-api\.com/);
-    return Response.json({ result: "success", time_last_update_utc: "Wed, 30 Dec 2026 00:02:32 +0000",
+    return Response.json({ result: "success", time_last_update_utc: new Date(Date.now() - 3600e3).toUTCString(),
       rates: { PKR: 276.48071, EUR: 0.938888, GBP: 0.783694, INR: 93.63, AED: 3.6725, SAR: 3.75,
         QAR: 3.64, KWD: 0.31, BDT: 122.5, LKR: 300.1, NPR: 149.8, CNY: 7.1 } });
   });
@@ -149,7 +149,7 @@ test("currency rates endpoint: live source, validation, failure honesty", async 
 });
 
 test("footer: approved address exact on every public page, no village/Chak line", () => {
-  const pages = readdirSync(".").filter(f => f.endsWith(".html") && f !== "admin.html");
+  const pages = readdirSync(".").filter(f => f.endsWith(".html") && f !== "admin.html" && !["acceptable-use.html", "cookies.html", "data-deletion.html", "offline.html"].includes(f)); // noindex stubs have no footer
   const blog = readdirSync("blog").filter(f => f.endsWith(".html")).map(f => "blog/" + f);
   for (const page of [...pages, ...blog]) {
     const html = readFileSync(page, "utf8");

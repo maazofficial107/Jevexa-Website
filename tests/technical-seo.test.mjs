@@ -43,7 +43,7 @@ test("each public footer has the five official social links with safe new tabs",
     X: "https://x.com/jevexaai"
   };
   const files = (await readFile(new URL(".assetsignore", dist), "utf8"))
-    .split("\n").filter(line => line.endsWith(".html") && line !== "!/admin.html" && line !== "!/media-kit.html"); // media-kit own footer
+    .split("\n").filter(line => line.endsWith(".html") && !["!/admin.html", "!/media-kit.html", "!/acceptable-use.html", "!/cookies.html", "!/data-deletion.html", "!/offline.html"].includes(line)); // media-kit own footer; noindex stubs have no footer
   assert.ok(files.includes("!/index.html"));
   for (const file of files) {
     const html = await readFile(new URL(file.slice(2), dist), "utf8");

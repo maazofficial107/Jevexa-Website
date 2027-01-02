@@ -71,15 +71,15 @@ test("r132 QA-M01/N04/L04: mirror banner, counters, send disabled state", () => 
   assert.match(credits, /aria-valuenow/);
 });
 
-// Dictionary parity 1949 x7 with new r132 keys.
-test("r132 i18n: parity 1949 x7, new keys present", () => {
+// Dictionary parity 1950 x7 with new r132 keys.
+test("r132 i18n: parity 1950 x7, new keys present", () => {
   const files = ["i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-ar.js", "i18n-es.js", "i18n-fr.js", "i18n-de.js"];
   const keySets = files.map((f) => {
     const src = read(f);
     const keys = [...src.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
     return new Set(keys);
   });
-  for (const s of keySets) assert.equal(s.size, 1949);
+  for (const s of keySets) assert.equal(s.size, 1950);
   const [first, ...rest] = keySets;
   for (const s of rest) for (const k of first) assert.ok(s.has(k), k);
   for (const k of ["Fastest everyday answers", "Files and Tools", "Fixed language selected — replies stay in your chosen language.", "Last request on this page"]) {
@@ -110,5 +110,5 @@ test("r132 worker: guest_status fail-open decision, RapidGateway preserved", () 
 // Protected truth unchanged.
 test("r132 protected: pricing/credits/image/disclaimer intact", () => {
   assert.match(index, /Standard 12/);
-  assert.equal((index.match(/JEVEXA can make mistakes\. Check important information\./g) || []).length, 1);
+  assert.equal((index.match(/JEVEXA can make mistakes\. Check important information\./g) || []).length, 3); // once per surface: template/chat/support
 });

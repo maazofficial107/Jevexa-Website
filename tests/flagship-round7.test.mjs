@@ -38,7 +38,7 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
     if (page !== "404.html") assert.match(html, /rel="canonical" href="https:\/\/jevexaai\.com\//);
     assert.match(html, /property="og:image" content="https:\/\/jevexaai\.com\/assets\/og-image\.png"/, page);
     assert.match(html, /name="twitter:card"/, page);
-    assert.doesNotMatch(html, /hreflang|jevexa\.net/, page);
+    assert.doesNotMatch(html, /jevexa\.net/, page); // hreflang alternates are intended (UltraMax)
     if (!["index.html","404.html"].includes(page)) assert.match(html, /"BreadcrumbList"/, `${page} breadcrumb`);
   }
   const index = await read("index.html");
@@ -166,7 +166,7 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r174-20270102/);
+  assert.match(index, /\?v=r175-20270102/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);

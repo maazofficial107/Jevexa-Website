@@ -363,7 +363,7 @@ test("r138: worker route + rate-limit wiring; truth unchanged", () => {
   const worker = read("worker.js");
   assert.ok(worker.includes('"/api/billing/charge-quote": "GET, OPTIONS"'));
   assert.ok(worker.includes('"billing_charge_quote"'));
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r174-20270102"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r175-20270102"/);
   assert.deepEqual(["lite", "pro", "max", "ultra"].map(k =>
     [PLANS_TRUTH[k].monthlyPrice, PLANS_TRUTH[k].annualPrice, PLANS_TRUTH[k].monthlyCredits]),
     [[5, 48, 1000], [15, 144, 3500], [29, 278, 7500], [49, 470, 15000]]);
@@ -404,8 +404,8 @@ function homepageHarness({ cardCheckoutAvailable = true } = {}) {
     "data-price-usd-annual": String(annual),
     "data-price-template-monthly": `Choose ${name} — {price}/mo`,
     "data-price-template-annual": `Choose ${name} — {price}/yr billed yearly`,
-    "data-price-aria-template-monthly": `Choose ${name} plan, {price}/mo monthly billing`,
-    "data-price-aria-template-annual": `Choose ${name} plan, {price}/yr annual billing`,
+    "data-price-aria-template-monthly": `Choose ${name} — {price}/mo, monthly billing`,
+    "data-price-aria-template-annual": `Choose ${name} — {price}/yr billed yearly, annual billing`,
     "aria-label": `Choose ${name} plan, $${monthly}/mo monthly, or annual billing at checkout`
   }, { plan, checkoutPlanLink: key }, `Choose ${name} — $${monthly}/mo`);
   const buttons = {
@@ -524,7 +524,7 @@ test("r138 fix Medium: homepage protected labels survive plan-resolved refresh, 
   assert.equal(h.buttons.lite.dataset.protectedLabel, undefined);
   assert.equal(h.buttons.lite.textContent, "Choose Lite — PKR 13,271/yr billed yearly");
   assert.equal(h.buttons.lite.getAttribute("aria-label"),
-    "Choose Lite plan, PKR 13,271/yr annual billing");
+    "Choose Lite — PKR 13,271/yr billed yearly, annual billing");
   assert.equal(h.freeCta.textContent, "Get Started Free");
   assert.equal(h.freeCta.dataset.protectedLabel, undefined);
   await h.cycleToggle(false);

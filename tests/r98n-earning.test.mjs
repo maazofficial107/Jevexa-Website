@@ -16,7 +16,7 @@ test("r98n image copy coming soon + webhook quota row + Polar disclosure", () =>
   assert.match(pricing, /Free 100 · Lite 1,000 · Pro 5,000 · Max 20,000 · Ultra 100,000/);
   assert.match(pricing, /image generation is <strong>coming soon<\/strong>/);
   assert.match(index, /image generation coming soon/);
-  assert.match(read("script.js"), /redirected to Polar, our payment provider/); // runtime pricing notice; static hero stays Polar-free per owner rule
+  assert.match(read("script.js"), /redirected to Polar, our Merchant of Record/); // runtime pricing notice; static hero stays Polar-free per owner rule
   assert.match(read("llms.txt"), /Signed webhooks included/);
   assert.match(read("webhooks.js"), /Never send this secret itself/);
   assert.doesNotMatch(read("webhooks.js"), /Send it back as/);
@@ -26,7 +26,7 @@ test("r98n contact persists before email", () => {
   const w = read("worker.js");
   const seg = w.slice(w.indexOf("Persist first, then notify"), w.indexOf("handleSupportTicket"));
   assert.ok(seg.indexOf("/rest/v1/Contacts") < seg.indexOf("api.resend.com"));
-  assert.match(seg, /if \(!persisted && !notified\)/);
+  assert.match(seg, /contactOutcome\(\{ persisted, notified \}\)/); // E-07 fail-honest outcome
 });
 
 test("r98n telemetry funnel events privacy-safe", () => {

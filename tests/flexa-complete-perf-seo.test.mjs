@@ -57,7 +57,7 @@ test("sitemap + llms + internal links include use-case pages", () => {
 test("homepage perf hints + brand invariants unchanged", () => {
   const index = read("index.html");
   assert.equal((index.match(/ONE WORKSPACE/g) || []).length, 1, "brand line once");
-  assert.match(index, /<img src="\/assets\/logo\.svg"[^>]*width="38" height="38" decoding="async"/);
+  assert.match(index, /<img[^>]*src="\/assets\/logo\.svg"[^>]*width="38" height="38" decoding="async"/);
   assert.match(index, /class="studio-logo"[^>]*sizes="40px" width="40" height="40"[^>]*loading="lazy"/);
   for (const m of index.matchAll(/<img[^>]*>/g)) {
     assert.match(m[0], /width="\d+"/, `img width: ${m[0].slice(0, 80)}`);

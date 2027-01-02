@@ -261,10 +261,9 @@ test("policy consistency: guest/USD disclosure, address, dates, Polar role, Boos
     const s = read(f);
     assert.match(s, /<html[^>]*lang="en"/, f + " lang");
     assert.ok(s.includes("Yazman, Punjab, Pakistan"), f + " address exact");
-    assert.ok(s.includes("December 30, 2026"), f + " date bumped");
-    assert.ok(/guest/i.test(s) && s.includes("charged in USD"), f + " guest+USD disclosure");
-    assert.ok(s.includes("payment provider"), f + " Polar role");
-    assert.ok(!s.includes("merchant of record"), f + " no unverified MoR claim");
+    assert.ok(s.includes("January 2, 2027"), f + " date bumped");
+    assert.ok(/guest/i.test(s) && s.includes("charged in US dollars (USD)"), f + " guest+USD disclosure");
+    assert.ok(s.includes("Merchant of Record"), f + " Polar role");
     assert.ok(s.includes("support@jevexaai.com"), f + " support email");
   }
   for (const f of ["terms.html","refund-policy.html","service-delivery-policy.html"])

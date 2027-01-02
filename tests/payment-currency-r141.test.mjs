@@ -127,7 +127,7 @@ test("r141 PKR annual: strikethrough/equivalent/discount/static/renew in PKR, no
   assert.equal(h.strike.hidden, false);
   assert.equal(h.strike.textContent, "PKR 1,430 / mo");
   assert.equal(h.equiv.textContent, "≈ PKR 1,142/mo equivalent billed yearly");
-  assert.match(h.discount.textContent, /Save 20% with annual billing \(PKR 13,700\/yr · 1,000 credits\/month/);
+  assert.match(h.discount.textContent, /Save ~20% with annual billing \(PKR 13,700\/yr · 1,000 credits\/month/);
   assert.equal(h.annualNote.textContent,
     "1,000 credits/mo, reset monthly · ≈ PKR 1,142/mo equivalent");
   assert.match(h.annualStatic.textContent, /^Annual: PKR 13,700\/yr billed yearly · 1,000 credits\/month/);
@@ -210,7 +210,7 @@ test("r141 markup: derived elements tagged on homepage + pricing, checkout follo
   for (const file of ["index.html", "pricing.html"]) {
     const html = read(file);
     assert.equal((html.match(/data-original-monthly data-charge-plan=/g) || []).length, 4, file);
-    assert.match(html, /r174-20270102/);
+    assert.match(html, /r175-20270102/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.equal((read("index.html").match(/data-annual-price data-charge-plan=/g) || []).length, 4);
@@ -225,5 +225,5 @@ test("r141 markup: derived elements tagged on homepage + pricing, checkout follo
   assert.match(checkout, /annualEquivalentText/);
   assert.match(checkout, /syncBoostCompare/);
   assert.match(checkout, /estimateOnly === true/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r174-20270102"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r175-20270102"/);
 });

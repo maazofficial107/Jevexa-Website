@@ -94,7 +94,7 @@ test('S-11 one source failing, other giving paid plan: resolved paid', () => {
 
 test('S-11 Profile/Settings wiring reads .error and persists only when resolved', () => {
   assert.doesNotMatch(script, /ucData\?\.plan \|\| profData\?\.plan \|\| 'free'/);
-  assert.match(script, /JEVEXA_RESOLVE_PROFILE_PLAN\(\{\s*walletResult: asResult\(ucRes\)/);
+  assert.match(script, /readCreditWallet\(user\.id\)\.then\(walletResult => \{[\s\S]*?JEVEXA_RESOLVE_PROFILE_PLAN\(\{\s*walletResult: walletResult \|\| \{ data: null, error: null \}/); assert.doesNotMatch(script, /from\('profiles'\)/); // profiles client grants OFF (#48)
   assert.match(script, /if \(resolved\.persist\) window\.JEVEXA_PERSIST_PLAN\(resolved\.plan, user\.id\)/);
   // Settings Account same family
   assert.match(script, /walletResult: result \|\| \{ data: null, error: null \}/);

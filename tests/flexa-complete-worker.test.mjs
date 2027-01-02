@@ -85,7 +85,8 @@ test("flexa: CSP narrowed to exact Supabase hosts, worker == _headers, CORP on H
   // report-only twin still measures 'none'.
   assert.match(csp, /style-src-attr 'unsafe-inline'/);
   const reportOnly = [...headers.matchAll(/^\s+Content-Security-Policy-Report-Only: (.+)$/gm)].map((m) => m[1]).join("; ");
-  assert.equal(reportOnly, csp.replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'"));
+  // A-09: upgrade-insecure-requests is ignored in report-only, so the twin drops it.
+  assert.equal(reportOnly, csp.replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'").replace("; upgrade-insecure-requests", ""));
   assert.doesNotMatch(headers, /^\s+Cross-Origin-Embedder-Policy:/m);
   assert.doesNotMatch(headers, /^\s+Strict-Transport-Security:[^\n]*preload/m);
   for (const line of headers.split("\n")) assert.ok(line.length <= 2000, `header line too long: ${line.length}`);

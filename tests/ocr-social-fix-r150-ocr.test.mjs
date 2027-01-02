@@ -313,5 +313,5 @@ test("r150 OCR i18n parity: new OCR strings present in all 7 dictionaries", asyn
     counts.push(new Set(keys).size);
   }
   assert.ok(counts.every(c => c === counts[0]), `dictionary parity counts: ${counts.join(",")}`);
-  assert.equal(counts[0], 1949, `dictionary parity counts: ${counts.join(",")}`);
+  assert.equal(counts[0], 1950, `dictionary parity counts: ${counts.join(",")}`);
 });

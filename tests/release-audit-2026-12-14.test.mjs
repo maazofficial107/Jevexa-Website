@@ -310,7 +310,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
   assert.match(fs.readFileSync(path.join(rootDir, "checkout.js"), "utf8"), /charged in USD \$/); // r136 USD-charge disclosure in checkout.js
 
   // #24 Unified footer omits partial redundant <h2>AI Tools</h2> column across all 20 pages
-  const rootFiles = fs.readdirSync(rootDir).filter((f) => f.endsWith(".html") && f !== "admin.html");
+  const rootFiles = fs.readdirSync(rootDir).filter((f) => f.endsWith(".html") && f !== "admin.html" && !["acceptable-use.html", "cookies.html", "data-deletion.html", "offline.html"].includes(f)); // noindex stubs have no footer
   const blogFiles = fs.readdirSync(path.join(rootDir, "blog")).filter((f) => f.endsWith(".html")).map((f) => path.join("blog", f));
   const normalizedFooters = new Set();
   for (const rel of [...rootFiles, ...blogFiles].filter(f => f !== "media-kit.html")) { // media-kit own footer

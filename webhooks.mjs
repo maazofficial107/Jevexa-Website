@@ -80,8 +80,26 @@ export function quotaMonthWindow(now = new Date()) {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Env flag, same pattern as IMAGE_GENERATION_ENABLED. Default OFF. */
+// B-12 (2027-01-02): flag intent guard. The engine is enabled ONLY by
+// the exact string "true" (no trim/case coercion, so "TRUE"/"1"/"yes"
+// typos stay OFF). Live audit found the flag ON in production via a
+// dashboard var (keep_vars) — that is treated as owner intent, but the
+// owner should confirm it explicitly; turning it off is a one-var
+// change and every route then answers 503 webhooks_not_enabled.
+// Enabling also requires migration 20261227000100 applied; without it
+// routes answer 503 webhooks_not_ready instead of faking success.
 export function webhooksEnabled(env) {
   return env?.JEVEXA_WEBHOOKS_ENABLED === "true";
+}
+
+export function webhookFlagState(env) {
+  const raw = env?.JEVEXA_WEBHOOKS_ENABLED;
+  return {
+    enabled: webhooksEnabled(env),
+    configured: raw !== undefined && raw !== null && String(raw) !== "",
+    exactTrueOnly: true,
+    requiresMigration: "20261227000100_webhook_engine.sql"
+  };
 }
 
 // ---------------------------------------------------------------------------

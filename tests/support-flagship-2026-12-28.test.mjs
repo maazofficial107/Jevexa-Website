@@ -169,8 +169,8 @@ test("support flagship: client shares the same truth module; widget UI is clean 
   assert.doesNotMatch(html, /1-credit usage/);
   // Exactly one AI disclaimer inside the Support panel, under the input.
   const panel = html.slice(html.indexOf('id="supportModal"'), html.indexOf('id="jevexaSupportBtn"'));
-  assert.equal((panel.match(/Jevexa AI can make mistakes\. Verify important information\./g) || []).length, 1);
-  assert.match(panel, /class="support-ai-disclaimer"[^>]*>Jevexa AI can make mistakes\. Verify important information\. <a href="\/disclaimer">Disclaimer<\/a>/);
+  assert.equal((panel.match(/JEVEXA can make mistakes\. Check important information\./g) || []).length, 1);
+  assert.match(panel, /class="support-ai-disclaimer"[^>]*>JEVEXA can make mistakes\. Check important information\. <a href="\/disclaimer">Disclaimer<\/a>/);
   assert.ok(panel.indexOf('id="supportAiForm"') < panel.indexOf('support-ai-disclaimer'), "disclaimer sits under the input");
   const css = read("flagship-anim.css");
   assert.match(css, /#supportModal\{place-items:safe center\}/);

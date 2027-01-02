@@ -54,9 +54,9 @@ test("small-fixes: overlay-only paths stay 404 (no fake deep link)", async () =>
   }
 });
 
-test("small-fixes: changed legal pages dated Dec 30 2026 (r136); privacy refund wording matches policy", () => {
+test("small-fixes: changed legal pages dated Jan 2 2027 (UltraMax); privacy refund wording matches policy", () => {
   for (const f of ["privacy-policy.html", "terms.html", "refund-policy.html"]) {
-    assert.match(read(f), /(Last Updated|Effective Date): December 30, 2026/, f);
+    assert.match(read(f), /(Last Updated|Effective Date): January 2, 2027/, f);
   }
   const privacy = read("privacy-policy.html");
   assert.doesNotMatch(privacy, /refund inquiries[^<]*can be requested anytime/i);
@@ -143,7 +143,7 @@ test("small-fixes: media-kit updated Dec 31 and logo alt text tells the truth", 
 });
 
 test("small-fixes: og:locale + twitter:site once per public page, no meta keywords", () => {
-  const publicPages = htmlFiles.filter(f => f !== "admin.html");
+  const publicPages = htmlFiles.filter(f => f !== "admin.html" && !["acceptable-use.html", "cookies.html", "data-deletion.html", "offline.html"].includes(f)); // noindex stubs carry no OG/Twitter meta
   for (const f of publicPages) {
     const head = headOf(read(f));
     assert.equal(count(head, /property="og:locale" content="en_US"/g), 1, `${f} og:locale`);

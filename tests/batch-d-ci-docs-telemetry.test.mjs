@@ -93,10 +93,10 @@ test("batch D: POLAR.md states 8 subscription + 3 Boost = 11 products", () => {
   }
 });
 
-test("batch D: migrations README states #49 numbered, #1-#48 applied, #49 prepared (#48 UltraMax)", () => {
+test("batch D: migrations README states #50 numbered, #1-#49 applied (#49 ledger backfill)", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*49 numbered migrations\*\*/);
-  assert.match(readme, /#1–#48 are all applied live/);
+  assert.match(readme, /\*\*50 numbered migrations\*\*/);
+  assert.match(readme, /#1–#49 are all applied live/);
   assert.match(readme, /20261231000300_crm_email_flagship/);
   assert.match(readme, /20261231000400_workflow_persistence/);
   assert.match(readme, /#45 guest device\+IP claim\s+applied/);

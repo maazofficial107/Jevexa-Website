@@ -27,9 +27,9 @@ test("r130: username hint truth + legal notice x7 parity 1950",()=>{
     assert.ok(d[notice] && d[notice]!==notice,`${code} notice`);
   }
 });
-test("r130: migration docs truth #49 numbered, #1-#48 applied, #49 prepared (#48 UltraMax)",()=>{
-  assert.match(mig,/\*\*49 numbered migrations\*\*/);
-  assert.match(mig,/#1–#48 are all applied live/);
+test("r130: migration docs truth #50 numbered, #1-#49 applied (#49 ledger backfill)",()=>{
+  assert.match(mig,/\*\*50 numbered migrations\*\*/);
+  assert.match(mig,/#1–#49 are all applied live/);
   assert.match(mig,/20261231000300_crm_email_flagship/);
   assert.match(mig,/20261231000400_workflow_persistence/);
   assert.match(mig,/#45 guest device\+IP claim\s+applied/);

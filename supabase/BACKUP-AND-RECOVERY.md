@@ -2,8 +2,8 @@
 
 Updated 2027-01-02 (UltraMax audit findings D-01/D-02/D-03/D-10/D-11/D-12).
 Production project: `JEVEXA` (`byopcuspgnhwsrmsxqvm`), PostgreSQL 17.
-Custom migration ledger `public.applied_migrations`: **48 rows**, top
-`20270102000100`. Parity check (counts only, service-role):
+Custom migration ledger `public.applied_migrations`: **49 rows**, top
+`20270102000200`. Parity check (counts only, service-role):
 `select public.jevexa_db_parity_check();`
 
 ## What exists today (verified)
@@ -15,8 +15,8 @@ Custom migration ledger `public.applied_migrations`: **48 rows**, top
   production was ACTIVE_HEALTHY on 2027-01-02).
 - The working backup method is a **manual logical export** before every
   migration: `scripts/db-logical-backup.py` (authorised Supabase connector,
-  per-table reads + full catalog schema). Latest: pre-#48 backup
-  2027-01-02, 54 tables / 757 rows, integrity + row-count restore drill
+  per-table reads + full catalog schema). Latest: pre-#49 backup
+  2027-01-02, 54 tables / 777 rows, integrity + row-count restore drill
   passed, stored outside the repo with chmod 600. It is **not** pg_dump or
   PITR: public schema only, no `auth.users` rows, no secrets, sequential
   reads (run it in a quiet period).

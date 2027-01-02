@@ -49,5 +49,5 @@ test("r167 plus menu: JS clamps menu inside visual viewport on open/resize", () 
 });
 
 test("r167 asset version bumped so fixed CSS/JS cannot be served stale", () => {
-  assert.match(build, /ASSET_VERSION = "r176-20270102"/);
+  assert.match(build, /ASSET_VERSION = "r177-20270102"/);
 });

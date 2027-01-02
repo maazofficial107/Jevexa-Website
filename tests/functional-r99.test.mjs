@@ -19,7 +19,7 @@ const build = read("scripts/build-assets.mjs");
 
 test("V16 hero approved: no design-a layer, V16 panel/chips present", () => {
   assert.ok(!build.includes("design-a"), "build must not stage design-a");
-  assert.match(build, /ASSET_VERSION = "r176-20270102"/);
+  assert.match(build, /ASSET_VERSION = "r177-20270102"/);
   assert.ok(!fs.existsSync(path.join(root, "design-a.css")), "design-a.css removed");
   for (const page of ["index.html", "pricing.html", "about.html", "contact.html", "blog.html", "terms.html", "checkout.html"]) {
     assert.ok(!read(page).includes("design-a"), `${page} must not link design-a`);

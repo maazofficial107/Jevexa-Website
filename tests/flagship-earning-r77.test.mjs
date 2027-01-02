@@ -69,9 +69,9 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
 
 test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*49 numbered migrations\*\*/);
-  assert.match(readme, /Canonical sequence \(49 migrations\)/);
-  assert.match(readme, /#1–#48 are all applied live/);
+  assert.match(readme, /\*\*50 numbered migrations\*\*/);
+  assert.match(readme, /Canonical sequence \(50 migrations\)/);
+  assert.match(readme, /#1–#49 are all applied live/);
   assert.match(readme, /20261231000300_crm_email_flagship/);
   assert.match(readme, /20261231000400_workflow_persistence/);
   assert.match(readme, /#45 guest device\+IP claim\s+applied/);
@@ -105,7 +105,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r176-20270102" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r177-20270102" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

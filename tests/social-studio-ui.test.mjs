@@ -9,6 +9,7 @@ import fs from "node:fs";
 
 const read = (p) => fs.readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const ui = read("social-studio.js");
+const flagshipCss = read("social-studio.css");
 
 const TABS = [
   "Dashboard", "Strategist", "Content Studio", "Brand Kit", "Design Studio",
@@ -151,13 +152,14 @@ test("tabs are keyboard accessible and buttons cannot balloon", () => {
   assert.match(ui, /ArrowRight/);
   assert.match(ui, /ArrowLeft/);
   assert.match(ui, /tabIndex = id === activeTab \? 0 : -1/);
-  // Scoped CSS injected via a style element; buttons flex:none/auto height.
-  assert.match(ui, /socialStudioStyles/);
-  assert.match(ui, /\.ss-btn\{flex:none;height:auto/);
-  assert.match(ui, /\.ss-tab\{flex:none;height:auto/);
-  assert.match(ui, /@media \(max-width:640px\)/);
-  assert.match(ui, /--ss-purple:#8B5CF6/);
-  assert.match(ui, /--ss-blue:#315BFF/);
+  // Batch G: scoped CSS ships in social-studio.css — runtime <style>
+  // injection was blocked by CSP style-src hashes (unstyled studio).
+  assert.doesNotMatch(ui, /socialStudioStyles/);
+  assert.match(flagshipCss, /#socialStudio\{--ss-purple:#8B5CF6/);
+  assert.match(flagshipCss, /\.ss-btn\{flex:none;height:auto/);
+  assert.match(flagshipCss, /\.ss-tab\{flex:none;height:auto/);
+  assert.match(flagshipCss, /@media \(max-width:640px\)/);
+  assert.match(flagshipCss, /--ss-blue:#315BFF/);
 });
 
 test("reports export CSV/JSON of studio data only", () => {

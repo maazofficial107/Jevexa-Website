@@ -84,10 +84,10 @@ const bootstrap = (headers = {}, env = baseEnv, ctx = {}) =>
   worker.fetch(post("/api/auth/bootstrap", {},
     { Authorization: "Bearer unit-token", ...headers }), env, ctx);
 
-// --- 1. Migration #49 -------------------------------------------------------
+// --- 1. Migration #50 -------------------------------------------------------
 
-test("#49 migration: empty wallet, no welcome ledger, guard rationale, ledger row", () => {
-  const sql = read("supabase/migrations/20270102000200_welcome_grant_guard.sql");
+test("#50 migration: empty wallet, no welcome ledger, guard rationale, ledger row", () => {
+  const sql = read("supabase/migrations/20270102000300_welcome_grant_guard.sql");
   assert.match(sql, /create or replace function public\.handle_new_jevexa_user\(\)/);
   assert.match(sql, /security definer\s*\nset search_path = ''/);
   assert.match(sql, /values \(new\.id, 0, 0, 'free'\)/);
@@ -95,7 +95,7 @@ test("#49 migration: empty wallet, no welcome ledger, guard rationale, ledger ro
   assert.doesNotMatch(sql, /values \(new\.id, 100/);
   // Other auth triggers untouched.
   assert.doesNotMatch(sql, /handle_new_user_settings|handle_new_user_usage|handle_new_user\(\)/);
-  assert.match(sql, /'20270102000200'/);
+  assert.match(sql, /'20270102000300'/);
   assert.match(sql, /on conflict \(version\) do nothing/);
   assert.match(sql, /20270102000100/); // #48 precondition
 });
@@ -492,9 +492,9 @@ test("account deletion: stale session 403 reauth_required, fresh deletes", async
 
 // --- Asset version ---------------------------------------------------------------
 
-test("asset version bumped to r176-20270102", () => {
+test("asset version bumped to r177-20270102", () => {
   assert.match(read("scripts/build-assets.mjs"),
-    /ASSET_VERSION = "r176-20270102"/);
-  assert.match(read("index.html"), /r176-20270102/);
+    /ASSET_VERSION = "r177-20270102"/);
+  assert.match(read("index.html"), /r177-20270102/);
   assert.doesNotMatch(workerSrc, /r175-20270102/);
 });

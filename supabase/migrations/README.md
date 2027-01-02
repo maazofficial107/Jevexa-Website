@@ -1,10 +1,11 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **49 numbered migrations** in strict order
-(**#1–#48 all applied** on production, #49 welcome-grant guard prepared
-2027-01-02 pending coordinator apply after r176 code is live, #48 UltraMax DB hardening applied
-2027-01-02 after a fresh verified logical backup (54 tables/757 rows,
-sha256 recorded in the fix report), ledger 48 rows; #45 guest device+IP claim
+The database is built by **50 numbered migrations** in strict order
+(**#1–#49 all applied** on production, #50 welcome-grant guard **PREPARED, not yet applied** (renumbered from the security round's #49 at the r177 merge because #49 was already applied by the launch mission; apply only after fresh verified logical backup + rehearsal), #49 ledger welcome backfill +
+webhook grant revoke applied 2027-01-02 r176 after a fresh verified
+logical backup (54 tables/777 rows) + rolled-back rehearsal, ledger 49
+rows; #48 UltraMax DB hardening applied 2027-01-02 after a fresh verified
+logical backup (54 tables/757 rows), ledger then 48 rows; #45 guest device+IP claim
 applied 2026-12-31, #47 workflow client-write revoke applied 2027-01-01
 r161 before #46 (its guard exception is in #46), and **#46 team invites
 APPLIED 2027-01-01 in r164**, owner-approved, bundled with the copy/UI/i18n
@@ -17,7 +18,7 @@ was renumbered to #46 / `20261231000600` accordingly. Neither migration
 may be applied under its old version.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 49 entries in the correct order, and that every listed file exists.
+exactly 50 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -33,10 +34,10 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (49 migrations)
+## Canonical sequence (50 migrations)
 
-Applied state (verified on production 2027-01-02): **#1–#48
-are all applied** (ledger 48 rows, top `20270102000100`), including #43 (CRM+Email flagship,
+Applied state (verified on production 2027-01-02): **#1–#49
+are all applied** (ledger 49 rows, top `20270102000200`), including #43 (CRM+Email flagship,
 `20261231000300_crm_email_flagship.sql`), #44 (Workflow persistence,
 `20261231000400_workflow_persistence.sql`, ledger row inserted, tables+RLS
 verified) and #45 (guest device+IP claim,
@@ -109,7 +110,8 @@ data are preserved.
 | 46 | `20261231000600` | `supabase/migrations/20261231000600_team_invites_and_linked_members.sql` | **APPLIED on production 2027-01-01** (r164, owner-approved, bundled copy/UI/i18n release, after fresh verified logical backup pre46 53 tables/745 rows, restore drill pass; ledger 47 rows); never re-apply: Team Admin flagship invites, additive/idempotent — `team_invites` table (hash-only copy-link tokens, expiry, single-use status lifecycle, one-pending-per-email, RLS owner-read/service-write), `team_members.linked_user_id`/`activity_verified`/`invited_at`/`accepted_at`, email bounds constraint, seat trigger re-assert. No price/credit/seat/billing change (team seats Free 3 / Lite 5 / Pro 15 / Max 50, Ultra 250 roster entries, owner included); Worker backward-compatible before applying (invite-link endpoints honest 503 until table exists). Renumbered from #44/`20261231000400` (that slot is the applied Workflow #44, and #45/`20261231000500` is the guest claim); do not apply under the old 00400 version |
 | 47 | `20270101000100` | `supabase/migrations/20270101000100_workflow_client_write_revoke.sql` | **APPLIED on production 2027-01-01** (r161, owner-approved, after fresh verified logical backup 53 tables/748 rows; ledger 46 rows top `20270101000100`, client write grants 0, SELECT-only policies verified); never re-apply (r160 NEW-M2): revokes authenticated INSERT/UPDATE/DELETE on `workflows`/`workflow_schedules` (direct PostgREST writes bypass Worker plan caps + 15-minute schedule floor), keeps owner SELECT (lock columns stay Worker-only), drops insert/update/delete policies, service_role keeps full access; pattern of #33. No price/credit/data change; Worker compatible before/after |
 | 48 | `20270102000100` | `supabase/migrations/20270102000100_ultramax_db_hardening.sql` | **APPLIED on production 2027-01-02** (owner-approved UltraMax fix-all, after fresh verified logical backup 54 tables/757 rows + rolled-back rehearsal); never re-apply: D-04 wallet `>= 0` CHECKs, D-05 profiles/user_settings/user_usage backfill + `jevexa_db_parity_check()` (service-role only), D-06 dead policies dropped on 6 grant-less tables + profiles guard trigger (client grants stay OFF), D-07 default-privilege revoke for postgres-created objects (supabase_admin defaults cannot be changed by postgres — migrations only, no dashboard DDL), D-08 FK indexes + initplan policies, D-09 `search_path=''` on 6 definers + legacy `deduct_credits` dropped, D-13 duplicate constraints/index dropped. No price/credit/data-value change |
-| 49 | `20270102000200` | `supabase/migrations/20270102000200_welcome_grant_guard.sql` | **PREPARED 2027-01-02, not yet applied** (flagship security hardening r176; apply only after r176 Worker code is live + fresh verified logical backup): `handle_new_jevexa_user()` creates a balance=0 free wallet with NO welcome ledger row, so the Worker bootstrap disposable/velocity/global-ceiling guard runs before `jevexa_provision_welcome_wallet` grants the unchanged 100 welcome credits exactly once (closes confirmed S2 trigger bypass); other auth triggers untouched; no price/credit change. Ledger becomes 49 rows once applied |
+| 49 | `20270102000200` | `supabase/migrations/20270102000200_ledger_welcome_backfill_webhook_grant_revoke.sql` | **APPLIED on production 2027-01-02** (r176, after fresh verified logical backup 54 tables/777 rows + rolled-back rehearsal); never re-apply: I-01 welcome-grant ledger backfill (16 rows, +1,594.00, balances/plan/allowance untouched, starter wallet I-02 untouched), I-03 authenticated INSERT/UPDATE grants revoked on `webhook_endpoints`/`webhook_outbound` (own-row SELECT/DELETE kept, service_role full). Forward recovery only: offsetting ledger row in a new migration, never UPDATE/DELETE the immutable ledger. No price/credit/balance change |
+| 50 | `20270102000300` | `supabase/migrations/20270102000300_welcome_grant_guard.sql` | **PREPARED 2027-01-02, not yet applied** (flagship security hardening r176, renumbered #49→#50 at r177 merge; apply only after fresh verified logical backup + rolled-back rehearsal): `handle_new_jevexa_user()` creates a balance=0 free wallet with NO welcome ledger row, so the Worker bootstrap disposable/velocity/global-ceiling guard runs before `jevexa_provision_welcome_wallet` grants the unchanged 100 welcome credits exactly once (closes confirmed S2 trigger bypass); other auth triggers untouched; no price/credit change. Ledger becomes 50 rows once applied |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -223,7 +225,7 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 48 rows ending at 20270102000100 on production
+-- Ledger: expect 49 rows ending at 20270102000200 on production
 -- (production reached #45 / 20261231000500 on 2026-12-31, #47 /
 -- 20270101000100 on 2027-01-01 r161 after a fresh verified backup, and
 -- #46 / 20261231000600 on 2027-01-01 r164, owner-approved, after the
@@ -232,7 +234,7 @@ Before applying any migration to production:
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 -- Parity (counts only): users = wallets = profiles, missing = 0,
--- negative_wallets = 0, ledger_rows = 48, ledger_top = 20270102000100.
+-- negative_wallets = 0, ledger_rows = 49, ledger_top = 20270102000200.
 select public.jevexa_db_parity_check();
 
 -- Service pricing: 12 canonical keys, active engine rates 1.00/2.50/5.00/8.00.
@@ -329,7 +331,7 @@ balance).
 This README is the canonical sequence, not a record of production.
 Production state must be read from `public.applied_migrations` on the
 production project before applying anything. Verified on production
-2027-01-02: migrations **#1–#48 are all applied live** (ledger 48 rows), including #29
+2027-01-02: migrations **#1–#49 are all applied live** (ledger 49 rows), including #29
 (`20261225000200`, applied 2026-12-29 after a fresh verified backup),
 #40 (`20261229210000`, applied 2026-12-30 after a logical backup),
 #41/#42 (applied 2026-12-31), #43 (`20261231000300`, CRM+Email flagship,
@@ -345,7 +347,13 @@ verified logical backup (pre46, 53 tables/745 rows, restore drill pass);
 ledger then 47 rows. **#48 (`20270102000100`, UltraMax DB hardening) was
 APPLIED 2027-01-02**, owner-approved fix-all, after a fresh verified
 logical backup (54 tables/757 rows) and a rolled-back rehearsal; ledger
-48 rows, parity users=wallets=profiles, negatives 0. Never re-apply #46/#48.
+48 rows, parity users=wallets=profiles, negatives 0. **#49
+(`20270102000200`, ledger welcome backfill + webhook grant revoke) was
+APPLIED 2027-01-02 in r176** after a fresh verified logical backup
+(54 tables/777 rows, mode 600, outside repo) and a rolled-back rehearsal;
+ledger 49 rows, backfill 16 rows/+1,594.00, every wallet ledger-diff 0,
+balances unchanged, webhook client INSERT/UPDATE grants 0. Never re-apply
+#46/#48/#49.
 #37/#38 were applied once each on 2026-12-28; never re-apply #37/#38 or any
 applied migration. Nothing in this paragraph authorises applying anything.
 Do not apply the full historical sequence to production.
@@ -362,13 +370,13 @@ task says so:
 - `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
 
-Superseded draft (not in the 48 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.
+Superseded draft (not in the 49 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.
 
 Prepared, NOT applied (do not run without owner approval + fresh verified backup + disposable rehearsal): `supabase/migrations/20261231_social_studio_PREPARED_NOT_APPLIED.sql` — Social Studio tables (brand profiles/assets, social connections with encrypted tokens, campaigns, posts/variants, media, schedules, publish jobs/logs, analytics snapshots, comments, approvals, activity logs) with RLS owner-only policies. Whoever applies it must rename it to the next numbered migration and add the ledger entry.
 
 ## Dual ledger + legacy quarantine (D-10, 2027-01-02)
 
-`public.applied_migrations` (custom ledger, 48 rows) is the ONLY source of
+`public.applied_migrations` (custom ledger, 49 rows) is the ONLY source of
 truth for what production has applied. The Supabase native ledger
 (`list_migrations`) is incomplete by design (earlier migrations were applied
 outside it; one entry is even misnamed) — never use it to decide what to

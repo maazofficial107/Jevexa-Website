@@ -10,7 +10,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
@@ -81,7 +81,7 @@ test("Round10 social calendar: all drafts per day, sample label, picked date, co
   const index = await read("index.html");
   assert.match(index, /id="socialScheduleDate"/);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /\?v=r175-20270102/);
+  assert.match(index, /\?v=r176-20270102/);
 });
 
 test("Round10 blog order newest first; analytics expenses include growth", async () => {

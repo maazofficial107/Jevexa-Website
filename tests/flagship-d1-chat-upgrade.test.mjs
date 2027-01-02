@@ -180,7 +180,7 @@ test("worker.js flushes D1 activity via ctx.waitUntil across all routes includin
     JEVEXA_TELEMETRY_ENABLED: "true",
     TELEMETRY_HASH_SALT: "test-salt-value-123456",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
 

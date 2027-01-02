@@ -16,7 +16,7 @@ const readAsset = (relPath) => readFile(path.join(ROOT_DIR, relPath), "utf8");
 
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
@@ -69,7 +69,7 @@ test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite 
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
-    if (url.hostname === "challenges.cloudflare.com") return Response.json({ success:true, hostname:"jevexaai.com", action:"chat" });
+    if (url.hostname === "challenges.cloudflare.com") return Response.json({ success:true, hostname:"jevexaai.com", action:"chat", challenge_ts:new Date().toISOString() });
     if (url.hostname === "api.groq.com") {
       return Response.json({
         choices: [{

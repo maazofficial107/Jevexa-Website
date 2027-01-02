@@ -10,7 +10,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   // LLM keys present on purpose: contact answers must still be deterministic.
@@ -36,7 +36,7 @@ test("Round11 title: JS never overwrites chosen homepage title, old title gone e
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /10 AI Business Tools/, f);
   }
-  assert.match(await read("index.html"), /\?v=r175-20270102/);
+  assert.match(await read("index.html"), /\?v=r176-20270102/);
   assert.doesNotMatch(await read("index.html"), /r(?:10|11)-20261211/);
 });
 

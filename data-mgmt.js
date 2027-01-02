@@ -303,7 +303,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(raw)) {
             return done(`1${digits}`);
         }
-        if (preset === 'pk' && /^03\d{9}$/.test(digits)) return done(`92${digits.slice(1)}`);
+        if ((preset === 'pk' || preset === 'international') && /^03\d{9}$/.test(digits)) return done(`92${digits.slice(1)}`);
         if (preset === 'uk' && /^07\d{9}$/.test(digits)) return done(`44${digits.slice(1)}`);
         if (preset === 'uae' && /^05\d{8}$/.test(digits)) return done(`971${digits.slice(1)}`);
         if (preset === 'au' && /^04\d{8}$/.test(digits)) return done(`61${digits.slice(1)}`);

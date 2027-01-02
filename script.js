@@ -286,8 +286,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r177-20270102&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r177-20270102&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r179-20270102&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r179-20270102&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -1035,7 +1035,8 @@ async function readCreditWallet(userId) {
 window.JEVEXA_FORMAT_CREDITS = function formatCredits(value) {
     const n = Number(value);
     if (!Number.isFinite(n)) return '—';
-    return Math.max(0, Math.round(n)).toLocaleString('en-US');
+    return window.JEVEXA_REGIONAL?.formatNumber?.(Math.max(0, Math.round(n)))
+        ?? Math.max(0, Math.round(n)).toLocaleString('en-US');
 };
 function walletBreakdown(wallet) {
     if (wallet.monthly_credits == null || wallet.topup_credits == null) return 'Balance loaded from your account.';
@@ -1050,7 +1051,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r177-20270102';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r179-20270102';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -2510,9 +2511,16 @@ async function ensureAccountWalletProvisioned(session = null) {
             if (!resp.ok) return null;
             const payload = await resp.json().catch(() => null);
             if (payload && Number.isFinite(Number(payload.balance))) {
+                // r179: a queued welcome (daily cap) still means signup
+                // succeeded — show the pending countdown banner and let
+                // the caller continue exactly as before.
+                window.JEVEXA_WELCOME?.handleBootstrap?.(payload);
                 return {
                     balance: Math.max(0, Number(payload.balance)),
-                    plan: typeof payload.plan === 'string' && payload.plan.trim() ? payload.plan.trim().toLowerCase() : 'free'
+                    plan: typeof payload.plan === 'string' && payload.plan.trim() ? payload.plan.trim().toLowerCase() : 'free',
+                    status: payload.welcome?.status || payload.status || null,
+                    welcome: payload.welcome || null,
+                    reset_at: payload.reset_at || null
                 };
             }
         } finally {
@@ -3510,7 +3518,14 @@ function openProfileDpCropDialog(file) {
         void previewUrl;
     });
 }
-const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']];
+// r179: language selectors derive from the i18n registry (single source
+// of truth). The literal fallback only covers i18n.js failing to load;
+// its codes mirror the registry exactly.
+function jevexaLanguageSelectorOptions() {
+    const fromRegistry = window.JEVEXA_I18N?.selectorOptions?.();
+    if (Array.isArray(fromRegistry) && fromRegistry.length) return fromRegistry;
+    return [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']];
+}
 // Multilingual r107: apply a saved Preferred language to the whole UI
 // immediately (no reload). Returns the i18n result so callers never show a
 // false success toast when a dictionary fails to load.
@@ -3527,8 +3542,15 @@ async function applyJevexaLanguage(code, options) {
 }
 window.JEVEXA_APPLY_LANGUAGE = applyJevexaLanguage;
 const JEVEXA_PROFILE_TIMEZONES = ['Asia/Karachi','Asia/Dubai','Asia/Kolkata','Asia/Dhaka','Europe/London','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Australia/Sydney','UTC'];
-// r107: every IANA zone the browser knows (fallback: curated list above).
+// r179 Regional Core: regional.mjs is bundled into script.js by
+// scripts/build-assets.mjs (stdin-import pattern, same as credits.js)
+// and exposed here as window.JEVEXA_REGIONAL, with window.JEVEXA_TIME
+// kept as an alias so existing consumers/tests never break. When the
+// module is absent (raw source in unit-test VMs) the Intl fallbacks
+// below preserve the r107 behaviour exactly.
 function jevexaAllTimezones() {
+    const mod = jevexaRegionalModule();
+    if (mod?.allTimezones) return mod.allTimezones(JEVEXA_PROFILE_TIMEZONES);
     try {
         const all = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
         if (Array.isArray(all) && all.length > 50) {
@@ -3538,48 +3560,597 @@ function jevexaAllTimezones() {
     } catch (_) {}
     return [...JEVEXA_PROFILE_TIMEZONES];
 }
+function jevexaRegionalModule() {
+    try { return window.__JEVEXA_REGIONAL_MODULE__ || null; } catch (_) { return null; }
+}
 function jevexaValidTimezone(tz) {
+    const mod = jevexaRegionalModule();
+    if (mod?.validZone) return mod.validZone(tz);
     if (!tz || typeof tz !== 'string') return false;
     try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch (_) { return false; }
 }
-// Effective display zone: manual account choice wins, Auto = device zone.
-// Invalid stored values fall back to device zone instead of throwing.
-function jevexaEffectiveTimezone() {
-    try {
-        const manual = String(currentUser?.user_metadata?.timezone || localStorage.getItem('jevexa_timezone_global') || '').trim();
-        if (manual && jevexaValidTimezone(manual)) return manual;
-    } catch (_) {}
+function jevexaDeviceTimezone() {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
 }
-window.JEVEXA_TIME = {
-    validZone: jevexaValidTimezone,
-    effectiveZone: jevexaEffectiveTimezone,
-    formatDate(value, options) {
-        const d = value instanceof Date ? value : new Date(value);
-        if (Number.isNaN(d.getTime())) return '—';
-        try { return d.toLocaleDateString(undefined, { timeZone: jevexaEffectiveTimezone(), ...(options || {}) }); }
-        catch (_) { return d.toLocaleDateString(); }
-    },
-    formatDateTime(value, options) {
-        const d = value instanceof Date ? value : new Date(value);
-        if (Number.isNaN(d.getTime())) return '—';
-        try { return d.toLocaleString(undefined, { timeZone: jevexaEffectiveTimezone(), ...(options || {}) }); }
-        catch (_) { return d.toLocaleString(); }
-    },
-    formatTime(value, options) {
-        const d = value instanceof Date ? value : new Date(value);
-        if (Number.isNaN(d.getTime())) return '';
-        try { return d.toLocaleTimeString(undefined, { timeZone: jevexaEffectiveTimezone(), ...(options || {}) }); }
-        catch (_) { return d.toLocaleTimeString(); }
-    },
-    // Calendar-day key in the effective zone (for Today/Yesterday grouping).
-    dayKey(value) {
-        const d = value instanceof Date ? value : new Date(value);
-        try {
+function jevexaNormalizeRegional(input, legacyTimezone) {
+    const mod = jevexaRegionalModule();
+    if (mod?.normalizeRegionalPrefs) return mod.normalizeRegionalPrefs(input, legacyTimezone);
+    const raw = (input && typeof input === 'object') ? input : {};
+    let timezone = String(raw.timezone || legacyTimezone || '').trim();
+    if (timezone.toLowerCase() === 'auto' || (timezone && !jevexaValidTimezone(timezone))) timezone = '';
+    return {
+        v: 1, timezone,
+        dateFormat: ['dmy','mdy','ymd','long'].includes(raw.dateFormat) ? raw.dateFormat : 'auto',
+        timeFormat: ['12h','24h'].includes(raw.timeFormat) ? raw.timeFormat : 'auto',
+        weekStart: ['sun','mon','sat'].includes(raw.weekStart) ? raw.weekStart : 'auto',
+        numberLocale: typeof raw.numberLocale === 'string' && raw.numberLocale ? raw.numberLocale : 'auto',
+        greeting: raw.greeting !== false,
+        travelPrompt: raw.travelPrompt !== false,
+        updated_at: Number(raw.updated_at) > 0 ? Number(raw.updated_at) : 0
+    };
+}
+function jevexaMergeRegional(local, remote) {
+    const mod = jevexaRegionalModule();
+    if (mod?.mergeRegionalPrefs) return mod.mergeRegionalPrefs(local, remote);
+    if (!local) return jevexaNormalizeRegional(remote);
+    if (!remote) return jevexaNormalizeRegional(local);
+    const l = jevexaNormalizeRegional(local);
+    const r = jevexaNormalizeRegional(remote);
+    if (r.updated_at > l.updated_at) return r;
+    if (l.updated_at > r.updated_at) return l;
+    return r.updated_at > 0 ? r : l;
+}
+function jevexaReadRegionalMirror() {
+    try {
+        const raw = localStorage.getItem('jevexa_regional_global');
+        if (raw) return jevexaNormalizeRegional(JSON.parse(raw));
+        const legacy = localStorage.getItem('jevexa_timezone_global');
+        if (legacy) return jevexaNormalizeRegional(null, legacy);
+    } catch (_) {}
+    return null;
+}
+// Writing the mirror always rewrites BOTH keys: an explicit Auto choice
+// removes the legacy manual-zone mirror instead of leaving it stale.
+function jevexaWriteRegionalMirror(prefs) {
+    const normalized = jevexaNormalizeRegional(prefs);
+    try {
+        localStorage.setItem('jevexa_regional_global', JSON.stringify(normalized));
+        if (normalized.timezone) localStorage.setItem('jevexa_timezone_global', normalized.timezone);
+        else localStorage.removeItem('jevexa_timezone_global');
+    } catch (_) {}
+    return normalized;
+}
+function jevexaAccountRegional(user) {
+    const meta = user?.user_metadata || {};
+    if (meta.regional && typeof meta.regional === 'object') {
+        return jevexaNormalizeRegional(meta.regional, meta.timezone);
+    }
+    if (meta.timezone) return jevexaNormalizeRegional(null, meta.timezone);
+    return null;
+}
+// Effective prefs: account copy vs local mirror, newer stamp wins
+// (stale-Auto fix). Guests use the local mirror only.
+function jevexaRegionalPrefs() {
+    const local = jevexaReadRegionalMirror();
+    let remote = null;
+    try { remote = currentUser ? jevexaAccountRegional(currentUser) : null; } catch (_) {}
+    if (local && remote) return jevexaMergeRegional(local, remote);
+    return remote || local || jevexaNormalizeRegional(null);
+}
+function jevexaEffectiveTimezone() {
+    const mod = jevexaRegionalModule();
+    const prefs = jevexaRegionalPrefs();
+    if (mod?.effectiveZone) return mod.effectiveZone(prefs, jevexaDeviceTimezone());
+    if (prefs.timezone && jevexaValidTimezone(prefs.timezone)) return prefs.timezone;
+    return jevexaDeviceTimezone();
+}
+function jevexaAppLanguage() {
+    try {
+        return window.JEVEXA_I18N?.getLanguage?.()
+            || window.JEVEXA_I18N?.getPreference?.() || 'en';
+    } catch (_) { return 'en'; }
+}
+function jevexaRegionalT(source) {
+    try { return window.JEVEXA_I18N?.t?.(source) || source; } catch (_) { return source; }
+}
+function jevexaRegionalEscape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+function jevexaBoundFormat(kind, value, options) {
+    const mod = jevexaRegionalModule();
+    const prefs = jevexaRegionalPrefs();
+    const opts = { ...(options || {}), appLanguage: jevexaAppLanguage(), deviceZone: jevexaDeviceTimezone() };
+    if (mod?.[kind]) return mod[kind](value, prefs, opts);
+    const d = value instanceof Date ? value : new Date(value);
+    if (kind === 'formatNumber') {
+        const num = Number(value);
+        return Number.isFinite(num) ? num.toLocaleString(undefined, options || {}) : '—';
+    }
+    if (Number.isNaN(d.getTime())) return kind === 'formatTime' ? '' : '—';
+    try {
+        const intlOpts = { timeZone: jevexaEffectiveTimezone(), ...(options || {}) };
+        if (kind === 'formatDate') return d.toLocaleDateString(undefined, intlOpts);
+        if (kind === 'formatTime') return d.toLocaleTimeString(undefined, intlOpts);
+        if (kind === 'dayKey') {
             return new Intl.DateTimeFormat('en-CA', { timeZone: jevexaEffectiveTimezone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-        } catch (_) { return d.toDateString(); }
+        }
+        return d.toLocaleString(undefined, intlOpts);
+    } catch (_) {
+        return kind === 'formatTime' ? d.toLocaleTimeString() : d.toLocaleString();
+    }
+}
+// Save regional prefs: local mirror first (guest-safe), then the account
+// copy with legacy timezone dual-write, serialized so rapid changes can
+// never overwrite each other with a stale whole-object copy. A failed
+// account write keeps the newer local stamp; the next sync pushes it.
+async function jevexaSaveRegionalPrefs(partial, options = {}) {
+    const next = jevexaNormalizeRegional({
+        ...jevexaRegionalPrefs(), ...(partial || {}), updated_at: Date.now()
+    });
+    jevexaWriteRegionalMirror(next);
+    try {
+        window.dispatchEvent(new CustomEvent('jevexa-regional-updated', { detail: { prefs: next } }));
+    } catch (_) {}
+    let user = null;
+    try { user = currentUser; } catch (_) {}
+    if (!user?.id || typeof supabaseClient === 'undefined' || !supabaseClient?.auth?.updateUser) {
+        return { ok: true, accountSynced: false, guest: !user?.id, prefs: next };
+    }
+    const run = async () => {
+        if (currentUser?.id !== user.id) return false;
+        const { data, error } = await supabaseClient.auth.updateUser({
+            data: { ...(currentUser?.user_metadata || user.user_metadata || {}),
+                regional: next, timezone: next.timezone }
+        });
+        if (error) throw error;
+        if (data?.user && currentUser?.id === user.id) currentUser = data.user;
+        return true;
+    };
+    try {
+        window.__jevexaRegionalWriteChain = (window.__jevexaRegionalWriteChain || Promise.resolve())
+            .catch(() => {}).then(run);
+        const accountSynced = await window.__jevexaRegionalWriteChain;
+        return { ok: true, accountSynced: accountSynced === true, prefs: next };
+    } catch (_) {
+        if (options.toast !== false && typeof showToast === 'function') {
+            showToast('Regional settings saved on this device. Account sync will retry when you reconnect.');
+        }
+        return { ok: true, accountSynced: false, prefs: next };
+    }
+}
+// Account -> device sync with the stale-Auto fix: the merged winner is
+// written to BOTH mirrors, so Auto on another device clears this
+// device's manual zone. A newer local stamp is pushed back once.
+function jevexaSyncRegionalFromAccount(user) {
+    try {
+        if (!user?.id) return jevexaRegionalPrefs();
+        const local = jevexaReadRegionalMirror();
+        const remote = jevexaAccountRegional(user);
+        const merged = (local && remote) ? jevexaMergeRegional(local, remote)
+            : (remote || local || jevexaNormalizeRegional(null));
+        jevexaWriteRegionalMirror(merged);
+        if (local && merged.updated_at === local.updated_at
+            && local.updated_at > (remote?.updated_at || 0)
+            && window.__jevexaRegionalPushedAt !== local.updated_at) {
+            window.__jevexaRegionalPushedAt = local.updated_at;
+            void jevexaSaveRegionalPrefs({ ...local }, { toast: false });
+        }
+        jevexaMaybeTravelPrompt();
+        return merged;
+    } catch (_) { return jevexaRegionalPrefs(); }
+}
+// Travel prompt: manual zone != device zone, once, with 30-day dismissal.
+// Auto never prompts; GPS/IP country are never consulted.
+function jevexaMaybeTravelPrompt() {
+    try {
+        if (typeof document === 'undefined' || !document.body) return;
+        if (window.__jevexaTravelPromptShown) return;
+        const prefs = jevexaRegionalPrefs();
+        const device = jevexaDeviceTimezone();
+        let dismissal = null;
+        try { dismissal = JSON.parse(localStorage.getItem('jevexa_regional_travel_dismissal') || 'null'); } catch (_) {}
+        const mod = jevexaRegionalModule();
+        const decision = mod?.travelDecision
+            ? mod.travelDecision(prefs.timezone, device, dismissal, Date.now(), { travelPrompt: prefs.travelPrompt })
+            : { prompt: Boolean(prefs.travelPrompt && prefs.timezone && prefs.timezone !== device) };
+        if (!decision.prompt) return;
+        window.__jevexaTravelPromptShown = true;
+        const show = () => {
+            if (document.getElementById('jevexaTravelPrompt')) return;
+            const t = jevexaRegionalT;
+            const savedLabel = jevexaRegionalEscape(prefs.timezone.replace(/_/g, ' '));
+            const deviceLabel = jevexaRegionalEscape(device.replace(/_/g, ' '));
+            const banner = document.createElement('div');
+            banner.id = 'jevexaTravelPrompt';
+            banner.setAttribute('role', 'dialog');
+            banner.setAttribute('aria-label', t('Timezone changed?'));
+            banner.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:100003;width:min(480px,calc(100% - 24px));box-sizing:border-box;padding:16px 18px;border-radius:16px;border:1px solid rgba(148,163,255,.35);background:#212121;color:#ECECEC;box-shadow:0 22px 52px rgba(0,0,0,.55);font:inherit;font-size:13.5px;line-height:1.55';
+            banner.innerHTML = `
+              <strong style="display:block;font-size:14.5px;margin-bottom:4px">${jevexaRegionalEscape(t('Timezone changed?'))}</strong>
+              <span>${jevexaRegionalEscape(t('Your saved timezone is'))} <strong>${savedLabel}</strong>, ${jevexaRegionalEscape(t('but this device is in'))} <strong>${deviceLabel}</strong>. ${jevexaRegionalEscape(t('Switch JEVEXA to this device timezone?'))}</span>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+                <button type="button" data-travel="switch" style="height:36px;padding:0 16px;border:0;border-radius:10px;background:#6366F1;color:#fff;font:inherit;font-weight:650;cursor:pointer">${jevexaRegionalEscape(t('Switch'))}</button>
+                <button type="button" data-travel="keep" style="height:36px;padding:0 16px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer">${jevexaRegionalEscape(t('Keep'))}</button>
+                <button type="button" data-travel="never" style="height:36px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:#A3A3A3;font:inherit;cursor:pointer">${jevexaRegionalEscape(t("Don't ask again"))}</button>
+              </div>`;
+            const dismiss = never => {
+                try {
+                    const record = mod?.travelDismissal
+                        ? mod.travelDismissal(prefs.timezone, device, Date.now(), never)
+                        : { zonePair: `${prefs.timezone}>${device}`, dismissedAt: Date.now(), never: Boolean(never) };
+                    localStorage.setItem('jevexa_regional_travel_dismissal', JSON.stringify(record));
+                } catch (_) {}
+            };
+            banner.addEventListener('click', async event => {
+                const action = event.target?.closest?.('[data-travel]')?.dataset?.travel;
+                if (!action) return;
+                banner.remove();
+                if (action === 'switch') {
+                    dismiss(false);
+                    await jevexaSaveRegionalPrefs({ timezone: device });
+                    if (typeof showToast === 'function') showToast(t('Timezone updated.'), { confirmation: true });
+                } else if (action === 'never') {
+                    dismiss(true);
+                    await jevexaSaveRegionalPrefs({ travelPrompt: false }, { toast: false });
+                } else {
+                    dismiss(false);
+                }
+            });
+            document.body.appendChild(banner);
+        };
+        if (typeof setTimeout === 'function') setTimeout(show, 1200);
+        else show();
+    } catch (_) {}
+}
+// Currency preference save helper (Batch 3 hook): serialized account
+// write of user_metadata.currency, same pattern as regional/notify.
+// Accepts a currency code string or a prefs object; Batch 3 owns shape.
+window.JEVEXA_SAVE_CURRENCY_PREF = async function saveCurrencyPref(currencyPref) {
+    let user = null;
+    try { user = currentUser; } catch (_) {}
+    if (!user?.id || typeof supabaseClient === 'undefined' || !supabaseClient?.auth?.updateUser) {
+        return { ok: false, accountSynced: false, guest: !user?.id };
+    }
+    const run = async () => {
+        if (currentUser?.id !== user.id) return false;
+        const { data, error } = await supabaseClient.auth.updateUser({
+            data: { ...(currentUser?.user_metadata || user.user_metadata || {}), currency: currencyPref }
+        });
+        if (error) throw error;
+        if (data?.user && currentUser?.id === user.id) currentUser = data.user;
+        return true;
+    };
+    try {
+        window.__jevexaCurrencyWriteChain = (window.__jevexaCurrencyWriteChain || Promise.resolve())
+            .catch(() => {}).then(run);
+        const accountSynced = await window.__jevexaCurrencyWriteChain;
+        return { ok: accountSynced === true, accountSynced: accountSynced === true };
+    } catch (_) {
+        return { ok: false, accountSynced: false };
     }
 };
+window.JEVEXA_REGIONAL = {
+    ...(jevexaRegionalModule() || {}),
+    core: jevexaRegionalModule(),
+    validZone: jevexaValidTimezone,
+    deviceZone: jevexaDeviceTimezone,
+    effectiveZone: jevexaEffectiveTimezone,
+    allTimezones: jevexaAllTimezones,
+    prefs: jevexaRegionalPrefs,
+    savePrefs: jevexaSaveRegionalPrefs,
+    syncFromAccount: jevexaSyncRegionalFromAccount,
+    maybeTravelPrompt: jevexaMaybeTravelPrompt,
+    formatDate: (value, options) => jevexaBoundFormat('formatDate', value, options),
+    formatDateTime: (value, options) => jevexaBoundFormat('formatDateTime', value, options),
+    formatTime: (value, options) => jevexaBoundFormat('formatTime', value, options),
+    formatNumber: (value, options) => jevexaBoundFormat('formatNumber', value, options),
+    formatRelative: (value, options) => jevexaBoundFormat('formatRelative', value, options),
+    dayKey: (value, options) => jevexaBoundFormat('dayKey', value, options),
+    greeting(name, options = {}) {
+        const mod = jevexaRegionalModule();
+        const prefs = jevexaRegionalPrefs();
+        if (!prefs.greeting && options.force !== true) return '';
+        if (mod?.greetingFor) {
+            return mod.greetingFor(jevexaAppLanguage(), prefs,
+                { ...options, name, deviceZone: jevexaDeviceTimezone() });
+        }
+        const hour = new Date().getHours();
+        const key = hour >= 5 && hour <= 11 ? 'morning'
+            : hour >= 12 && hour <= 16 ? 'afternoon'
+            : hour >= 17 && hour <= 20 ? 'evening' : 'night';
+        const base = { morning: 'Good morning', afternoon: 'Good afternoon',
+            evening: 'Good evening', night: 'Working late?' }[key];
+        return name ? `${base}, ${name}` : base;
+    }
+};
+// Legacy alias: pre-r179 consumers (credits.js chat grouping, Settings)
+// keep working unchanged on the regional engine.
+window.JEVEXA_TIME = window.JEVEXA_REGIONAL;
+// r179 welcome-credit queue client: pending banner with the exact local
+// reset date/time + live 1s countdown, allocated banner (exact title,
+// localized) with ack-on-dismiss, and the header notification bell.
+// All state comes from the Worker (bootstrap payload / welcome-status /
+// notifications endpoints); nothing here grants or invents credits.
+const JEVEXA_WELCOME_PENDING_TEXT =
+    'Your 100 welcome credits are pending. They will be added automatically on {reset_time} (in {countdown}).';
+const JEVEXA_WELCOME_ADDED_TEXT = 'Your 100 Welcome Credits Have Been Added!';
+let jevexaWelcomeCountdownTimer = null;
+let jevexaWelcomeRecheckTimer = null;
+let jevexaNotificationsCache = [];
+
+function jevexaWelcomeT(source, params) {
+    try { return window.JEVEXA_I18N?.t?.(source, params) || source; } catch (_) { return source; }
+}
+function jevexaWelcomeResetLabel(resetAt) {
+    try {
+        const label = window.JEVEXA_REGIONAL?.formatDateTime?.(resetAt);
+        if (label && label !== '—') return label;
+    } catch (_) {}
+    const d = new Date(resetAt);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString();
+}
+function jevexaWelcomeCountdownLabel(resetAt) {
+    const total = Math.max(0, Math.floor((new Date(resetAt).getTime() - Date.now()) / 1000));
+    const pad = n => String(n).padStart(2, '0');
+    return {
+        total,
+        label: `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`
+    };
+}
+async function jevexaAuthedApi(path, options = {}) {
+    let token = null;
+    try {
+        const res = await withTimeout(supabaseClient.auth.getSession(), 3500, 'Session read timed out').catch(() => null);
+        token = res?.data?.session?.access_token || null;
+    } catch (_) {}
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), 6000);
+    try {
+        const resp = await fetch(path, {
+            ...options,
+            credentials: 'include',
+            signal: controller.signal,
+            headers: {
+                ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...(options.headers || {})
+            }
+        });
+        const payload = await resp.json().catch(() => null);
+        return { ok: resp.ok, status: resp.status, payload };
+    } catch (_) {
+        return { ok: false, status: 0, payload: null };
+    } finally {
+        clearTimeout(tid);
+    }
+}
+function jevexaWelcomeBannerEl() {
+    let banner = document.getElementById('jevexaWelcomeBanner');
+    if (banner) return banner;
+    banner = document.createElement('div');
+    banner.id = 'jevexaWelcomeBanner';
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    // Text is rendered through JEVEXA_I18N.t() directly (with live
+    // countdown params); the observer must not re-translate it.
+    banner.setAttribute('data-i18n-skip', '');
+    banner.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:100004;width:min(520px,calc(100% - 24px));box-sizing:border-box;padding:16px 18px;border-radius:16px;border:1px solid rgba(148,163,255,.35);background:#212121;color:#ECECEC;box-shadow:0 22px 52px rgba(0,0,0,.55);font:inherit;font-size:14px;line-height:1.55;display:flex;gap:12px;align-items:flex-start';
+    document.body.appendChild(banner);
+    return banner;
+}
+function jevexaDismissWelcomeBanner() {
+    if (jevexaWelcomeCountdownTimer !== null) {
+        clearInterval(jevexaWelcomeCountdownTimer);
+        jevexaWelcomeCountdownTimer = null;
+    }
+    if (jevexaWelcomeRecheckTimer !== null) {
+        clearTimeout(jevexaWelcomeRecheckTimer);
+        jevexaWelcomeRecheckTimer = null;
+    }
+    document.getElementById('jevexaWelcomeBanner')?.remove();
+}
+function jevexaShowWelcomePendingBanner(resetAt) {
+    if (!resetAt || typeof document === 'undefined' || !document.body) return;
+    const banner = jevexaWelcomeBannerEl();
+    banner.innerHTML = `
+        <span aria-hidden="true" style="font-size:18px;line-height:1.3">⚡</span>
+        <span data-welcome-pending-text style="flex:1;min-width:0"></span>
+        <button type="button" data-welcome-dismiss aria-label="${jevexaRegionalEscape(jevexaWelcomeT('Dismiss'))}" style="flex:0 0 auto;width:32px;height:32px;border:1px solid rgba(255,255,255,.22);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer">✕</button>`;
+    const textEl = banner.querySelector('[data-welcome-pending-text]');
+    const render = () => {
+        const countdown = jevexaWelcomeCountdownLabel(resetAt);
+        if (textEl) {
+            textEl.textContent = jevexaWelcomeT(JEVEXA_WELCOME_PENDING_TEXT, {
+                reset_time: jevexaWelcomeResetLabel(resetAt),
+                countdown: countdown.label
+            });
+        }
+        if (countdown.total <= 0 && jevexaWelcomeCountdownTimer !== null) {
+            // Reset moment reached: allocation is due. Poll status (the
+            // cron allocates within about a minute) instead of counting
+            // into negative time.
+            clearInterval(jevexaWelcomeCountdownTimer);
+            jevexaWelcomeCountdownTimer = null;
+            jevexaWelcomeRecheckTimer = setTimeout(() => { void jevexaCheckWelcomeStatus(true); }, 15000);
+        }
+    };
+    render();
+    if (jevexaWelcomeCountdownTimer !== null) clearInterval(jevexaWelcomeCountdownTimer);
+    jevexaWelcomeCountdownTimer = setInterval(render, 1000);
+    banner.querySelector('[data-welcome-dismiss]')?.addEventListener('click', () => {
+        // Dismissing the pending banner is local only — the queue row and
+        // the eventual allocated notification are untouched.
+        jevexaDismissWelcomeBanner();
+    });
+}
+function jevexaShowWelcomeAllocatedBanner() {
+    if (typeof document === 'undefined' || !document.body) return;
+    if (jevexaWelcomeCountdownTimer !== null) {
+        clearInterval(jevexaWelcomeCountdownTimer);
+        jevexaWelcomeCountdownTimer = null;
+    }
+    const banner = jevexaWelcomeBannerEl();
+    banner.innerHTML = `
+        <span aria-hidden="true" style="font-size:18px;line-height:1.3">🎉</span>
+        <strong data-welcome-added-text style="flex:1;min-width:0;font-size:15px"></strong>
+        <button type="button" data-welcome-ack aria-label="${jevexaRegionalEscape(jevexaWelcomeT('Dismiss'))}" style="flex:0 0 auto;width:32px;height:32px;border:1px solid rgba(255,255,255,.22);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer">✕</button>`;
+    const textEl = banner.querySelector('[data-welcome-added-text]');
+    if (textEl) textEl.textContent = jevexaWelcomeT(JEVEXA_WELCOME_ADDED_TEXT);
+    banner.querySelector('[data-welcome-ack]')?.addEventListener('click', async () => {
+        jevexaDismissWelcomeBanner();
+        await jevexaAuthedApi('/api/welcome-notification/ack', { method: 'POST', body: '{}' });
+        void jevexaRefreshNotifications();
+    });
+}
+// Bootstrap payload hook: a pending welcome shows the countdown banner;
+// signup itself has already succeeded either way.
+function jevexaHandleWelcomeBootstrap(payload) {
+    try {
+        const status = payload?.welcome?.status || payload?.status;
+        if (status === 'pending') {
+            jevexaShowWelcomePendingBanner(payload?.welcome?.reset_at || payload?.reset_at || payload?.eligible_after);
+        }
+    } catch (_) {}
+}
+// Login/session-restore poll: pending -> countdown banner; an unread
+// allocated notification -> exact-title banner (ack on dismiss).
+async function jevexaCheckWelcomeStatus(force = false) {
+    try {
+        if (!currentUser?.id) return null;
+        if (!force && window.__jevexaWelcomeCheckedFor === currentUser.id) return null;
+        window.__jevexaWelcomeCheckedFor = currentUser.id;
+        const { ok, payload } = await jevexaAuthedApi('/api/welcome-status');
+        if (!ok || !payload) {
+            // Transient failure: allow the next auth-state pass to retry.
+            if (window.__jevexaWelcomeCheckedFor === currentUser.id) {
+                window.__jevexaWelcomeCheckedFor = null;
+            }
+            return null;
+        }
+        if (currentUser?.id !== window.__jevexaWelcomeCheckedFor) return null;
+        if (payload.notification) {
+            jevexaShowWelcomeAllocatedBanner();
+        } else if (payload.status === 'pending') {
+            jevexaShowWelcomePendingBanner(payload.reset_at || payload.eligible_after);
+        }
+        return payload;
+    } catch (_) { return null; }
+}
+// --- Header notification bell (markup in index.html) -------------------
+function jevexaNotificationTitle(item) {
+    if (item?.type === 'welcome_credits_added'
+        || item?.payload?.title_key === 'welcome_credits_added') {
+        return jevexaWelcomeT(JEVEXA_WELCOME_ADDED_TEXT);
+    }
+    return String(item?.payload?.title || item?.type || 'Notification');
+}
+function jevexaRenderNotifications() {
+    const dot = document.getElementById('jevexaNotificationsDot');
+    const list = document.getElementById('jevexaNotificationsList');
+    const unread = jevexaNotificationsCache.filter(n => !n.read_at).length;
+    if (dot) dot.hidden = unread === 0;
+    if (!list) return;
+    if (!jevexaNotificationsCache.length) {
+        list.innerHTML = `<li class="jevexa-notification-empty">${jevexaRegionalEscape(jevexaWelcomeT('No notifications yet.'))}</li>`;
+        return;
+    }
+    list.innerHTML = jevexaNotificationsCache.map(item => `
+        <li>
+          <button type="button" class="jevexa-notification-item${item.read_at ? '' : ' is-unread'}" data-notification-id="${jevexaRegionalEscape(item.id)}">
+            <span class="jevexa-notification-title">${jevexaRegionalEscape(jevexaNotificationTitle(item))}</span>
+            <span class="jevexa-notification-time">${jevexaRegionalEscape(window.JEVEXA_REGIONAL?.formatDateTime?.(item.created_at) || '')}</span>
+            ${item.read_at ? '' : '<span class="jevexa-notification-unread-dot" aria-hidden="true"></span>'}
+          </button>
+        </li>`).join('');
+}
+async function jevexaRefreshNotifications() {
+    try {
+        if (!currentUser?.id) return;
+        const { ok, payload } = await jevexaAuthedApi('/api/notifications');
+        if (!ok || !Array.isArray(payload?.notifications)) return;
+        jevexaNotificationsCache = payload.notifications;
+        jevexaRenderNotifications();
+    } catch (_) {}
+}
+function jevexaSyncNotificationBell(signedIn) {
+    const bell = document.getElementById('jevexaNotifications');
+    if (bell) bell.hidden = !signedIn;
+    if (!signedIn) {
+        jevexaNotificationsCache = [];
+        jevexaRenderNotifications();
+        const panel = document.getElementById('jevexaNotificationsPanel');
+        if (panel) panel.hidden = true;
+        jevexaDismissWelcomeBanner();
+        window.__jevexaWelcomeCheckedFor = null;
+    }
+}
+function jevexaInitNotificationBell() {
+    const bell = document.getElementById('jevexaNotifications');
+    const toggle = document.getElementById('jevexaNotificationsToggle');
+    const panel = document.getElementById('jevexaNotificationsPanel');
+    if (!bell || !toggle || !panel || bell.dataset.bound === 'true') return;
+    bell.dataset.bound = 'true';
+    toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        const open = panel.hidden;
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) void jevexaRefreshNotifications();
+    });
+    panel.addEventListener('click', async event => {
+        const itemBtn = event.target?.closest?.('[data-notification-id]');
+        if (!itemBtn) return;
+        const id = itemBtn.dataset.notificationId;
+        const item = jevexaNotificationsCache.find(n => n.id === id);
+        if (item && !item.read_at) {
+            item.read_at = new Date().toISOString();
+            jevexaRenderNotifications();
+            await jevexaAuthedApi('/api/notifications/read', {
+                method: 'POST', body: JSON.stringify({ id })
+            });
+            if (item.type === 'welcome_credits_added') {
+                await jevexaAuthedApi('/api/welcome-notification/ack', { method: 'POST', body: '{}' });
+                jevexaDismissWelcomeBanner();
+            }
+        }
+    });
+    document.addEventListener('click', event => {
+        if (!panel.hidden && !bell.contains(event.target)) {
+            panel.hidden = true;
+            toggle.setAttribute('aria-expanded', 'false');
+        }
+    });
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            panel.hidden = true;
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.focus({ preventScroll: true });
+        }
+    });
+}
+window.JEVEXA_WELCOME = {
+    handleBootstrap: jevexaHandleWelcomeBootstrap,
+    checkStatus: jevexaCheckWelcomeStatus,
+    showPending: jevexaShowWelcomePendingBanner,
+    showAllocated: jevexaShowWelcomeAllocatedBanner,
+    refreshNotifications: jevexaRefreshNotifications,
+    syncBell: jevexaSyncNotificationBell
+};
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', jevexaInitNotificationBell, { once: true });
+    } else {
+        jevexaInitNotificationBell();
+    }
+}
+
+// Guest travel check (signed-in runs from account sync above).
+try {
+    if (typeof document !== 'undefined' && typeof setTimeout === 'function') {
+        setTimeout(() => { try { if (!currentUser) jevexaMaybeTravelPrompt(); } catch (_) {} }, 2500);
+    }
+} catch (_) {}
 // User-bound persisted-plan cache: a previous account's plan on a shared
 // browser must never label the next account's UI.
 window.JEVEXA_PERSIST_PLAN = function persistPlan(plan, userId) {
@@ -3648,9 +4219,9 @@ function profileEditorHtml(user, { showCancel = false } = {}) {
         } catch (_) {}
         return String(window.JEVEXA_I18N?.getPreference?.() || 'auto');
     })();
-    const timezone = String(meta.timezone || '');
+    const timezone = String(meta.regional?.timezone ?? meta.timezone ?? '');
     const deviceTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })();
-    const langOptions = JEVEXA_PROFILE_LANGUAGES.map(([v, label]) =>
+    const langOptions = jevexaLanguageSelectorOptions().map(([v, label]) =>
         `<option value="${v}"${language === v ? ' selected' : ''}>${label}</option>`).join('');
     const tzList = jevexaAllTimezones();
     if (timezone && !tzList.includes(timezone)) tzList.unshift(timezone);
@@ -3848,7 +4419,10 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
             const freshMeta = (currentUser && currentUser.id === user.id)
                 ? (currentUser.user_metadata || {}) : (user.user_metadata || {});
             const profileSavedAt = Date.now();
+            const regionalPrefs = jevexaNormalizeRegional(
+                { ...jevexaRegionalPrefs(), timezone, updated_at: profileSavedAt });
             const meta = { ...freshMeta, full_name: cleanName, name: cleanName, username, bio, language, timezone,
+                regional: regionalPrefs,
                 // S7: keep the personalization copy in step, or an older
                 // personalization merge can revert this language choice.
                 personalization: { ...(freshMeta.personalization && typeof freshMeta.personalization === 'object' ? freshMeta.personalization : {}), language },
@@ -3867,8 +4441,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
                 const key = `jevexa_${user.id}_chat_settings`;
                 const existing = JSON.parse(localStorage.getItem(key) || '{}');
                 localStorage.setItem(key, JSON.stringify({ ...existing, language, _personalizationUpdatedAt: profileSavedAt }));
-                if (timezone) localStorage.setItem('jevexa_timezone_global', timezone);
-                else localStorage.removeItem('jevexa_timezone_global');
+                jevexaWriteRegionalMirror(regionalPrefs);
             } catch (_) { localSyncOk = false; }
             renderUserAccount(updatedUser);
             const langResult = await applyJevexaLanguage(language, { userChoice: true });
@@ -4610,9 +5183,11 @@ window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT = function syncPersonalizationFr
     try {
         if (!user?.id) return;
         const meta = user.user_metadata || {};
-        if (meta.timezone && jevexaValidTimezone(meta.timezone)) {
-            try { localStorage.setItem('jevexa_timezone_global', meta.timezone); } catch (_) {}
-        }
+        // r179: regional sync merges account vs mirror (newer stamp wins,
+        // explicit Auto clears a stale manual mirror) + travel prompt.
+        jevexaSyncRegionalFromAccount(user);
+        // Batch 3 currency hook: account currency prefs sync from here.
+        try { window.JEVEXA_CURRENCY_SYNC?.(meta); } catch (_) {}
         const remote = meta.personalization;
         if (!remote || typeof remote !== 'object') return;
         const key = `jevexa_${user.id}_chat_settings`;
@@ -4674,6 +5249,7 @@ function openSettingsView(user) {
         ['security', navIcon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), 'Security'],
         ['notifications', navIcon('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15L6 16z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>'), 'Notifications'],
         ['appearance', navIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/>'), 'Appearance'],
+        ['regional', navIcon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>'), 'Regional & Time'],
         ['credits', navIcon('<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18"/>'), 'Billing & Credits'],
         ['privacy', navIcon('<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/>'), 'Privacy & Data'],
         ['support', navIcon('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.3 2.3c-.7.3-.9.9-.9 1.7"/><path d="M12 17h.01"/>'), 'Help & Support']
@@ -4862,7 +5438,7 @@ function openSettingsView(user) {
         button.classList.toggle('active', active);
         button.setAttribute('aria-current', active ? 'page' : 'false');
       });
-      const titles = {account:'Account',personalization:'Personalization & AI',security:'Security',notifications:'Notifications',appearance:'Appearance',credits:'Billing & Credits',privacy:'Privacy & Data',support:'Help & Support'};
+      const titles = {account:'Account',personalization:'Personalization & AI',security:'Security',notifications:'Notifications',appearance:'Appearance',regional:'Regional & Time',credits:'Billing & Credits',privacy:'Privacy & Data',support:'Help & Support'};
       panel.querySelector('#settingsTitle').textContent = titles[section] || 'Settings';
       const announcer = panel.querySelector('#settingsAnnouncer');
       if (announcer) announcer.textContent = titles[section] || 'Settings';
@@ -4934,7 +5510,7 @@ function openSettingsView(user) {
         content.innerHTML = `
           ${card('How Jevexa responds','These choices apply to AI Chat and Jevexa AI tools, and are saved to your account so they follow you across devices.',`
             <form id="settingsPersonalizationForm" class="settings-form">
-              <label>Preferred language<select id="settingsLanguage">${sel(chatCustom.language || user.user_metadata?.language || window.JEVEXA_I18N?.getPreference?.(), [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']])}</select></label>
+              <label>Preferred language<select id="settingsLanguage">${sel(chatCustom.language || user.user_metadata?.language || window.JEVEXA_I18N?.getPreference?.(), jevexaLanguageSelectorOptions())}</select></label>
               <label>Tone<select id="settingsTone">${sel(chatCustom.tone, [['default','Default — balanced'],['friendly','Friendly'],['concise','Concise'],['detailed','Detailed'],['technical','Technical'],['professional','Professional'],['casual','Casual']])}</select></label>
               <label>Response behavior<select id="settingsBehavior">${sel(chatCustom.behavior, [['standard','Standard'],['analytical','Analytical'],['tutor','Step-by-step tutor'],['direct','Direct / no-fluff'],['creative','Creative']])}</select></label>
               <label>About you<textarea id="settingsAboutUser" rows="3" maxlength="1000" placeholder="Your work, goals, or context Jevexa should remember in replies…">${escape(chatCustom.aboutUser || '')}</textarea></label>
@@ -5043,6 +5619,89 @@ function openSettingsView(user) {
               </select></label>
             <label class="settings-toggle-row"><span><strong>High contrast</strong><small>Stronger text and border contrast.</small></span><input type="checkbox" id="settingsHighContrast" ${appearanceState.highContrast ? 'checked' : ''}></label>`)}
           ${card('Reset','Restore appearance and display settings to their defaults.',action('Reset appearance','reset-preferences',true))}`;
+      } else if (section === 'regional') {
+        // r179 Regional & Time: every control saves immediately to the
+        // account (regional + legacy timezone dual-write) and the local
+        // mirror; previews recompute live from the draft selection.
+        const rt = jevexaRegionalT;
+        const prefs = jevexaRegionalPrefs();
+        const deviceTz = jevexaDeviceTimezone();
+        const tzList = jevexaAllTimezones();
+        if (prefs.timezone && !tzList.includes(prefs.timezone)) tzList.unshift(prefs.timezone);
+        const tzOptions = [`<option value=""${prefs.timezone === '' ? ' selected' : ''}>${escape(rt('Auto'))} (${escape(deviceTz.replace(/_/g, ' '))})</option>`]
+          .concat(tzList.map(tz =>
+            `<option value="${escape(tz)}"${prefs.timezone === tz ? ' selected' : ''}>${escape(tz.replace(/_/g, ' '))}</option>`)).join('');
+        const selOpts = (value, options) => options.map(([v, label]) =>
+          `<option value="${v}"${value === v ? ' selected' : ''}>${escape(label)}</option>`).join('');
+        content.innerHTML = `
+          ${card('Timezone','Times across JEVEXA use this timezone. Auto follows this device, including when you travel.',`
+            <label class="settings-select-row"><span><strong>${escape(rt('Timezone'))}</strong><small id="regionalLocalTimePreview" aria-live="off"></small></span>
+              <select id="settingsRegionalTimezone" aria-label="${escape(rt('Timezone'))}">${tzOptions}</select></label>
+            <label class="settings-toggle-row"><span><strong>${escape(rt('Travel prompt'))}</strong><small>${escape(rt('Ask before switching when this device is in a different timezone than your saved one.'))}</small></span><input type="checkbox" id="settingsRegionalTravelPrompt" ${prefs.travelPrompt ? 'checked' : ''}></label>`)}
+          ${card('Date and time format','How dates and times are written across JEVEXA. Examples update as you choose.',`
+            <label class="settings-select-row"><span><strong>${escape(rt('Date format'))}</strong><small id="regionalDateExample"></small></span>
+              <select id="settingsRegionalDateFormat" aria-label="${escape(rt('Date format'))}">${selOpts(prefs.dateFormat, [['auto', rt('Auto')], ['dmy', '31/12/2026'], ['mdy', '12/31/2026'], ['ymd', '2026-12-31'], ['long', rt('Long date')]])}</select></label>
+            <label class="settings-select-row"><span><strong>${escape(rt('Time format'))}</strong><small id="regionalTimeExample"></small></span>
+              <select id="settingsRegionalTimeFormat" aria-label="${escape(rt('Time format'))}">${selOpts(prefs.timeFormat, [['auto', rt('Auto')], ['12h', rt('12-hour')], ['24h', rt('24-hour')]])}</select></label>
+            <label class="settings-select-row"><span><strong>${escape(rt('Week starts on'))}</strong><small>${escape(rt('First day of the week in calendars.'))}</small></span>
+              <select id="settingsRegionalWeekStart" aria-label="${escape(rt('Week starts on'))}">${selOpts(prefs.weekStart, [['auto', rt('Auto')], ['mon', rt('Monday')], ['sun', rt('Sunday')], ['sat', rt('Saturday')]])}</select></label>`)}
+          ${card('Numbers and greeting','Number style follows your app language unless you pick one. The greeting uses your timezone and language.',`
+            <label class="settings-select-row"><span><strong>${escape(rt('Numbers'))}</strong><small id="regionalNumberExample"></small></span>
+              <select id="settingsRegionalNumberLocale" aria-label="${escape(rt('Numbers'))}">${selOpts(prefs.numberLocale, [['auto', rt('Auto — match my language')], ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['en-PK', 'English (Pakistan)'], ['de-DE', 'Deutsch'], ['fr-FR', 'Français'], ['es-ES', 'Español'], ['ur-PK', 'اردو'], ['hi-IN', 'हिन्दी'], ['ar-EG', 'العربية'], ['ja-JP', '日本語']])}</select></label>
+            <label class="settings-toggle-row"><span><strong>${escape(rt('Time-of-day greeting'))}</strong><small id="regionalGreetingPreview"></small></span><input type="checkbox" id="settingsRegionalGreeting" ${prefs.greeting ? 'checked' : ''}></label>`)}`;
+        const draftPrefs = () => jevexaNormalizeRegional({
+          ...jevexaRegionalPrefs(),
+          timezone: content.querySelector('#settingsRegionalTimezone')?.value || '',
+          dateFormat: content.querySelector('#settingsRegionalDateFormat')?.value || 'auto',
+          timeFormat: content.querySelector('#settingsRegionalTimeFormat')?.value || 'auto',
+          weekStart: content.querySelector('#settingsRegionalWeekStart')?.value || 'auto',
+          numberLocale: content.querySelector('#settingsRegionalNumberLocale')?.value || 'auto',
+          greeting: content.querySelector('#settingsRegionalGreeting')?.checked !== false,
+          travelPrompt: content.querySelector('#settingsRegionalTravelPrompt')?.checked !== false
+        });
+        const mod = jevexaRegionalModule();
+        const refreshRegionalPreviews = () => {
+          const preview = content.querySelector('#regionalLocalTimePreview');
+          if (!preview) return false;
+          const draft = draftPrefs();
+          const now = new Date();
+          const zone = draft.timezone || deviceTz;
+          const offset = mod?.zoneOffsetLabel ? mod.zoneOffsetLabel(zone, now) : '';
+          const localTime = mod?.formatTime
+            ? mod.formatTime(now, draft, { appLanguage: jevexaAppLanguage(), deviceZone: deviceTz, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            : now.toLocaleTimeString();
+          preview.textContent = `${rt('Local time')}: ${localTime} · ${zone.replace(/_/g, ' ')}${offset ? ' (' + offset + ')' : ''}`;
+          const sample = new Date(Date.UTC(2026, 11, 31, 13, 5));
+          const dateExample = content.querySelector('#regionalDateExample');
+          if (dateExample && mod?.formatDate) {
+            dateExample.textContent = mod.formatDate(sample, { ...draft, timezone: 'UTC' }, { appLanguage: jevexaAppLanguage() });
+          }
+          const timeExample = content.querySelector('#regionalTimeExample');
+          if (timeExample && mod?.formatTime) {
+            timeExample.textContent = mod.formatTime(sample, { ...draft, timezone: 'UTC' }, { appLanguage: jevexaAppLanguage() });
+          }
+          const numberExample = content.querySelector('#regionalNumberExample');
+          if (numberExample && mod?.formatNumber) {
+            numberExample.textContent = mod.formatNumber(1234567.89, draft, { appLanguage: jevexaAppLanguage(), minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          }
+          const greetingPreview = content.querySelector('#regionalGreetingPreview');
+          if (greetingPreview) {
+            greetingPreview.textContent = draft.greeting && mod?.greetingFor
+              ? mod.greetingFor(jevexaAppLanguage(), draft, { name: getUserName(user), deviceZone: deviceTz, force: true })
+              : rt('Greeting is off.');
+          }
+          return true;
+        };
+        refreshRegionalPreviews();
+        const regionalClock = setInterval(() => {
+          if (!content.querySelector('#regionalLocalTimePreview')?.isConnected) {
+            clearInterval(regionalClock);
+            return;
+          }
+          refreshRegionalPreviews();
+        }, 1000);
+        content.querySelectorAll('#settingsRegionalTimezone,#settingsRegionalDateFormat,#settingsRegionalTimeFormat,#settingsRegionalWeekStart,#settingsRegionalNumberLocale,#settingsRegionalGreeting,#settingsRegionalTravelPrompt')
+          .forEach(control => control.addEventListener('change', refreshRegionalPreviews));
       } else if (section === 'credits') {
         content.innerHTML = `
           ${card('Credit balance','Live values are loaded from your Supabase account.',`
@@ -5126,7 +5785,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r177-20270102</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r179-20270102</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5234,6 +5893,7 @@ function openSettingsView(user) {
             account: { id: user.id, email, name: getUserName(currentUser || user),
               username: currentUser?.user_metadata?.username || '', bio: currentUser?.user_metadata?.bio || '',
               language: currentUser?.user_metadata?.language || '', timezone: currentUser?.user_metadata?.timezone || '',
+              regional: currentUser?.user_metadata?.regional || jevexaRegionalPrefs(),
               has_profile_picture: Boolean(getUserAvatarUrl(currentUser || user)), created_at: user.created_at },
             plan_and_credits: wallet ? { plan: wallet.plan, balance: wallet.balance, monthly_allowance: wallet.monthly_allowance } : null,
             preferences: Object.fromEntries(prefKeys.filter(key => localStorage.getItem(userKey + key) !== null)
@@ -5468,8 +6128,25 @@ function openSettingsView(user) {
       const appearanceIds = ['settingsReduceMotion','settingsCompact','settingsConfirmations','settingsFontSize','settingsHighContrast'];
       const isAppearance = appearanceIds.includes(target.id);
       const isNotify = Boolean(target.dataset?.notifyPref);
+      const regionalKeys = {
+        settingsRegionalTimezone: 'timezone',
+        settingsRegionalDateFormat: 'dateFormat',
+        settingsRegionalTimeFormat: 'timeFormat',
+        settingsRegionalWeekStart: 'weekStart',
+        settingsRegionalNumberLocale: 'numberLocale',
+        settingsRegionalGreeting: 'greeting',
+        settingsRegionalTravelPrompt: 'travelPrompt'
+      };
+      const regionalKey = regionalKeys[target.id];
       // Only real settings controls toast. Profile/personalization fields
       // save via their own buttons; support/delete/password save nothing here.
+      if (!isAppearance && !isNotify && regionalKey) {
+        const value = target.type === 'checkbox' ? target.checked : target.value;
+        const result = await jevexaSaveRegionalPrefs({ [regionalKey]: value }, { toast: false });
+        if (result.accountSynced) showToast('Setting saved.', { confirmation: true });
+        else showToast('Saved on this device. Account sync will retry when you reconnect.');
+        return;
+      }
       if (!isAppearance && !isNotify) return;
       if (isAppearance) {
         // Persist first; on storage failure (private mode/quota) revert
@@ -5554,6 +6231,9 @@ function openSettingsView(user) {
       ['Reduce motion, compact layout and confirmations','appearance','reduce motion compact confirmations display animation','Display'],
       ['Font size and high contrast','appearance','accessibility text size contrast','Accessibility'],
       ['Reset appearance','appearance','reset defaults appearance','Reset'],
+      ['Timezone and travel prompt','regional','timezone time zone travel auto device clock','Timezone'],
+      ['Date and time format','regional','date format time format 12-hour 24-hour week starts monday','Date and time format'],
+      ['Numbers and greeting','regional','number locale format greeting good morning','Numbers and greeting'],
       ['Credit balance and usage','credits','credits balance allowance usage','Credit balance'],
       ['Boost top-ups','credits','boost top up packs','Boost top-ups'],
       ['Billing, invoices and cancellation','credits','billing portal invoice receipt cancel subscription manage plan','Invoices and cancellation'],
@@ -5624,7 +6304,7 @@ function openSettingsView(user) {
       searchInput.removeAttribute('aria-activedescendant');
     });
     function titlesSafe(section) {
-      return {account:'Account',personalization:'Personalization & AI',security:'Security',notifications:'Notifications',appearance:'Appearance',credits:'Billing & Credits',privacy:'Privacy & Data',support:'Help & Support'}[section] || 'Settings';
+      return {account:'Account',personalization:'Personalization & AI',security:'Security',notifications:'Notifications',appearance:'Appearance',regional:'Regional & Time',credits:'Billing & Credits',privacy:'Privacy & Data',support:'Help & Support'}[section] || 'Settings';
     }
     searchResults?.addEventListener('click', event => {
       const btn = event.target.closest('[data-search-section]');
@@ -5687,6 +6367,8 @@ function clearAllPersistedAuthCaches(preserveStoredSession = false, clearGlobalM
         // guest's own theme/appearance choices survive.
         if (clearGlobalMirrors && !preserveStoredSession) {
             localStorage.removeItem('jevexa_timezone_global');
+            localStorage.removeItem('jevexa_regional_global');
+            localStorage.removeItem('jevexa_regional_travel_dismissal');
             localStorage.removeItem('jevexa_appearance_global');
             localStorage.removeItem('jevexaTheme');
             // S14: jevexa_chat_settings_global now holds ONLY the
@@ -5915,6 +6597,8 @@ function syncAuthNavigation(user) {
     const creditsBadge = document.getElementById('creditsBadge');
     const creditsCount = document.getElementById('creditsCount');
     if (creditsBadge) creditsBadge.style.display = signedIn ? 'inline-flex' : 'none';
+    const notificationsBell = document.getElementById('jevexaNotifications');
+    if (notificationsBell) notificationsBell.hidden = !signedIn;
     // r117 hero primary CTA follows the same auth state as the header:
     // guests try the 6 guest-open tools, signed-in users open their
     // workspace (the #features tool directory). "No Sign-up" wording
@@ -6085,6 +6769,13 @@ function applyAuthState(user, options = {}) {
         clearAllPersistedAuthCaches(options.preserveStoredSession === true);
     }
     syncAuthNavigation(currentUser);
+    window.JEVEXA_WELCOME?.syncBell?.(Boolean(currentUser));
+    if (currentUser) {
+        // r179: pending countdown / allocated-credits banner + bell dot,
+        // once per account per page load (checkStatus dedupes).
+        void window.JEVEXA_WELCOME?.checkStatus?.();
+        void window.JEVEXA_WELCOME?.refreshNotifications?.();
+    }
 
     if (currentUser) renderUserAccount(currentUser);
     else removeUserAccountUI();
@@ -6674,7 +7365,7 @@ function isCounterReducedMotion() {
 function animateValue(el, target, useComma = false, suffix = '') {
     if (!el || el.dataset.animated === '1') return;
     el.dataset.animated = '1';
-    const finalText = (useComma ? target.toLocaleString() : target) + suffix;
+    const finalText = (useComma ? (window.JEVEXA_REGIONAL?.formatNumber?.(target) ?? target.toLocaleString()) : target) + suffix;
     // Keep the true final value visible; never flash a wrong number.
     el.textContent = finalText;
 }
@@ -6701,7 +7392,7 @@ function setupCounterObserver() {
         const suffix = counter.getAttribute('data-suffix') || '';
         const useComma = counter.classList.contains('count');
         if (Number.isFinite(target)) {
-            counter.textContent = (useComma ? target.toLocaleString() : target) + suffix;
+            counter.textContent = (useComma ? (window.JEVEXA_REGIONAL?.formatNumber?.(target) ?? target.toLocaleString()) : target) + suffix;
         }
         if (reduceMotion) {
             counter.dataset.animated = '1';
@@ -6812,7 +7503,7 @@ function initializePackagePricing() {
         period.dataset.yearlyLabel = plan.annualEligible ? 'per year, billed yearly' : 'per plan';
         const creditsEl = card.querySelector('[data-plan-credits]');
         if (creditsEl && Number.isFinite(plan.monthlyCredits)) {
-            creditsEl.textContent = `${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly (${(plan.monthlyCredits * 12).toLocaleString('en-US')} over a year)`;
+            creditsEl.textContent = `${window.JEVEXA_REGIONAL?.formatNumber?.(plan.monthlyCredits) ?? plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly (${window.JEVEXA_REGIONAL?.formatNumber?.(plan.monthlyCredits * 12) ?? (plan.monthlyCredits * 12).toLocaleString('en-US')} over a year)`;
         }
         const checkoutLink = card.querySelector('[data-checkout-plan-link]');
         if (checkoutLink && plan.name) {
@@ -6840,7 +7531,7 @@ function initializePackagePricing() {
         if (badge20) badge20.hidden = true;
         const discountTag = card.querySelector('[data-annual-discount]');
         if (discountTag && Number.isFinite(plan.monthlyCredits)) {
-            discountTag.textContent = `Save ~${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly — not granted upfront)`;
+            discountTag.textContent = `Save ~${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${window.JEVEXA_REGIONAL?.formatNumber?.(plan.monthlyCredits) ?? plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly — not granted upfront)`;
         }
     });
     // Boost packs hydrate from the same truth; static fallback unchanged.
@@ -6853,7 +7544,7 @@ function initializePackagePricing() {
         link.textContent = `$${formatPackagePrice(price)} · Buy once`;
         link.setAttribute('aria-label', `$${formatPackagePrice(price)} · Buy once — ${pack.name}, one-time`);
         const creditsEl = link.closest('.boost-card')?.querySelector('p strong');
-        if (creditsEl) creditsEl.textContent = pack.credits.toLocaleString('en-US');
+        if (creditsEl) creditsEl.textContent = window.JEVEXA_REGIONAL?.formatNumber?.(pack.credits) ?? pack.credits.toLocaleString('en-US');
     });
 }
 
@@ -8620,14 +9311,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r177-20270102', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r179-20270102', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

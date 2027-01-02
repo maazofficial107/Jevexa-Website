@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r177-20270102";
+const ASSET_VERSION = "r179-20270102";
 // Admin MFA enrolment fix ships on its own cache-bust version so the
 // immutable-cached r103 admin-mfa asset can never serve the old code,
 // without touching billing/pricing/credits assets or their versions.
@@ -346,12 +346,17 @@ async function buildAssets() {
       ...(fileName === "credits.js" ? {
         stdin: { contents: 'import * as policy from "./credit-policy.mjs"; window.JEVEXA_CREDIT_POLICY = policy;\n' + fs.readFileSync(srcPath, "utf8"), resolveDir: rootDir },
         format: "iife"
+      } : fileName === "script.js" ? {
+        // r179 Regional Core: bundle regional.mjs into script.js; the
+        // client block exposes it as window.JEVEXA_REGIONAL/JEVEXA_TIME.
+        stdin: { contents: 'import * as regional from "./regional.mjs"; window.__JEVEXA_REGIONAL_MODULE__ = regional;\n' + fs.readFileSync(srcPath, "utf8"), resolveDir: rootDir },
+        format: "iife"
       } : fileName === "support.js" ? {
         stdin: { contents: 'import * as knowledge from "./support-knowledge.mjs"; window.JEVEXA_SUPPORT_KNOWLEDGE = knowledge;\n' + fs.readFileSync(srcPath, "utf8"), resolveDir: rootDir },
         format: "iife"
       } : { entryPoints: [srcPath] }),
       outfile: path.join(assetsJsDir, `${baseName}.min.js`),
-      bundle: ["credits.js", "social.js", "support.js"].includes(fileName),
+      bundle: ["credits.js", "social.js", "support.js", "script.js"].includes(fileName),
       minify: true,
       charset: "utf8",
       legalComments: "none",

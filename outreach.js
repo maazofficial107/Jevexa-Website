@@ -21,6 +21,16 @@
         }
     };
 
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
     // Helper: RFC4122 v4 UUID generator (guaranteed to match /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
     function generateUuid() {
         if (typeof window.crypto?.randomUUID === 'function') {
@@ -323,7 +333,7 @@
                 ? `${seq.recipient_name || 'Prospect'} (${seq.company})`
                 : (seq.recipient_name || seq.initial_subject || 'Outreach Campaign'));
 
-            const dateStr = new Date(seq.created_at).toLocaleDateString(undefined, {
+            const dateStr = regionalDate(seq.created_at, {
                 month: 'short', day: 'numeric', year: 'numeric'
             });
 
@@ -872,7 +882,7 @@
             if (data.sequence?.id) state.currentSequenceId = data.sequence.id;
             setSaveStatus(data.full_persistence === false
                 ? 'Saved (core fields). Full persistence activates after the database upgrade.'
-                : `Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Edits autosave.`);
+                : `Saved ${regionalTime(new Date(), { hour: '2-digit', minute: '2-digit' })}. Edits autosave.`);
             if (!quiet) window.showToast?.('Draft saved.');
             void loadSavedSequences();
             return true;

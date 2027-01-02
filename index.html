@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r177-20270102" fetchpriority="high">
+    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r179-20270102" fetchpriority="high">
 
     <title>JEVEXA | AI Automation Tools &amp; Workflow Studio</title>
 
@@ -106,11 +106,32 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r177-20270102">
-    <link rel="stylesheet" href="/assets/icons.min.css?v=r177-20270102" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r177-20270102"></noscript>
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r177-20270102">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r179-20270102">
+    <link rel="stylesheet" href="/assets/icons.min.css?v=r179-20270102" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r179-20270102"></noscript>
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r179-20270102">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
+<style id="jevexa-notifications-css">
+.jevexa-notifications{position:relative;flex:0 0 auto}
+.jevexa-notifications[hidden]{display:none!important}
+.jevexa-notifications-toggle{position:relative;width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(38,38,38,.85);color:var(--text,#ECECEC);cursor:pointer}
+.jevexa-notifications-toggle:hover{border-color:rgba(169,156,255,.55)}
+.jevexa-notifications-toggle svg{width:19px;height:19px}
+.jevexa-notifications-dot{position:absolute;top:8px;right:9px;width:9px;height:9px;border-radius:50%;background:#f472b6;border:2px solid #212121}
+.jevexa-notifications-dot[hidden]{display:none!important}
+.jevexa-notifications-panel{position:absolute;top:calc(100% + 10px);right:0;width:min(340px,calc(100vw - 24px));max-height:min(420px,70dvh);overflow-y:auto;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:#212121;color:#ECECEC;box-shadow:0 22px 52px rgba(0,0,0,.55);z-index:1300;padding:10px}
+.jevexa-notifications-panel[hidden]{display:none!important}
+.jevexa-notifications-head{font-weight:750;font-size:14px;padding:6px 8px 10px}
+.jevexa-notifications-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.jevexa-notification-item{position:relative;width:100%;text-align:left;display:flex;flex-direction:column;gap:2px;padding:10px 26px 10px 10px;border:0;border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.jevexa-notification-item:hover{background:rgba(255,255,255,.06)}
+.jevexa-notification-item.is-unread{background:rgba(106,90,249,.14)}
+.jevexa-notification-title{font-size:13.5px;font-weight:650;line-height:1.45}
+.jevexa-notification-time{font-size:12px;color:#A3A3A3}
+.jevexa-notification-unread-dot{position:absolute;top:14px;right:12px;width:8px;height:8px;border-radius:50%;background:#A99CFF}
+.jevexa-notification-empty{padding:12px 10px;font-size:13.5px;color:#A3A3A3}
+@media(max-width:640px){.jevexa-notifications-toggle{width:40px;height:40px}.jevexa-notifications-panel{position:fixed;top:64px;right:12px;left:12px;width:auto}}
+</style>
 </head>
 
 <body data-page="home" class="flagship-home">
@@ -201,6 +222,18 @@
     <span>Credits Remaining</span>
 
 </div>
+
+
+                <div id="jevexaNotifications" class="jevexa-notifications" hidden>
+                    <button type="button" id="jevexaNotificationsToggle" class="jevexa-notifications-toggle" aria-label="Notifications" aria-haspopup="true" aria-controls="jevexaNotificationsPanel" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                        <span id="jevexaNotificationsDot" class="jevexa-notifications-dot" hidden></span>
+                    </button>
+                    <div id="jevexaNotificationsPanel" class="jevexa-notifications-panel" role="region" aria-label="Notifications" hidden>
+                        <div class="jevexa-notifications-head">Notifications</div>
+                        <ul id="jevexaNotificationsList" class="jevexa-notifications-list"></ul>
+                    </div>
+                </div>
 
                 <div class="nav-cta-group">
 
@@ -3043,7 +3076,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r177-20270102" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r179-20270102" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -4465,11 +4498,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r177-20270102"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r177-20270102"></script>
- <script defer src="/assets/js/script.min.js?v=r177-20270102"></script>
-<script defer src="/assets/js/currency.min.js?v=r177-20270102"></script>
- <script defer src="/assets/js/content.min.js?v=r177-20270102" fetchpriority="low"></script>
+ <script defer src="/assets/js/i18n.min.js?v=r179-20270102"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r179-20270102"></script>
+ <script defer src="/assets/js/script.min.js?v=r179-20270102"></script>
+<script defer src="/assets/js/currency.min.js?v=r179-20270102"></script>
+ <script defer src="/assets/js/content.min.js?v=r179-20270102" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4825,7 +4858,7 @@
 
 </div>
 
-<script async src="/assets/js/premium.min.js?v=r177-20270102" fetchpriority="low"></script>
+<script async src="/assets/js/premium.min.js?v=r179-20270102" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4881,8 +4914,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script async src="/assets/js/flagship-anim.min.js?v=r177-20270102" fetchpriority="low"></script>
-<script async src="/assets/js/support.min.js?v=r177-20270102" fetchpriority="low"></script>
+<script async src="/assets/js/flagship-anim.min.js?v=r179-20270102" fetchpriority="low"></script>
+<script async src="/assets/js/support.min.js?v=r179-20270102" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

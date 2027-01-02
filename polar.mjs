@@ -780,10 +780,20 @@ async function resolveGuestUser(cfg, email, name, rpc) {
     try {
       await sbAdmin(cfg, "/rest/v1/profiles?on_conflict=id", {
         method: "POST", headers: { Prefer: "resolution=ignore-duplicates" },
-        body: JSON.stringify([{ id: created.id, email, full_name: name || email.split("@")[0], plan: "free", credits: 100 }])
+        body: JSON.stringify([{ id: created.id, email, full_name: name || email.split("@")[0], plan: "free", credits: 0 }])
       });
     } catch { /* best effort */ }
-    try { await rpc(cfg, "jevexa_provision_welcome_wallet", { p_user_id: created.id }); } catch { /* bootstrap covers it */ }
+    // r179: welcome goes through the claim-or-queue RPC only (500/UTC-day
+    // counter, email-confirmed gate). A guest-checkout account is
+    // unconfirmed, so it queues as email_unconfirmed and is cancelled
+    // once paid — welcome never stacks on a paid plan and the daily
+    // ceiling cannot be bypassed here.
+    try {
+      await rpc(cfg, "jevexa_welcome_claim_or_queue", {
+        p_user_id: created.id, p_cap: 500,
+        p_guard_domain: String(email).split("@")[1]?.toLowerCase() || null
+      });
+    } catch { /* bootstrap covers it */ }
     return { user: { id: created.id, email }, created: true };
   }
   const exists = create.status === 422 || create.status === 400;

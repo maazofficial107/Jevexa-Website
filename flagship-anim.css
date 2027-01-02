@@ -1335,4 +1335,30 @@ html[data-jevexa-theme="light"] body .price-card .price-amount .amount{color:#17
 
 @media(min-width:1025px){body .flagship-trust-strip{max-width:min(980px,calc(100% - 200px));margin-left:auto;margin-right:auto}}
 @media(min-width:1025px){body .flagship-trust-strip{width:min(980px,calc(100% - 360px))!important;max-width:min(980px,calc(100% - 360px))!important;margin-left:auto!important;margin-right:auto!important}}
-@media(max-width:1024px){body .flagship-trust-strip{width:calc(100% - 84px)!important;max-width:calc(100% - 84px)!important;margin-left:12px!important;margin-right:auto!important}}
+@media(max-width:1024px){body .flagship-trust-strip{width:calc(100% - 96px)!important;max-width:calc(100% - 96px)!important;margin-left:12px!important;margin-right:auto!important}}
+
+/* ===== r175 A-11: mobile first screen — CTA + price before chips,
+   compact hero so the live panel starts in the first screen ===== */
+@media(max-width:640px){
+  body .jv16-hero{padding:84px 16px 20px!important}
+  .jv16-copy{display:flex;flex-direction:column}
+  .jv16-pill{align-self:flex-start;font-size:11px;padding:7px 12px}
+  body .jv16-hero .jv16-title{font-size:31px!important;margin:11px 0 8px}
+  body .jv16-hero .hero-subtitle{font-size:14.5px;line-height:1.5}
+  .jv16-ctas{order:5;margin-top:16px!important}
+  .jv16-ctas .btn{flex:1 1 auto;justify-content:center;min-height:48px;padding:12px 14px}
+  .jv16-micro{order:6;margin-top:9px;font-size:12.5px;gap:12px}
+  .jv16-svc-label{order:7;margin:16px 0 8px}
+  .jv16-chips{order:8;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .jv16-chip{justify-content:flex-start;font-size:12.5px;padding:7px 10px 7px 7px;min-height:42px}
+  .jv16-wrap{gap:22px}
+  .jv16-ai{height:150px;min-height:150px}
+}
+/* A-11 pricing: price summary strip visible on mobile above the toggle */
+.pricing-mobile-strip{display:none}
+@media(max-width:640px){
+  .pricing-mobile-strip{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;
+    margin:14px auto 4px;padding:10px 14px;border:1px solid rgba(167,139,250,.35);
+    border-radius:14px;background:rgba(109,76,246,.10);font-size:13.5px;font-weight:600}
+  .pricing-standalone-hero{padding-top:96px}
+}

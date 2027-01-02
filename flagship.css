@@ -3829,3 +3829,14 @@ html.is-scrolling .feature-card{
 .outreach-merge-hint{font-size:12px;opacity:.75;margin-top:6px}
 @media (max-width:640px){.crm-bulk-bar,.crm-table-pager{justify-content:flex-start}.crm-undo-bar{width:calc(100% - 32px);justify-content:space-between}}
 
+
+/* ===== r175 frontend audit fixes (A-03/A-04/A-05) ===== */
+/* A-04 visible keyboard focus; A-03 locked pricing text contrast;
+   A-05 comfortable tap targets. */
+:focus-visible,.nav-link:focus,.logo:focus{outline:2px solid #7dd3fc;outline-offset:2px}
+.pricing-features .disabled,.price-card .disabled,.pricing-card .disabled{color:#c9cdd6;opacity:1}
+.pricing-features .disabled i,.price-card .disabled i,.pricing-card .disabled i{color:#b6bec9}
+.nav-link,.footer a:not(.logo,.social){min-height:40px;display:inline-flex;align-items:center}
+.footer .social,.socials .social{min-width:44px;min-height:44px}
+.jv16-chip{min-height:40px}
+@media(max-width:640px){.footer a:not(.logo,.social){min-height:44px}}

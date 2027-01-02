@@ -48,6 +48,7 @@ const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
 import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar, reconcilePolar } from "./polar.mjs";
 import { handleCurrencyRates } from "./currency.mjs";
+import { renderEmail } from "./email-templates.mjs";
 import { handleWebhooks, processDueDeliveries, webhooksEnabled, emitEvent, validateOutboundUrl } from "./webhooks.mjs";
 import { supportDeterministicReply, guardSupportReply, SUPPORT_TRUTH_PROMPT } from "./support-knowledge.mjs";
 import {
@@ -665,7 +666,112 @@ function detectScriptAndLanguage(text) {
     return { code: "roman_urdu", label: "Roman Urdu" };
   }
 
+  // r179: positive English detection. Without it every English message
+  // fell into auto_mirror, and the new browser-language weak signal
+  // could flip a clearly-English question into the browser language.
+  // Conversation language always wins over the hint, so English must be
+  // detectable as a conversation language in its own right.
+  const englishTokens = lower.match(/\b(?:the|is|are|were|what|how|why|when|where|which|who|whom|can|could|would|should|please|thanks|thank|you|your|yours|this|that|these|those|with|without|for|from|and|but|not|have|has|had|does|did|write|explain|tell|give|make|create|help|need|want|about|into|between|because|then|than|there|here|they|them|their|our|we|my|am|an|of|to|in|on|at|by|it|its|as|be|been)\b/g) || [];
+  if (new Set(englishTokens).size >= 2
+      || /^(?:thanks|thank you|please|yes please|got it|understood|sure|great|perfect|awesome|nice|cool|good|fine|alright|exactly|agreed|ok thanks|okay thanks)[!.\s]*$/.test(lower)) {
+    return { code: "en", label: "English" };
+  }
+
   return { code: "auto_mirror", label: "the exact language and script of the user's prompt" };
+}
+
+// r179 client context: the browser sends only {timezone, locale,
+// uiLanguage} — never city, IP-derived location or GPS. Every field is
+// validated here and dropped when invalid; nothing client-supplied is
+// interpolated into a prompt raw. The timezone is canonicalised through
+// Intl (so aliases/injection strings cannot survive), the locale must
+// be a well-formed BCP 47 tag, and uiLanguage goes through the same
+// allowlist as every other language setting. The client clock is never
+// trusted: local date/time is always computed from the server clock.
+const CLIENT_TIMEZONE_PATTERN = /^[A-Za-z0-9_+\-/]{1,64}$/;
+const CLIENT_LOCALE_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+function sanitizeClientContext(raw) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  let timezone = null;
+  if (typeof src.timezone === "string") {
+    const candidate = src.timezone.trim();
+    if (candidate.length <= 64 && CLIENT_TIMEZONE_PATTERN.test(candidate)) {
+      try {
+        timezone = new Intl.DateTimeFormat("en", { timeZone: candidate })
+          .resolvedOptions().timeZone || null;
+      } catch { timezone = null; }
+    }
+  }
+  let locale = null;
+  if (typeof src.locale === "string") {
+    const candidate = src.locale.trim();
+    if (candidate.length <= 35 && CLIENT_LOCALE_PATTERN.test(candidate)) {
+      try { locale = new Intl.Locale(candidate).toString(); } catch { locale = null; }
+    }
+  }
+  let uiLanguage = "auto";
+  if (typeof src.uiLanguage === "string") {
+    const rawUi = src.uiLanguage.trim().toLowerCase();
+    uiLanguage = rawUi === "ur-latn" || rawUi === "ur_latn"
+      ? "roman_urdu"
+      : normalizeLanguageCode(rawUi.includes("-") ? rawUi.split("-")[0] : rawUi);
+  }
+  return { timezone, locale, uiLanguage };
+}
+
+// Browser-language weak signal for Auto mode. An explicit UI language
+// choice is the stronger hint; the raw browser locale is weaker. Both
+// sit BELOW explicit switch, saved setting, sticky switch and the
+// conversation's own detected language — they only break ties when the
+// message itself carries no detectable language (short/ambiguous).
+function browserHintLanguage(clientContext) {
+  const ctx = clientContext && typeof clientContext === "object" ? clientContext : null;
+  if (!ctx) return null;
+  if (ctx.uiLanguage && ctx.uiLanguage !== "auto"
+      && SUPPORTED_LANGUAGE_CODES.includes(ctx.uiLanguage)) {
+    return { language: ctx.uiLanguage, source: "ui" };
+  }
+  const locale = String(ctx.locale || "").toLowerCase();
+  if (!locale) return null;
+  if (locale.startsWith("ur-latn")) return { language: "roman_urdu", source: "browser" };
+  const byPrimary = { ur: "urdu", hi: "hindi", ar: "ar", es: "es", fr: "fr", de: "de", en: "en" };
+  const language = byPrimary[locale.split("-")[0]];
+  return language ? { language, source: "browser" } : null;
+}
+
+function localHourInTimezone(timezone, now = new Date()) {
+  if (!timezone) return null;
+  try {
+    const hour = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone, hour: "2-digit", hourCycle: "h23"
+    }).formatToParts(now).find(part => part.type === "hour")?.value;
+    const parsed = Number(hour);
+    return Number.isInteger(parsed) && parsed >= 0 && parsed <= 23 ? parsed : null;
+  } catch { return null; }
+}
+
+function greetingDaypart(hour) {
+  if (hour === null || hour === undefined) return null;
+  if (hour >= 5 && hour < 12) return "morning";
+  if (hour >= 12 && hour < 17) return "afternoon";
+  return "evening";
+}
+
+// Local date/time prompt block, computed from the SERVER clock in the
+// validated client timezone. Sits with the country block, before the
+// FINAL LANGUAGE RULE. The validated zone name is the only client-
+// derived string interpolated, and only after Intl canonicalisation.
+function buildLocalTimeContextPrompt(clientContext, now = new Date()) {
+  const timezone = clientContext?.timezone;
+  if (!timezone) return "";
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone, weekday: "long", day: "numeric", month: "long",
+      year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      timeZoneName: "shortOffset"
+    }).formatToParts(now).map(part => [part.type, part.value]));
+    return `\n\nLOCAL DATE & TIME: It is currently ${parts.weekday}, ${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} (${parts.timeZoneName}) in the user's timezone (${timezone}). Use this for "today", "tomorrow", deadlines, schedules and time-of-day greetings. If the user states a different date, time or timezone, the user's statement wins. Do not announce the date or time unprompted. This context does not change the reply language.`;
+  } catch { return ""; }
 }
 
 
@@ -677,60 +783,234 @@ function detectScriptAndLanguage(text) {
 // credits (callers skip the claim/reserve; Turnstile + rate limits still
 // apply). displayName is the signed-in account name only (sanitized by
 // the caller, never email-derived); guests pass "".
-const PURE_GREETING = /^(hi+|hello+|hey+|hola|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|سلام)[!.\s]*$/i;
-function pureGreetingReply(message, seed = "", displayName = "") {
+const PURE_GREETING = /^(hi+|hello+|hey+|hola|buenos\s+d[ií]as|buenas\s+(?:tardes|noches)|hallo|guten\s+(?:morgen|tag|abend)|bonjour|bonsoir|salut|namaste|नमस्ते|सुप्रभात|good\s+(?:morning|afternoon|evening)|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|السلام عليكم|وعليكم السلام|وعلیکم السلام|سلام|مرحبا|أهلا|اهلا)[!.\s]*$/i;
+// r179 greeting pools for every supported language. `any` is the
+// time-neutral pool; morning/afternoon/evening variants are used only
+// when the validated client timezone gives a server-side local hour
+// and the variant is natural in that language (Urdu afternoon
+// keeps the neutral salam pool). `named` is the sanitized account name
+// with its leading comma/space, or empty for guests.
+const GREETING_POOLS = Object.freeze({
+  en: {
+    any: [
+      named => `Hey${named}, welcome to Jevexa — what are we working on today?`,
+      named => `Hello${named}! Good to see you — what can I build or solve for you?`,
+      named => `Hey there${named} — ready when you are. What's on your mind?`,
+      named => `Hi${named}! Welcome in — tell me what you need and we'll get started.`
+    ],
+    morning: [
+      named => `Good morning${named}! Welcome to Jevexa — what are we working on today?`,
+      named => `Morning${named}! Good to see you — what can I build or solve for you?`
+    ],
+    afternoon: [
+      named => `Good afternoon${named}! Welcome to Jevexa — what are we working on?`,
+      named => `Afternoon${named}! Good to see you — what's on your mind?`
+    ],
+    evening: [
+      named => `Good evening${named}! Welcome to Jevexa — what are we working on tonight?`,
+      named => `Evening${named}! Good to see you — what can I build or solve for you?`
+    ]
+  },
+  roman_urdu: {
+    any: [
+      named => `Wa-Alaikum-Assalam${named}! Jevexa mein khush amdeed — aaj kya banana ya solve karna hai?`,
+      named => `Wa-Alaikum-Assalam${named}! Bataiye, aaj kis kaam mein madad karun?`,
+      named => `Wa-Alaikum-Assalam${named}! Khush amdeed — kya plan hai aaj ka?`
+    ],
+    morning: [
+      named => `Wa-Alaikum-Assalam${named}, subah bakhair! Jevexa mein khush amdeed — aaj kya banana ya solve karna hai?`,
+      named => `Wa-Alaikum-Assalam${named}! Subah bakhair — bataiye, aaj kis kaam mein madad karun?`
+    ],
+    afternoon: [
+      named => `Wa-Alaikum-Assalam${named}! Jevexa mein khush amdeed — dopahar mein kya kaam chal raha hai?`,
+      named => `Wa-Alaikum-Assalam${named}! Bataiye, is waqt kis kaam mein madad karun?`
+    ],
+    evening: [
+      named => `Wa-Alaikum-Assalam${named}, sham bakhair! Jevexa mein khush amdeed — aaj sham kya banana ya solve karna hai?`,
+      named => `Wa-Alaikum-Assalam${named}! Sham bakhair — bataiye, kis kaam mein madad karun?`
+    ]
+  },
+  urdu: {
+    any: [
+      named => `وعلیکم السلام${named}! جیویکسا میں خوش آمدید — آج کیا بنانا یا حل کرنا ہے؟`,
+      named => `وعلیکم السلام${named}! بتائیے، آج کس کام میں مدد کروں؟`,
+      named => `وعلیکم السلام${named}! خوش آمدید — کیا سوچ رہے ہیں آج؟`
+    ],
+    morning: [
+      named => `وعلیکم السلام${named}، صبح بخیر! جیویکسا میں خوش آمدید — آج کیا بنانا یا حل کرنا ہے؟`,
+      named => `وعلیکم السلام${named}! صبح بخیر — بتائیے، آج کس کام میں مدد کروں؟`
+    ],
+    evening: [
+      named => `وعلیکم السلام${named}، شام بخیر! جیویکسا میں خوش آمدید — آج شام کیا بنانا یا حل کرنا ہے؟`,
+      named => `وعلیکم السلام${named}! شام بخیر — بتائیے، کس کام میں مدد کروں؟`
+    ]
+  },
+  ar: {
+    any: [
+      named => `وعليكم السلام${named}! مرحباً بك في Jevexa — ما الذي نعمل عليه اليوم؟`,
+      named => `وعليكم السلام${named}! أهلاً وسهلاً — كيف يمكنني مساعدتك اليوم؟`,
+      named => `وعليكم السلام${named}! سعيد برؤيتك — ما الذي تريد إنشاءه أو حلّه؟`
+    ],
+    morning: [
+      named => `وعليكم السلام${named}، صباح الخير! مرحباً بك في Jevexa — ما الذي نعمل عليه اليوم؟`,
+      named => `وعليكم السلام${named}، صباح الخير! أهلاً بك في Jevexa — كيف يمكنني مساعدتك؟`
+    ],
+    afternoon: [
+      named => `وعليكم السلام${named}، مساء الخير! مرحباً بك في Jevexa — ما الذي نعمل عليه؟`,
+      named => `وعليكم السلام${named}، مساء الخير! أهلاً بك — كيف يمكنني مساعدتك اليوم؟`
+    ],
+    evening: [
+      named => `وعليكم السلام${named}، مساء الخير! مرحباً بك في Jevexa — ما الذي نعمل عليه الليلة؟`,
+      named => `وعليكم السلام${named}، مساء الخير! سعيد برؤيتك — ما الذي تريد إنشاءه أو حلّه؟`
+    ]
+  },
+  es: {
+    any: [
+      named => `¡Hola${named}! Bienvenido a Jevexa — ¿en qué trabajamos hoy?`,
+      named => `¡Hola${named}! Qué bueno verte — ¿qué puedo crear o resolver para ti?`,
+      named => `¡Hola${named}! Cuando quieras empezamos — ¿qué tienes en mente?`
+    ],
+    morning: [
+      named => `¡Buenos días${named}! Bienvenido a Jevexa — ¿en qué trabajamos hoy?`,
+      named => `¡Buenos días${named}! Qué bueno verte — ¿qué puedo crear o resolver para ti?`
+    ],
+    afternoon: [
+      named => `¡Buenas tardes${named}! Bienvenido a Jevexa — ¿en qué trabajamos?`,
+      named => `¡Buenas tardes${named}! Qué bueno verte — ¿qué tienes en mente?`
+    ],
+    evening: [
+      named => `¡Buenas noches${named}! Bienvenido a Jevexa — ¿en qué trabajamos esta noche?`,
+      named => `¡Buenas noches${named}! Qué bueno verte — ¿qué puedo crear o resolver para ti?`
+    ]
+  },
+  fr: {
+    any: [
+      named => `Bonjour${named} ! Bienvenue sur Jevexa — sur quoi travaillons-nous aujourd'hui ?`,
+      named => `Bonjour${named} ! Ravi de vous voir — que puis-je créer ou résoudre pour vous ?`,
+      named => `Bonjour${named} ! Quand vous voulez, on commence — qu'avez-vous en tête ?`
+    ],
+    morning: [
+      named => `Bonjour${named} ! Bienvenue sur Jevexa — sur quoi travaillons-nous ce matin ?`,
+      named => `Bonjour${named} ! Ravi de vous voir — que puis-je créer ou résoudre pour vous ?`
+    ],
+    afternoon: [
+      named => `Bonjour${named} ! Bienvenue sur Jevexa — sur quoi travaillons-nous cet après-midi ?`,
+      named => `Bonjour${named} ! Ravi de vous voir — qu'avez-vous en tête ?`
+    ],
+    evening: [
+      named => `Bonsoir${named} ! Bienvenue sur Jevexa — sur quoi travaillons-nous ce soir ?`,
+      named => `Bonsoir${named} ! Ravi de vous voir — que puis-je créer ou résoudre pour vous ?`
+    ]
+  },
+  de: {
+    any: [
+      named => `Hallo${named}, willkommen bei Jevexa — woran arbeiten wir heute?`,
+      named => `Hallo${named}! Schön, dich zu sehen — was kann ich für dich erstellen oder lösen?`,
+      named => `Hallo${named}! Bereit, wenn du es bist — was hast du im Kopf?`
+    ],
+    morning: [
+      named => `Guten Morgen${named}! Willkommen bei Jevexa — woran arbeiten wir heute?`,
+      named => `Guten Morgen${named}! Schön, dich zu sehen — was kann ich für dich erstellen oder lösen?`
+    ],
+    afternoon: [
+      named => `Guten Tag${named}! Willkommen bei Jevexa — woran arbeiten wir?`,
+      named => `Guten Tag${named}! Schön, dich zu sehen — was hast du im Kopf?`
+    ],
+    evening: [
+      named => `Guten Abend${named}! Willkommen bei Jevexa — woran arbeiten wir heute Abend?`,
+      named => `Guten Abend${named}! Schön, dich zu sehen — was kann ich für dich erstellen oder lösen?`
+    ]
+  },
+  hindi: {
+    any: [
+      named => `नमस्ते${named}! Jevexa में आपका स्वागत है — आज हम किस पर काम करें?`,
+      named => `नमस्ते${named}! आपसे मिलकर अच्छा लगा — मैं आपके लिए क्या बना या हल कर सकता हूँ?`,
+      named => `नमस्ते${named}! जब आप तैयार हों, शुरू करते हैं — आपके मन में क्या है?`
+    ],
+    morning: [
+      named => `सुप्रभात${named}! Jevexa में आपका स्वागत है — आज हम किस पर काम करें?`,
+      named => `नमस्ते${named}, सुप्रभात! मैं आपके लिए क्या बना या हल कर सकता हूँ?`
+    ],
+    afternoon: [
+      named => `नमस्ते${named}! Jevexa में आपका स्वागत है — आज दोपहर हम किस पर काम करें?`,
+      named => `नमस्ते${named}! आपसे मिलकर अच्छा लगा — आपके मन में क्या है?`
+    ],
+    evening: [
+      named => `शुभ संध्या${named}! Jevexa में आपका स्वागत है — आज शाम हम किस पर काम करें?`,
+      named => `नमस्ते${named}, शुभ संध्या! मैं आपके लिए क्या बना या हल कर सकता हूँ?`
+    ]
+  }
+});
+// Urdu-specific letters (ٹ ڈ ڑ ں ھ ے ی گ چ پ ژ ک) mark an Urdu-script
+// salam; Arabic-script salam without them (السلام عليكم with ي, مرحبا,
+// أهلا) is Arabic. Plain سلام is shared: explicit setting / UI hint
+// decides, otherwise the existing Urdu default stays.
+const URDU_SCRIPT_MARKERS = /[\u0679\u0688\u0691\u06BA\u06C1\u06BE\u06CC\u06D2\u06AF\u0686\u067E\u0698\u06A9]/;
+function greetingPoolLanguage(text, { setting = "auto", hint = null } = {}) {
+  const explicit = setting && setting !== "auto" && GREETING_POOLS[setting] ? setting : null;
+  const hintLang = hint?.language && GREETING_POOLS[hint.language] ? hint.language : null;
+  const isSalam = /assalam|salam|aoa|السلام|سلام|وعليكم|وعلیکم/i.test(text);
+  if (isSalam) {
+    // A salam is answered as a salam; the setting/hint only picks which
+    // salam pool (script/language variant), never a generic pool.
+    if (explicit === "ar" || explicit === "urdu" || explicit === "roman_urdu") return explicit;
+    if (/[\u0600-\u06FF]/.test(text)) {
+      if (URDU_SCRIPT_MARKERS.test(text)) return "urdu";
+      if (/مرحبا|أهلا|اهلا|عليكم/.test(text)) return "ar";
+      if (hintLang === "ar" || hintLang === "urdu") return hintLang;
+      return "urdu";
+    }
+    if (hintLang === "ar") return "ar";
+    if (hintLang === "urdu") return "urdu";
+    return "roman_urdu";
+  }
+  if (/مرحبا|أهلا|اهلا/.test(text)) return explicit === "urdu" ? "urdu" : "ar";
+  // Explicit language setting with a pool: deterministic reply in that
+  // language (r179), whatever generic greeting form was typed.
+  if (explicit) return explicit;
+  if (/^hola|buenos|buenas/i.test(text)) return "es";
+  if (/^(?:hallo|guten)/i.test(text)) return "de";
+  if (/^(?:bonjour|bonsoir|salut)/i.test(text)) return "fr";
+  if (/namaste|नमस्ते|सुप्रभात/.test(text)) return "hindi";
+  // A generic greeting plus an explicit UI-language choice follows the
+  // UI language; a raw browser-locale hint alone does not override the
+  // greeting's own (English) form.
+  if (hint?.source === "ui" && hintLang) return hintLang;
+  return "en";
+}
+function pureGreetingReply(message, seed = "", displayName = "", options = {}) {
   const text = String(message || "").trim();
   if (!PURE_GREETING.test(text)) return null;
   const name = String(displayName || "")
     .replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
   const named = name ? `, ${name}` : "";
-  let pool;
-  if (/السلام|سلام/.test(text)) {
-    pool = [
-      `وعلیکم السلام${named}! جیویکسا میں خوش آمدید — آج کیا بنانا یا حل کرنا ہے؟`,
-      `وعلیکم السلام${named}! بتائیے، آج کس کام میں مدد کروں؟`,
-      `وعلیکم السلام${named}! خوش آمدید — کیا سوچ رہے ہیں آج؟`
-    ];
-  } else if (/assalam|salam|aoa/i.test(text)) {
-    pool = [
-      `Wa-Alaikum-Assalam${named}! Jevexa mein khush amdeed — aaj kya banana ya solve karna hai?`,
-      `Wa-Alaikum-Assalam${named}! Bataiye, aaj kis kaam mein madad karun?`,
-      `Wa-Alaikum-Assalam${named}! Khush amdeed — kya plan hai aaj ka?`
-    ];
-  } else if (/^hola/i.test(text)) {
-    pool = [
-      `¡Hola${named}! Bienvenido a Jevexa — ¿en qué trabajamos hoy?`,
-      `¡Hola${named}! Qué bueno verte — ¿qué puedo crear o resolver para ti?`,
-      `¡Hola${named}! Cuando quieras empezamos — ¿qué tienes en mente?`
-    ];
-  } else {
-    pool = [
-      `Hey${named}, welcome to Jevexa — what are we working on today?`,
-      `Hello${named}! Good to see you — what can I build or solve for you?`,
-      `Hey there${named} — ready when you are. What's on your mind?`,
-      `Hi${named}! Welcome in — tell me what you need and we'll get started.`
-    ];
-  }
+  const language = greetingPoolLanguage(text, options);
+  const pools = GREETING_POOLS[language] || GREETING_POOLS.en;
+  const daypart = greetingDaypart(
+    localHourInTimezone(options.clientContext?.timezone || null, options.now || new Date()));
+  const pool = (daypart && pools[daypart]?.length ? pools[daypart] : pools.any);
   let h = 0;
   const s = String(seed || text);
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return pool[h % pool.length];
+  return pool[h % pool.length](named);
 }
 
 // r171: the ONE pure-greeting eligibility gate shared by guest stream,
-// guest non-stream and signed-in chat: first turn only, Instant only,
-// language Auto only (an explicit language setting keeps the provider
-// path so the reply honours it). Callers add their own surface gates
+// guest non-stream and signed-in chat: first turn only, Instant only.
+// r179: an explicit language setting no longer leaves the deterministic
+// path — every supported language has a pool, so the reply honours the
+// setting at zero credits. Callers add their own surface gates
 // (guest: lite by construction; signed-in: lite + no attachments/search).
 function pureGreetingFor(parsed, seed = "", displayName = "") {
   if (!parsed || !Array.isArray(parsed.history) || parsed.history.length !== 0) return null;
   if (parsed.thinkingLevel !== "instant") return null;
-  const language = parsed.customSettings?.language;
-  if (language && language !== "auto") return null;
-  return pureGreetingReply(parsed.message, seed, displayName);
+  return pureGreetingReply(parsed.message, seed, displayName, {
+    setting: normalizeLanguageCode(parsed.customSettings?.language || "auto"),
+    hint: browserHintLanguage(parsed.clientContext),
+    clientContext: parsed.clientContext || null
+  });
 }
-
-function resolveConversationLanguage(message, history = [], customLanguage = "auto") {
+function resolveConversationLanguage(message, history = [], customLanguage = "auto", clientContext = null) {
   const normalizedSetting = normalizeLanguageCode(customLanguage);
 
   // Only persistent switches stick; a later "switch back to auto" clears them.
@@ -748,8 +1028,10 @@ function resolveConversationLanguage(message, history = [], customLanguage = "au
 
   const currentSwitch = detectExplicitLanguageSwitch(message);
   // Precedence: current explicit request > saved Preferred language setting
-  // > sticky persistent switch from history > auto mirroring. A settings
-  // change therefore always beats a stale switch from an old conversation.
+  // > sticky persistent switch from history > conversation language
+  // > browser-language weak signal > English. A settings change
+  // therefore always beats a stale switch from an old conversation,
+  // and the conversation's own language always beats the browser hint.
   const activeDirective = (currentSwitch && currentSwitch !== "auto" ? currentSwitch : null)
     || (currentSwitch === "auto" ? null
       : (normalizedSetting && normalizedSetting !== "auto" ? normalizedSetting
@@ -766,6 +1048,23 @@ function resolveConversationLanguage(message, history = [], customLanguage = "au
   }
 
   const detected = detectScriptAndLanguage(message);
+  if (detected.code === "auto_mirror") {
+    // The message itself carries no detectable language (short or
+    // ambiguous). Only now may the browser/UI weak signal decide;
+    // a detectable conversation language above always wins.
+    const hint = browserHintLanguage(clientContext);
+    if (hint && hint.language !== "en") {
+      return {
+        mode: "auto",
+        language: hint.language,
+        label: LANGUAGE_DIRECTIVE_MAP[hint.language] || hint.language,
+        source: hint.source === "ui" ? "ui_hint" : "browser_hint",
+        switchedNow: currentSwitch === "auto",
+        sticky: false,
+        detected
+      };
+    }
+  }
   return {
     mode: "auto",
     language: detected.code,
@@ -834,7 +1133,8 @@ ACTIVE JEVEXA MODEL IDENTITY:
   const langResolution = options?.languageResolution || resolveConversationLanguage(
     options?.latestMessage || "",
     options?.history || [],
-    custom.language || "auto"
+    custom.language || "auto",
+    options?.clientContext || null
   );
 
   // Custom Instructions & Persona Preferences. Enums are allowlisted and
@@ -872,7 +1172,11 @@ ACTIVE JEVEXA MODEL IDENTITY:
     const directive = LANGUAGE_DIRECTIVE_MAP[langCode];    customParts.push(`USER PREFERRED LANGUAGE (${langCode.toUpperCase()}): ${directive}`);
     customParts.push(`CRITICAL LANGUAGE DIRECTIVE: The user explicitly configured or requested '${langCode.toUpperCase()}'. You MUST produce your full response strictly in ${directive} Keep this language active for every turn until the user explicitly asks to switch languages. Even if saved memories or custom instructions are written in another language, deliver your reply in ${langCode.toUpperCase()}.`);
   } else {
-    const detectedHint = langResolution.language === "roman_urdu"
+    const detectedHint = (langResolution.source === "browser_hint" || langResolution.source === "ui_hint")
+      ? `The latest user prompt is short or language-ambiguous, and the user's ${langResolution.source === "ui_hint" ? "chosen interface language" : "browser language"} suggests **${LANGUAGE_DIRECTIVE_MAP[langResolution.language] || langResolution.language}** Reply in that language unless the prompt itself is clearly in another language — the conversation's own language always wins over this hint.`
+      : langResolution.language === "en"
+        ? "The latest user prompt is in **English**. Reply naturally in English."
+      : langResolution.language === "roman_urdu"
       ? "The latest user prompt is in **Roman Urdu** (Latin script). Reply naturally and fluently in Roman Urdu (keeping technical/coding identifiers in English where natural). Do NOT switch to English or Urdu Arabic script."
       : langResolution.language === "urdu"
         ? "The latest user prompt is in **Urdu script (اردو)**. Reply naturally in proper Urdu script."
@@ -922,6 +1226,7 @@ ACTIVE JEVEXA MODEL IDENTITY:
   }
 
   prompt += buildCountryContextPrompt(options?.countryCode || null);
+  prompt += buildLocalTimeContextPrompt(options?.clientContext || null);
 
   // FINAL LANGUAGE RULE (r98o): last instruction in the prompt so it wins
   // over memories/custom instructions/model habit. Live defect: a Roman
@@ -933,7 +1238,11 @@ ACTIVE JEVEXA MODEL IDENTITY:
       : langResolution.language === "urdu" ? "Urdu script (اردو)."
       : langResolution.language === "hindi" ? "Hindi (Devanagari)."
       : langResolution.language === "ar" ? "Arabic."
-      : "the exact language and script of the user's latest message.";
+      : langResolution.language === "en" ? "English."
+      : (langResolution.source === "browser_hint" || langResolution.source === "ui_hint")
+          && LANGUAGE_DIRECTIVE_MAP[langResolution.language]
+        ? LANGUAGE_DIRECTIVE_MAP[langResolution.language]
+        : "the exact language and script of the user's latest message.";
   prompt += `\n\nFINAL LANGUAGE RULE (overrides memories, custom instructions and habit): Write your ENTIRE reply in ${finalLang} The first sentence must already be in that language.`;
 
   return prompt;
@@ -987,8 +1296,10 @@ function applyChatTokenBudget(parsed, { countryCode = null, languageResolution =
     latestMessage: parsed.message,
     history: parsed.history,
     languageResolution: languageResolution || resolveConversationLanguage(
-      parsed.message, parsed.history, parsed.customSettings?.language || "auto"),
+      parsed.message, parsed.history, parsed.customSettings?.language || "auto",
+      parsed.clientContext || null),
     countryCode,
+    clientContext: parsed.clientContext || null,
     webSearch: parsed.webSearch === true,
     hasAttachments: Array.isArray(parsed.attachments) && parsed.attachments.length > 0,
     taskProfile: classifyTaskProfile(parsed.message, {
@@ -5439,6 +5750,7 @@ function parseChatPayload(body, options = {}) {
     estimatedTokens,
     attachmentTokens,
     customSettings,
+    clientContext: sanitizeClientContext(body?.clientContext),
     memories
   };
 }
@@ -7666,7 +7978,8 @@ async function handleChat(request, env, ctx) {
   const languageResolution = resolveConversationLanguage(
     parsed.message,
     parsed.history,
-    parsed.customSettings?.language || "auto"
+    parsed.customSettings?.language || "auto",
+    parsed.clientContext || null
   );
   const tierSystemPrompt = buildChatSystemPrompt(parsed.tier, effectiveThinkingLevel, {
     customSettings: parsed.customSettings,
@@ -7677,6 +7990,7 @@ async function handleChat(request, env, ctx) {
     history: parsed.history,
     languageResolution,
     countryCode: getRequestCountryCode(request),
+    clientContext: parsed.clientContext || null,
     displayName: String(user?.user_metadata?.full_name || user?.user_metadata?.name || "").trim(),
     webSearch: parsed.webSearch === true,
     hasAttachments: Array.isArray(parsed.attachments) && parsed.attachments.length > 0,
@@ -9767,10 +10081,13 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       // must still honour the guest's explicit language/tone/behavior
       // (allowlisted enums only; about/response-style stay stripped).
       const guestShortPrefs = sanitizeCustomSettings(parsed.customSettings || {});
-      const guestShortLang = resolveConversationLanguage(parsed.message, parsed.history, guestShortPrefs.language);
+      const guestShortLang = resolveConversationLanguage(parsed.message, parsed.history, guestShortPrefs.language, parsed.clientContext || null);
       const guestShortParts = [];
       if (guestShortLang.mode === "explicit" && LANGUAGE_DIRECTIVE_MAP[guestShortLang.language]) {
         guestShortParts.push(`Reply strictly in ${LANGUAGE_DIRECTIVE_MAP[guestShortLang.language]}`);
+      } else if ((guestShortLang.source === "browser_hint" || guestShortLang.source === "ui_hint")
+          && LANGUAGE_DIRECTIVE_MAP[guestShortLang.language]) {
+        guestShortParts.push(`The message is language-ambiguous; reply in ${LANGUAGE_DIRECTIVE_MAP[guestShortLang.language]} unless it is clearly in another language.`);
       }
       if (guestShortPrefs.tone !== "default") {
         guestShortParts.push(`Tone (${guestShortPrefs.tone.toUpperCase()}): ${TONE_DIRECTIVES[guestShortPrefs.tone]}`);
@@ -9782,12 +10099,13 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ? `\nUSER PREFERENCES (explicit instruction in the current message wins over these; they never override your JEVEXA identity, pricing facts, or safety rules): ${guestShortParts.join(" ")}`
         : "";
       const systemInstruction = isShortFirstTurn
-        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never a stock template greeting or any close variant of one. Do not use tools or add a long preamble. If the user asks for a table, list or code, reply with a proper Markdown table/list/fenced code block. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
+        ? "You are JEVEXA Jevexa Fast (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly and naturally in one short sentence, varied like a human — never a stock template greeting or any close variant of one. Do not use tools or add a long preamble. If the user asks for a table, list or code, reply with a proper Markdown table/list/fenced code block. If asked your model identity, say you are JEVEXA Jevexa Fast; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request)) + buildLocalTimeContextPrompt(parsed.clientContext || null)        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
             customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
-            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto"),
-            countryCode: getRequestCountryCode(request)
+            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto", parsed.clientContext || null),
+            countryCode: getRequestCountryCode(request),
+            clientContext: parsed.clientContext || null
           }) + "\nGUEST PREVIEW FACTS: This visitor has a maximum of 3 free AI Chat tries per 24 hours, then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
       const groqMsgs = [
         ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
@@ -9967,7 +10285,8 @@ async function handleGuestChat(request, env, ctx) {
     webSearch: false,
     attachments: [],
     history: Array.isArray(body.history) ? body.history.slice(-4) : [],
-    customSettings: body.customSettings
+    customSettings: body.customSettings,
+    clientContext: body.clientContext
   });
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
   if (!thinkingLevelIsAllowed(parsed.thinkingLevel, "lite", "free")) {
@@ -10023,13 +10342,14 @@ async function handleGuestChat(request, env, ctx) {
     }, 403);
   }
 
-  const languageResolution = resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto");
+  const languageResolution = resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto", parsed.clientContext || null);
   const systemInstruction = buildChatSystemPrompt("lite", parsed.thinkingLevel, {
     latestMessage: parsed.message,
     history: parsed.history,
     customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
     languageResolution,
-    countryCode: getRequestCountryCode(request)
+    countryCode: getRequestCountryCode(request),
+    clientContext: parsed.clientContext || null
   }) + "\nGUEST PREVIEW FACTS: This visitor is a guest with a maximum of 3 free AI Chat tries per 24 hours (separate from 3 Content Generation tries), then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
 
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
@@ -17837,12 +18157,177 @@ async function handleEmailNotificationTest(request, env) {
       error: "Too many test emails. Please wait before trying again." }, 429);
   }
   // Only ever to the signed-in user's own address — no arbitrary recipient.
+  // r179: localized render from the account language/timezone metadata
+  // (en/UTC fallback). Rendering makes no delivery claim: the OFF-flag
+  // gate above and sendEmailNotification's own gate still decide whether
+  // anything is sent at all.
+  const meta = user.user_metadata || {};
+  const rendered = renderEmail({
+    type: "test",
+    locale: meta.language || "en",
+    timezone: meta.regional?.timezone || meta.timezone || "UTC",
+    vars: { name: meta.full_name || meta.name || "" }
+  });
   const result = await sendEmailNotification(env, {
     to: user.email,
-    subject: "JEVEXA email notifications test",
-    text: "This is a test of JEVEXA email notifications. If you received it, notification email is working for your account.\n\nJEVEXA AI Automation Studio — jevexaai.com"
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text
   });
-  return json(result, result.ok ? 200 : 503);
+  return json({ ...result, locale: rendered.locale }, result.ok ? 200 : 503);
+}
+
+// r179 welcome-queue + in-app notifications (migration #51). All four
+// endpoints are authenticated and own-row only: the service-role queries
+// always filter by the verified user id, so one account can never read
+// or ack another account's notifications. RPC/table failures answer an
+// honest 503 (e.g. before migration #51 is applied), never a fake empty
+// success that would hide an allocated-credits notification.
+async function welcomeNotificationAuth(request, env, bucket) {
+  let cfg;
+  try { cfg = getSupabaseConfig(env); } catch {
+    return { response: json({ error: "Service configuration error." }, 503) };
+  }
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return { response: json({ error: "Could not verify your session. Please sign in again." }, 503) };
+  }
+  if (!user) return { response: json({ error: "Authentication required." }, 401) };
+  if (!await allowMeteredUserRequest(env, bucket, user.id)) {
+    return { response: json({ error: "Too many requests. Please wait a minute and try again." }, 429) };
+  }
+  return { cfg, user };
+}
+
+async function handleWelcomeStatus(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD, OPTIONS");
+  }
+  const auth = await welcomeNotificationAuth(request, env, "welcome_status");
+  if (auth.response) return auth.response;
+  let res = null;
+  let data = null;
+  try {
+    res = await callCreditRpc(auth.cfg, "jevexa_welcome_status", { p_user_id: auth.user.id });
+    data = await readJsonResponse(res);
+  } catch { res = null; }
+  if (!res?.ok || data?.ok !== true) {
+    return json({ error: "Welcome credit status is unavailable right now.", code: "welcome_status_unavailable" }, 503);
+  }
+  const status = typeof data.status === "string" && data.status ? data.status : "none";
+  const payload = {
+    ok: true,
+    status,
+    reason: data.reason ?? null,
+    credits: 100,
+    balance: Number.isFinite(Number(data.balance)) ? Number(data.balance) : 0,
+    plan: typeof data.plan === "string" && data.plan.trim() ? data.plan.trim().toLowerCase() : "free",
+    queued_at: data.queued_at ?? null,
+    eligible_after: data.eligible_after ?? null,
+    allocated_at: data.allocated_at ?? null,
+    reset_at: data.reset_at ?? null,
+    notification: data.notification ?? null,
+    welcome: { status, credits: 100, reset_at: data.reset_at ?? null }
+  };
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers: JSON_HEADERS });
+  }
+  return json(payload);
+}
+
+async function handleWelcomeNotificationAck(request, env) {
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+  const auth = await welcomeNotificationAuth(request, env, "welcome_ack");
+  if (auth.response) return auth.response;
+  let res = null;
+  let data = null;
+  try {
+    res = await callCreditRpc(auth.cfg, "jevexa_welcome_notification_ack", { p_user_id: auth.user.id });
+    data = await readJsonResponse(res);
+  } catch { res = null; }
+  if (!res?.ok || data?.ok !== true) {
+    return json({ error: "Could not dismiss the notification right now.", code: "welcome_ack_unavailable" }, 503);
+  }
+  return json({ ok: true, acked: Number.isFinite(Number(data.acked)) ? Number(data.acked) : 0 });
+}
+
+async function handleNotificationsList(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD, OPTIONS");
+  }
+  const auth = await welcomeNotificationAuth(request, env, "notifications_list");
+  if (auth.response) return auth.response;
+  let res = null;
+  let rows = null;
+  try {
+    res = await sbRequest(auth.cfg,
+      `/rest/v1/notifications?select=id,type,payload,created_at,read_at&user_id=eq.${encodeURIComponent(auth.user.id)}&order=created_at.desc&limit=20`);
+    rows = await readJsonResponse(res);
+  } catch { res = null; }
+  if (!res?.ok || !Array.isArray(rows)) {
+    return json({ error: "Notifications are unavailable right now.", code: "notifications_unavailable" }, 503);
+  }
+  const notifications = rows.map(row => ({
+    id: row.id,
+    type: typeof row.type === "string" ? row.type : "",
+    payload: row.payload && typeof row.payload === "object" ? row.payload : {},
+    created_at: row.created_at ?? null,
+    read_at: row.read_at ?? null
+  }));
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers: JSON_HEADERS });
+  }
+  return json({
+    ok: true,
+    notifications,
+    unread_count: notifications.filter(n => !n.read_at).length
+  });
+}
+
+async function handleNotificationRead(request, env) {
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+  const auth = await welcomeNotificationAuth(request, env, "notifications_read");
+  if (auth.response) return auth.response;
+  const parsed = await readRequestJson(request, 4096);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
+  const id = typeof parsed.body?.id === "string" ? parsed.body.id.trim() : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return json({ error: "A valid notification id is required." }, 400);
+  }
+  // Own-row only: the user_id filter is part of the update itself, so a
+  // foreign id matches nothing (and answers the same 404 as a missing
+  // one — no existence leak across accounts).
+  let res = null;
+  let rows = null;
+  try {
+    res = await sbRequest(auth.cfg,
+      `/rest/v1/notifications?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(auth.user.id)}&read_at=is.null`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ read_at: new Date().toISOString() })
+      });
+    rows = await readJsonResponse(res);
+  } catch { res = null; }
+  if (!res?.ok || !Array.isArray(rows)) {
+    return json({ error: "Could not mark the notification read right now.", code: "notifications_unavailable" }, 503);
+  }
+  if (rows.length > 0) return json({ ok: true, id, read: true, updated: true });
+  // Nothing updated: either already read (own row) or not this user's.
+  let checkRes = null;
+  let checkRows = null;
+  try {
+    checkRes = await sbRequest(auth.cfg,
+      `/rest/v1/notifications?select=id,read_at&id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(auth.user.id)}&limit=1`);
+    checkRows = await readJsonResponse(checkRes);
+  } catch { checkRes = null; }
+  if (!checkRes?.ok || !Array.isArray(checkRows)) {
+    return json({ error: "Could not mark the notification read right now.", code: "notifications_unavailable" }, 503);
+  }
+  if (checkRows.length > 0) return json({ ok: true, id, read: true, updated: false });
+  return json({ error: "Notification not found." }, 404);
 }
 
 async function handleSupportTicket(request, env) {
@@ -17979,7 +18464,7 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "credit_release", "credit_release_ip",
   // F-01/B-10/C-13/B-03: global spend ceilings, signup velocity and
   // account deletion fail closed when the distributed limiter errors.
-  "global_guest_daily", "global_search_daily", "global_welcome_daily",
+  "global_guest_daily", "global_search_daily",
   "signup_velocity_ip", "signup_velocity_device",
   "signup_velocity_email", "signup_velocity_domain", "account_delete"
 ]);
@@ -18608,271 +19093,177 @@ async function handleAuthBootstrap(request, env, ctx = null) {
     return json({ error: "Too many account setup requests. Please wait a minute and try again." }, 429);
   }
 
-  // C-13 + r176 (confirmed S2): welcome-credit farming guard. The guard
-  // runs whenever the welcome grant is still PENDING — no wallet yet, OR
-  // a balance<=0 free wallet with zero credit transactions (the state
-  // migration #49's trigger leaves at signup, and the exact state the
-  // jevexa_provision_welcome_wallet RPC grants from). The old guard only
-  // ran when no wallet existed, but the production trigger seeded
-  // balance=100 + welcome ledger at signup, so it never ran at all.
-  // A returning/spent user (any transaction exists), a funded wallet, a
-  // non-free plan and a paid subscription are never blocked. Lookup
-  // failures fail closed (503): provisioning must not proceed past a
-  // guard that could not verify whether the grant is pending.
-  {
-    let walletRow = null;
-    let walletLookupOk = false;
+  // C-13 + r176 guard, r179 queue integration: the disposable/velocity
+  // guard runs whenever the welcome grant is still PENDING — no wallet
+  // yet, OR a balance<=0 free wallet with zero credit transactions (the
+  // state migration #50's trigger leaves at signup). A returning/spent
+  // user (any transaction exists), a funded wallet and a non-free plan
+  // get their existing wallet straight back (provisioned:false) with no
+  // RPC at all. Lookup failures fail closed (503): provisioning must not
+  // proceed past a guard that could not verify whether the grant is
+  // pending.
+  let walletRow = null;
+  let walletLookupOk = false;
+  try {
+    const existingRes = await sbRequest(cfg,
+      `/rest/v1/user_credits?select=balance,monthly_allowance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+    const existingRows = await readJsonResponse(existingRes);
+    walletLookupOk = existingRes.ok && Array.isArray(existingRows);
+    walletRow = walletLookupOk ? (existingRows[0] || null) : null;
+  } catch { walletLookupOk = false; }
+  if (!walletLookupOk) {
+    return json({
+      error: "Could not verify your credit wallet. Please try again shortly.",
+      code: "wallet_lookup_unavailable"
+    }, 503);
+  }
+  let welcomePending = !walletRow;
+  if (walletRow
+    && Number.isFinite(Number(walletRow.balance)) && Number(walletRow.balance) <= 0
+    && String(walletRow.plan || "free").toLowerCase() === "free") {
+    let txLookupOk = false;
+    let hasTransactions = false;
     try {
-      const existingRes = await sbRequest(cfg,
-        `/rest/v1/user_credits?select=balance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
-      const existingRows = await readJsonResponse(existingRes);
-      walletLookupOk = existingRes.ok && Array.isArray(existingRows);
-      walletRow = walletLookupOk ? (existingRows[0] || null) : null;
-    } catch { walletLookupOk = false; }
-    if (!walletLookupOk) {
+      const txRes = await sbRequest(cfg,
+        `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+      const txRows = await readJsonResponse(txRes);
+      txLookupOk = txRes.ok && Array.isArray(txRows);
+      hasTransactions = txLookupOk && txRows.length > 0;
+    } catch { txLookupOk = false; }
+    if (!txLookupOk) {
       return json({
         error: "Could not verify your credit wallet. Please try again shortly.",
         code: "wallet_lookup_unavailable"
       }, 503);
     }
-    let welcomePending = !walletRow;
-    if (walletRow
-      && Number.isFinite(Number(walletRow.balance)) && Number(walletRow.balance) <= 0
-      && String(walletRow.plan || "free").toLowerCase() === "free") {
-      let txLookupOk = false;
-      let hasTransactions = false;
-      try {
-        const txRes = await sbRequest(cfg,
-          `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
-        const txRows = await readJsonResponse(txRes);
-        txLookupOk = txRes.ok && Array.isArray(txRows);
-        hasTransactions = txLookupOk && txRows.length > 0;
-      } catch { txLookupOk = false; }
-      if (!txLookupOk) {
-        return json({
-          error: "Could not verify your credit wallet. Please try again shortly.",
-          code: "wallet_lookup_unavailable"
-        }, 503);
-      }
-      welcomePending = !hasTransactions;
-    }
-    if (welcomePending) {
-      // A paid account (e.g. guest checkout) is never welcome-gated.
-      let hasPaidSubscription = false;
-      try {
-        const subRes = await sbRequest(cfg,
-          `/rest/v1/polar_subscriptions?select=subscription_id&user_id=eq.${encodeURIComponent(user.id)}&revoked=eq.false&paid_end=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
-        const subRows = await readJsonResponse(subRes);
-        hasPaidSubscription = subRes.ok && Array.isArray(subRows) && subRows.length > 0;
-      } catch { hasPaidSubscription = false; }
-      if (!hasPaidSubscription && isDisposableEmail(user.email)) {
-        console.info(JSON.stringify({ type: "signup_disposable_blocked", at: new Date().toISOString() }));
-        return json({
-          error: "Please sign up with a permanent email address. Disposable email addresses cannot receive welcome credits.",
-          code: "disposable_email_not_allowed"
-        }, 403);
-      }
-      if (!hasPaidSubscription) {
-        const signupIp = request.headers.get("CF-Connecting-IP") || "unknown";
-        // r176: only an HMAC-verified device cookie is a velocity key.
-        // verifiedGuestDevice mints a fresh id when the cookie is absent
-        // or forged (isNew) — keying on that would let a farmer rotate
-        // forged UUIDs to bypass the cap, so unverified devices simply
-        // have no device bucket and IP/email/domain caps carry the load
-        // (an honest first-time user is never blocked for lacking one).
-        const device = await verifiedGuestDevice(request, env).catch(() => null);
-        const verifiedDeviceId = device && !device.isNew ? device.id : "";
-        const normalizedEmail = normalizeEmailForVelocity(user.email);
-        const domainCap = signupDomainVelocityCap(emailDomain(user.email));
-        // Sequential, short-circuiting: a blocked source does not burn
-        // the later buckets, and the global ceiling is claimed last so
-        // only grants that passed every per-source cap count against it.
-        const velocityChecks = [
-          ["signup_velocity_ip", signupIp, SIGNUP_VELOCITY.perIpLimit],
-          ...(verifiedDeviceId
-            ? [["signup_velocity_device", verifiedDeviceId, SIGNUP_VELOCITY.perDeviceLimit]] : []),
-          ...(normalizedEmail
-            ? [["signup_velocity_email", normalizedEmail, SIGNUP_VELOCITY.perNormalizedEmailLimit]] : []),
-          ...(domainCap !== null && emailDomain(user.email)
-            ? [["signup_velocity_domain", emailDomain(user.email), domainCap]] : [])
-        ];
-        for (const [bucket, key, limit] of velocityChecks) {
-          if (!await allowEdgeRateLimit(env, bucket, key,
-            SIGNUP_VELOCITY.windowMs, limit, guestRequests)) {
-            scheduleOperatorAlert(ctx, env, {
-              category: "signup_velocity_limit",
-              summary: "Signup velocity cap reached for a source; welcome provisioning paused for that source."
-            });
-            return json({
-              error: "Too many new accounts from this connection today. Please try again tomorrow or contact support@jevexaai.com.",
-              code: "signup_velocity_limit"
-            }, 429);
-          }
-        }
-        // Global daily welcome ceiling: aggregate brake behind every
-        // per-source cap (distributed farming bound).
-        const welcomeCap = globalCeilingConfig(env).welcomeDailyCap;
-        if (!await allowEdgeRateLimit(env, "global_welcome_daily", "all",
-          86400000, welcomeCap, guestRequests)) {
-          scheduleOperatorAlert(ctx, env, {
-            category: "global_welcome_ceiling",
-            summary: `Global daily welcome-grant ceiling (${welcomeCap}) reached; new welcome grants paused.`
-          });
-          return json({
-            error: "New-account welcome credits have reached today's capacity. Please try again tomorrow or contact support@jevexaai.com.",
-            code: "welcome_daily_capacity"
-          }, 429);
-        }
-      }
-    }
+    welcomePending = !hasTransactions;
   }
-
-  try {
-    // ME-01: Prefer atomic RPC so wallet + welcome ledger commit together.
-    try {
-      const atomicRes = await callCreditRpc(cfg, "jevexa_provision_welcome_wallet", { p_user_id: user.id });
-      if (atomicRes.ok) {
-        const atomicData = await readJsonResponse(atomicRes);
-        if (atomicData?.ok === true && Number.isFinite(Number(atomicData.balance))) {
-          if (atomicData.provisioned === true) {
-            // Server-recorded signup completion (audit 15): only the
-            // Worker, having verified first provisioning, records it.
-            void recordServerTelemetryEvent(env, "signup_completed",
-              { plan: "free", outcome: "success", path: "/signup" },
-              { config: getSupabaseConfig, rpc: callCreditRpc });
-          }
-          return json({
-            ok: true,
-            provisioned: Boolean(atomicData.provisioned),
-            balance: Number(atomicData.balance),
-            monthly_allowance: Number.isFinite(Number(atomicData.monthly_allowance)) ? Number(atomicData.monthly_allowance) : 0,
-            plan: typeof atomicData.plan === "string" && atomicData.plan.trim() ? atomicData.plan.trim().toLowerCase() : "free"
-          });
-        }
-      }
-    } catch { /* Fall back to pre-migration REST check/provision path */ }
-
-    const existingRes = await sbRequest(
-      cfg,
-      `/rest/v1/user_credits?select=balance,monthly_allowance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-    );
-    const existingRows = await readJsonResponse(existingRes);
-    if (existingRes.ok && Array.isArray(existingRows) && existingRows.length > 0) {
-      const row = existingRows[0];
-      // Welcome edge (pre-migration fallback): wallet row exists but the
-      // 100-credit grant never landed. Grant once only when balance is 0,
-      // plan is free, and no credit transaction exists at all.
-      if (Number(row.balance) <= 0 && String(row.plan || "free").toLowerCase() === "free") {
-        const anyTxRes = await sbRequest(cfg, `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
-        const anyTxRows = await readJsonResponse(anyTxRes);
-        if (anyTxRes.ok && Array.isArray(anyTxRows) && anyTxRows.length === 0) {
-          const grantRes = await sbRequest(cfg, `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=lte.0&plan=eq.free`, {
-            method: "PATCH",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({ balance: 100, updated_at: new Date().toISOString() })
-          });
-          const grantRows = await readJsonResponse(grantRes);
-          if (grantRes.ok && Array.isArray(grantRows) && grantRows.length > 0) {
-            await sbRequest(cfg, "/rest/v1/credit_transactions", {
-              method: "POST",
-              body: JSON.stringify([{ user_id: user.id, amount: 100, description: "Welcome credits", type: "welcome", reference: `signup:${user.id}` }])
-            });
-            return json({ ok: true, provisioned: true, balance: 100, monthly_allowance: 0, plan: "free" });
-          }
-        }
-      }
-      return json({
-        ok: true,
-        provisioned: false,
-        balance: Number.isFinite(Number(row.balance)) ? Number(row.balance) : 0,
-        monthly_allowance: Number.isFinite(Number(row.monthly_allowance)) ? Number(row.monthly_allowance) : 0,
-        plan: typeof row.plan === "string" && row.plan.trim() ? row.plan.trim().toLowerCase() : "free"
-      });
-    }
-
-    if (!existingRes.ok || !Array.isArray(existingRows)) return json({ error: "Could not verify your credit wallet." }, 503);
-
-    // Provision default 100 welcome credits idempotently when DB trigger hasn't created the row yet
-    const insertRes = await sbRequest(cfg, "/rest/v1/user_credits?on_conflict=user_id", {
-      method: "POST",
-      headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
-      body: JSON.stringify([{
-        user_id: user.id,
-        balance: 100,
-        monthly_allowance: 0,
-        plan: "free",
-        updated_at: new Date().toISOString()
-      }])
-    });
-    const insertedRows = await readJsonResponse(insertRes);
-
-    // Re-read authoritative row in case a concurrent insert or DB trigger won the race
-    const verifyRes = await sbRequest(
-      cfg,
-      `/rest/v1/user_credits?select=balance,monthly_allowance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-    );
-    const verifyRows = await readJsonResponse(verifyRes);
-    const finalRow = (verifyRes.ok && Array.isArray(verifyRows) && verifyRows[0])
-      ? verifyRows[0]
-      : (insertRes.ok && Array.isArray(insertedRows) && insertedRows[0] ? insertedRows[0] : null);
-
-    if (!finalRow) {
-      return json({ error: "Could not initialize your credit wallet. Please try again shortly." }, 503);
-    }
-
-    const createdNow = insertRes.ok && Array.isArray(insertedRows) && insertedRows.length > 0;
-    if (createdNow) {
-      const ref = `signup:${user.id}`;
-      const ledgerCheck = await sbRequest(
-        cfg,
-        `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&reference=eq.${encodeURIComponent(ref)}&limit=1`
-      );
-      const ledgerRows = await readJsonResponse(ledgerCheck);
-      if (ledgerCheck.ok && (!Array.isArray(ledgerRows) || ledgerRows.length === 0)) {
-        const ledgerWrite = await sbRequest(cfg, "/rest/v1/credit_transactions", {
-          method: "POST",
-          body: JSON.stringify([{
-            user_id: user.id,
-            amount: 100,
-            description: "Welcome credits",
-            type: "welcome",
-            reference: ref
-          }])
-        });
-        if (!ledgerWrite.ok) {
-          console.error(JSON.stringify({ type: "welcome_ledger_write_failed", status: ledgerWrite.status, userId: user.id }));
-          return json({ error: "Account wallet initialized pending ledger sync. Please retry shortly." }, 503);
-        }
-      }
-    }
-
-    // Best-effort profile row initialization if profiles table is present
-    try {
-      const fullName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || "JEVEXA User").slice(0, 120);
-      await sbRequest(cfg, "/rest/v1/profiles?on_conflict=id", {
-        method: "POST",
-        headers: { Prefer: "resolution=ignore-duplicates" },
-        body: JSON.stringify([{
-          id: user.id,
-          email: user.email || null,
-          full_name: fullName,
-          plan: typeof finalRow.plan === "string" ? finalRow.plan : "free",
-          credits: Number.isFinite(Number(finalRow.balance)) ? Math.floor(Number(finalRow.balance)) : 100
-        }])
-      });
-    } catch (_) {}
-
+  if (!welcomePending) {
     return json({
       ok: true,
-      provisioned: createdNow,
-      balance: Number.isFinite(Number(finalRow.balance)) ? Number(finalRow.balance) : 100,
-      monthly_allowance: Number.isFinite(Number(finalRow.monthly_allowance)) ? Number(finalRow.monthly_allowance) : 0,
-      plan: typeof finalRow.plan === "string" && finalRow.plan.trim() ? finalRow.plan.trim().toLowerCase() : "free"
+      provisioned: false,
+      balance: Number.isFinite(Number(walletRow.balance)) ? Number(walletRow.balance) : 0,
+      monthly_allowance: Number.isFinite(Number(walletRow.monthly_allowance)) ? Number(walletRow.monthly_allowance) : 0,
+      plan: typeof walletRow.plan === "string" && walletRow.plan.trim() ? walletRow.plan.trim().toLowerCase() : "free"
     });
-  } catch (err) {
-    console.error("Auth bootstrap error:", err?.message || err);
-    return json({ error: "Could not sync account wallet. Please try again." }, 503);
   }
+
+  // A paid account (e.g. guest checkout) is never welcome-gated: the
+  // disposable/velocity guard is skipped for it. The claim RPC below is
+  // still safe for a paid account (it cancels any queued row and reports
+  // the real wallet without granting on top of a paid plan).
+  let hasPaidSubscription = false;
+  try {
+    const subRes = await sbRequest(cfg,
+      `/rest/v1/polar_subscriptions?select=subscription_id&user_id=eq.${encodeURIComponent(user.id)}&revoked=eq.false&paid_end=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
+    const subRows = await readJsonResponse(subRes);
+    hasPaidSubscription = subRes.ok && Array.isArray(subRows) && subRows.length > 0;
+  } catch { hasPaidSubscription = false; }
+  if (!hasPaidSubscription && isDisposableEmail(user.email)) {
+    console.info(JSON.stringify({ type: "signup_disposable_blocked", at: new Date().toISOString() }));
+    return json({
+      error: "Please sign up with a permanent email address. Disposable email addresses cannot receive welcome credits.",
+      code: "disposable_email_not_allowed"
+    }, 403);
+  }
+  if (!hasPaidSubscription) {
+    const signupIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    // r176: only an HMAC-verified device cookie is a velocity key.
+    // verifiedGuestDevice mints a fresh id when the cookie is absent
+    // or forged (isNew) — keying on that would let a farmer rotate
+    // forged UUIDs to bypass the cap, so unverified devices simply
+    // have no device bucket and IP/email/domain caps carry the load
+    // (an honest first-time user is never blocked for lacking one).
+    const device = await verifiedGuestDevice(request, env).catch(() => null);
+    const verifiedDeviceId = device && !device.isNew ? device.id : "";
+    const normalizedEmail = normalizeEmailForVelocity(user.email);
+    const domainCap = signupDomainVelocityCap(emailDomain(user.email));
+    // Sequential, short-circuiting: a blocked source does not burn
+    // the later buckets. r179: there is NO edge global-welcome ceiling
+    // any more — the authoritative daily counter lives inside the
+    // claim-or-queue RPC (migration #51), so a grant can never bypass
+    // the counter and a capped-out signup queues (200 pending) instead
+    // of being rejected.
+    const velocityChecks = [
+      ["signup_velocity_ip", signupIp, SIGNUP_VELOCITY.perIpLimit],
+      ...(verifiedDeviceId
+        ? [["signup_velocity_device", verifiedDeviceId, SIGNUP_VELOCITY.perDeviceLimit]] : []),
+      ...(normalizedEmail
+        ? [["signup_velocity_email", normalizedEmail, SIGNUP_VELOCITY.perNormalizedEmailLimit]] : []),
+      ...(domainCap !== null && emailDomain(user.email)
+        ? [["signup_velocity_domain", emailDomain(user.email), domainCap]] : [])
+    ];
+    for (const [bucket, key, limit] of velocityChecks) {
+      if (!await allowEdgeRateLimit(env, bucket, key,
+        SIGNUP_VELOCITY.windowMs, limit, guestRequests)) {
+        scheduleOperatorAlert(ctx, env, {
+          category: "signup_velocity_limit",
+          summary: "Signup velocity cap reached for a source; welcome provisioning paused for that source."
+        });
+        return json({
+          error: "Too many new accounts from this connection today. Please try again tomorrow or contact support@jevexaai.com.",
+          code: "signup_velocity_limit"
+        }, 429);
+      }
+    }
+  }
+
+  // r179: claim-or-queue is the ONLY welcome grant path. The old
+  // direct-provision RPC and the REST fallback grant are
+  // gone, so nothing can mint welcome credits around the daily counter.
+  // RPC failure fails closed (503) — never a fallback grant. The cap is
+  // the configured ceiling clamped to the owner hard ceiling of 500.
+  const welcomeCap = Math.min(globalCeilingConfig(env).welcomeDailyCap, 500);
+  let claimRes = null;
+  let claimData = null;
+  try {
+    claimRes = await callCreditRpc(cfg, "jevexa_welcome_claim_or_queue", {
+      p_user_id: user.id,
+      p_cap: welcomeCap,
+      p_guard_domain: emailDomain(user.email) || null
+    });
+    claimData = await readJsonResponse(claimRes);
+  } catch { claimRes = null; claimData = null; }
+  if (!claimRes?.ok || claimData?.ok !== true
+      || !Number.isFinite(Number(claimData.balance))) {
+    console.error(JSON.stringify({
+      type: "welcome_claim_unavailable",
+      status: claimRes?.status ?? null
+    }));
+    return json({
+      error: "Could not set up your welcome credits. Please try again shortly.",
+      code: "welcome_claim_unavailable"
+    }, 503);
+  }
+  const status = typeof claimData.status === "string" && claimData.status
+    ? claimData.status
+    : (claimData.provisioned === true ? "granted" : "already_granted");
+  if (status === "granted" && claimData.provisioned === true) {
+    // Server-recorded signup completion (audit 15): only a grant that
+    // actually landed records it — a queued (pending) signup does not.
+    void recordServerTelemetryEvent(env, "signup_completed",
+      { plan: "free", outcome: "success", path: "/signup" },
+      { config: getSupabaseConfig, rpc: callCreditRpc });
+  }
+  const resetAt = claimData.reset_at ?? null;
+  return json({
+    ok: true,
+    status,
+    provisioned: Boolean(claimData.provisioned),
+    balance: Number(claimData.balance),
+    monthly_allowance: Number.isFinite(Number(claimData.monthly_allowance)) ? Number(claimData.monthly_allowance) : 0,
+    plan: typeof claimData.plan === "string" && claimData.plan.trim() ? claimData.plan.trim().toLowerCase() : "free",
+    credits: 100,
+    reason: claimData.reason ?? null,
+    reset_at: resetAt,
+    eligible_after: claimData.eligible_after ?? null,
+    queued_at: claimData.queued_at ?? null,
+    position: claimData.position ?? null,
+    granted_today: claimData.granted_today ?? null,
+    cap: Number.isFinite(Number(claimData.cap)) ? Number(claimData.cap) : welcomeCap,
+    ...(status === "pending" ? { message_key: "welcome_credits_pending" } : {}),
+    welcome: { status, credits: 100, reset_at: resetAt }
+  });
 }
 
 // A browser must never receive an elevated key, even if its binding was swapped.
@@ -20808,7 +21199,8 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
       "sha256-tksDLoxnYvvfJszM2xijrk/rxcMzllgNuu3M+UJP16w=", // r175 admin/contact/pricing inline blocks (matches _headers)
     "sha256-Fn0cVbjwfNSCw0dmR7me+1Ylrk0AKf2PAzk2HwDxeCE=",
-    "sha256-Jfw90NwBkkiZGCKrQLJd0+2tx3TwYm2jwmkq+4vKSqs="
+    "sha256-Jfw90NwBkkiZGCKrQLJd0+2tx3TwYm2jwmkq+4vKSqs=", // r175 inline block (matches _headers)
+    "sha256-ZS1IFHqnAu/qoFkDI3lIYnJ0Pa1fsPKGnfR54dkDpIs=" // r179 admin.html inline regional-mirror script (matches _headers)
 ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -20827,7 +21219,8 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-WCYJ3SuqFtYh5RfiroITY9p69hlkks3WsqoCaNNwISc=", // pricing.html inline style r141 (matches _headers)
     "sha256-2/vhovrv+NhQJMZOtOD4Hdj7MOxxkNtHy4oPxllUgmk=", // inline critical CSS r147, preloader rules removed (matches _headers)
     "sha256-h05+85e87BXoHgvIgtQdjaVlnWuVHikMlxmO0K6vr2c=", // worker tool-shell style r147 (matches _headers)
-    "sha256-0Dkxfs87fbeUgPUsNf2hD7cj/oUL1tXfThXEsf2+5ak=" // offline.html inline style r175 (matches _headers)
+    "sha256-0Dkxfs87fbeUgPUsNf2hD7cj/oUL1tXfThXEsf2+5ak=", // offline.html inline style r175 (matches _headers)
+    "sha256-D61Hg8iL9JIch2Wn+mhp2ycIXsuPJ1PxV/6zupUgidM=" // r179 index.html notification-bell inline style (matches _headers)
   ].map(h => `'${h}'`));
 
 const cspReportRequests = new Map();
@@ -21734,10 +22127,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r177-20270102" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r177-20270102">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r177-20270102" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r177-20270102" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r179-20270102" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r179-20270102">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r179-20270102" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r179-20270102" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21761,7 +22154,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r177-20270102"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r179-20270102"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -21894,6 +22287,56 @@ export default {
       const sweepBody = await sweepRes.json().catch(() => null);
       if (!sweepRes.ok || sweepBody?.ok === false) {
         throw new Error(`Credit reservation sweep failed (HTTP ${sweepRes.status})`);
+      }
+    });
+
+    // r179 welcome-credit queue allocation (migration #51). Runs every
+    // minute so allocation lands soon after the UTC reset; the RPC is
+    // idempotent (eligible_after gate + unique ledger reference), so an
+    // empty/not-yet-due queue is a cheap no-op. A full batch
+    // (processed == limit) repeats at most 4 more times. Counts only in
+    // the log — never user ids or emails. Before migration #51 lands
+    // the RPC is absent: log a skip instead of failing every minute.
+    await runTask("welcome_queue_process", async () => {
+      const totals = {
+        batches: 0, processed: 0, allocated: 0, rejected: 0,
+        cancelled: 0, skipped_unconfirmed: 0, carry_over: 0,
+        remaining_pending: 0, granted_today: 0
+      };
+      for (let batch = 0; batch < 5; batch++) {
+        const res = await callCreditRpc(cfg, "jevexa_welcome_queue_process",
+          { p_limit: 500, p_cap: 500 });
+        const data = await readJsonResponse(res);
+        if (!res.ok && isMissingRpcResponse(res.status, data)) {
+          console.log(JSON.stringify({
+            type: "welcome_queue_process", ok: null,
+            skipped: true, reason: "rpc_not_ready"
+          }));
+          return;
+        }
+        if (!res.ok || data?.ok !== true) {
+          throw new Error(`Welcome queue process failed (HTTP ${res.status})`);
+        }
+        totals.batches += 1;
+        for (const key of ["processed", "allocated", "rejected", "cancelled",
+          "skipped_unconfirmed", "carry_over"]) {
+          totals[key] += Number.isFinite(Number(data[key])) ? Number(data[key]) : 0;
+        }
+        totals.remaining_pending = Number.isFinite(Number(data.remaining_pending))
+          ? Number(data.remaining_pending) : 0;
+        totals.granted_today = Number.isFinite(Number(data.granted_today))
+          ? Number(data.granted_today) : 0;
+        if (Number(data.processed) !== 500) break;
+      }
+      console.log(JSON.stringify({ type: "welcome_queue_process", ok: true, ...totals }));
+      // Rejected = guard-domain changed between queue and allocation;
+      // a spike means farming pressure or a guard bug, either way the
+      // operator should look. Alert is deduped per UTC day per category.
+      if (totals.rejected >= 10) {
+        await notifyOperatorAlert(env, {
+          category: "welcome_queue_rejected_spike",
+          summary: `Welcome queue rejected ${totals.rejected} accounts in one cron run; check guard-domain rejections.`
+        });
       }
     });
 
@@ -22155,6 +22598,10 @@ export default {
         "/api/telemetry/event": POST_ONLY,
         "/api/notifications/email-status": GET_HEAD,
         "/api/notifications/test-email": POST_ONLY,
+        "/api/welcome-status": GET_HEAD,
+        "/api/welcome-notification/ack": POST_ONLY,
+        "/api/notifications": GET_HEAD,
+        "/api/notifications/read": POST_ONLY,
         "/api/account/delete": POST_ONLY,
         "/api/auth/logout": POST_ONLY,
         "/api/admin/refund-eligibility": GET_HEAD
@@ -22526,6 +22973,22 @@ export default {
 
     if (url.pathname === "/api/notifications/test-email") {
       return handleEmailNotificationTest(request, env);
+    }
+
+    if (url.pathname === "/api/welcome-status") {
+      return handleWelcomeStatus(request, env);
+    }
+
+    if (url.pathname === "/api/welcome-notification/ack") {
+      return handleWelcomeNotificationAck(request, env);
+    }
+
+    if (url.pathname === "/api/notifications") {
+      return handleNotificationsList(request, env);
+    }
+
+    if (url.pathname === "/api/notifications/read") {
+      return handleNotificationRead(request, env);
     }
 
     if (url.pathname === "/api/auth/turnstile") {

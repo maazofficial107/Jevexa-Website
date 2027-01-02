@@ -57,10 +57,20 @@
         return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
     }
     const MUTED = 'color:#94a3b8;color:light-dark(#475569,#94a3b8)';
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
     const fmtCredits = n => {
         const v = Number(n);
         if (!Number.isFinite(v)) return '—';
-        return (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+        return regionalNumber(Math.round(v * 100) / 100, { maximumFractionDigits: 2 });
     };
 
     /* ------------------------------------------------ step catalog */
@@ -572,7 +582,7 @@
         const next = nextCronRun(cron, tz);
         const paused = ui.scheduleToggleBtn?.getAttribute('aria-pressed') === 'true';
         ui.schedulePreview.textContent = next
-            ? `Cron: ${cron} (${tz}). Next run preview: ${next.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} your time${paused ? ' — currently paused, will not run until resumed' : ''}.`
+            ? `Cron: ${cron} (${tz}). Next run preview: ${regionalDateTime(next, { dateStyle: 'medium', timeStyle: 'short' })} your time${paused ? ' — currently paused, will not run until resumed' : ''}.`
             : `Cron "${cron}" is not a valid 5-field expression (minute hour day month weekday), or has no run in the next 40 days.`;
         if (ui.triggerState) {
             ui.triggerState.textContent = state.scheduleMode === 'server'
@@ -950,7 +960,7 @@
         ui.libraryList.innerHTML = items.map(w => `
             <li style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px solid rgba(148,163,184,.3);border-radius:10px;">
                 <strong style="font-size:13px;flex:1 1 160px;min-width:0;">${escapeHtml(w.name)}${String(w.id) === String(state.currentId) ? ' <span style="font-size:11px;'+MUTED+'">(open)</span>' : ''}</strong>
-                <span style="${MUTED};font-size:12px;">${w.steps.length} step${w.steps.length === 1 ? '' : 's'} · ${escapeHtml(w.trigger?.type || 'manual')}${w.updatedAt ? ' · ' + escapeHtml(new Date(w.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : ''}</span>
+                <span style="${MUTED};font-size:12px;">${w.steps.length} step${w.steps.length === 1 ? '' : 's'} · ${escapeHtml(w.trigger?.type || 'manual')}${w.updatedAt ? ' · ' + escapeHtml(regionalDateTime(w.updatedAt, { dateStyle: 'medium', timeStyle: 'short' })) : ''}</span>
                 <button type="button" class="btn btn-outline btn-xs" data-wf-lib-open="${escapeHtml(w.id)}">Open</button>
                 <button type="button" class="btn btn-outline btn-xs" data-wf-lib-duplicate="${escapeHtml(w.id)}">Duplicate</button>
                 <button type="button" class="btn btn-outline btn-xs" data-wf-lib-delete="${escapeHtml(w.id)}" aria-label="Delete ${escapeHtml(w.name)}">Delete</button>
@@ -1292,7 +1302,7 @@
         historyTableBody.innerHTML = state.runs.map(run => {
             const when = new Date(run.timestamp);
             const whenText = Number.isNaN(when.getTime()) ? String(run.timestamp || '')
-                : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+                : regionalDateTime(when, { dateStyle: 'medium', timeStyle: 'short' });
             return `<tr>
                 <td><strong style="font-size:12.5px;">${escapeHtml(run.name)}</strong>${run.error ? `<div style="font-size:11.5px;${MUTED}">${escapeHtml(run.error)}</div>` : ''}</td>
                 <td><span style="font-size:12px;">${Number(run.stepsCount) || 0} steps</span></td>
@@ -1321,7 +1331,7 @@
                 <pre style="white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin:6px 0 0;padding:10px;border-radius:10px;border:1px solid rgba(148,163,184,.35);">${escapeHtml(s.output || '(no output)')}</pre>
             </div>`).join('') || `<p style="${MUTED}">No per-step outputs were recorded for this run.</p>`;
         openWorkflowDialog(`${run.name} — step outputs`, `
-            <p style="font-size:12.5px;${MUTED}">${escapeHtml(new Date(run.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))} · ${escapeHtml(run.status)}${run.creditsUsed !== null && run.creditsUsed !== undefined ? ` · ${fmtCredits(run.creditsUsed)} credits used` : ''}</p>${body}`);
+            <p style="font-size:12.5px;${MUTED}">${escapeHtml(regionalDateTime(run.timestamp, { dateStyle: 'medium', timeStyle: 'short' }))} · ${escapeHtml(run.status)}${run.creditsUsed !== null && run.creditsUsed !== undefined ? ` · ${fmtCredits(run.creditsUsed)} credits used` : ''}</p>${body}`);
     }
     async function loadServerRuns(session) {
         try {
@@ -1643,8 +1653,8 @@
                 script.onerror = () => { script.remove(); reject(new Error(src)); };
                 document.head.appendChild(script);
             });
-            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r177-20270102')
-                .catch(() => loadScript('/webhooks.js?v=r177-20270102'))
+            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r179-20270102')
+                .catch(() => loadScript('/webhooks.js?v=r179-20270102'))
                 .catch(() => {
                     webhooksLoadPromise = null;
                     delete mount.dataset.whLoading;

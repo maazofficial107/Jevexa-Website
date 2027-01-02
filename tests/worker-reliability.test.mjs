@@ -18,7 +18,7 @@ const userId = "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1";
 const baseEnv = {
   GEMINI_API_KEY: "gemini-test",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-test",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };

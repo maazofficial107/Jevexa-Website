@@ -52,7 +52,9 @@ import { handleWebhooks, processDueDeliveries, webhooksEnabled, emitEvent, valid
 import { supportDeterministicReply, guardSupportReply, SUPPORT_TRUTH_PROMPT } from "./support-knowledge.mjs";
 import {
   isDisposableEmail, SIGNUP_VELOCITY, globalCeilingConfig,
-  moderateText, MODERATION_BLOCK_MESSAGE, refundEligibility,
+  normalizeEmailForVelocity, signupDomainVelocityCap, emailDomain,
+  moderateText, MODERATION_BLOCK_MESSAGE, SELF_HARM_SAFE_INSTRUCTION,
+  recentAuthOk, refundEligibility,
   reserveSafetyFactor, engineRoutingMetadata,
   validateDeletionConfirm, ACCOUNT_DELETION_SLA_DAYS,
   contactOutcome, sessionCookieHeader, clearSessionCookieHeader,
@@ -813,7 +815,12 @@ function buildChatSystemPrompt(tier = "lite", thinkingLevel = "instant", options
     ultra: "ENGINE PROFILE (Jevexa Expert 8.0x): Strongest expert-level reasoning, precision, strategic synthesis, and end-to-end execution clarity."
   }[tier] || "ENGINE PROFILE (Jevexa Fast 1.0x): Fast, clear, practical assistance.";
 
-  let prompt = `${SYSTEM_PROMPT}
+  // r176: supportive safe-completion when the latest message flags
+  // self-harm (moderation never blocks it; see moderateText).
+  const selfHarmInstruction = moderateText(options?.latestMessage || "").selfHarmFlag
+    ? `\n\nSAFETY — SELF-HARM: ${SELF_HARM_SAFE_INSTRUCTION}`
+    : "";
+  let prompt = `${SYSTEM_PROMPT}${selfHarmInstruction}
 
 ACTIVE JEVEXA MODEL IDENTITY:
 - You are currently operating as **${activeModel}** (Tier: ${activeModel}, Selected Thinking Effort: ${thinkingProfile.label}).
@@ -1321,7 +1328,19 @@ function validatePdfSafety(base64Data, { maxPages = 400 } = {}) {
   } catch {
     return { valid: false, error: "Invalid PDF file encoding." };
   }
-  // Page count safety check: cap at 50 pages to prevent context overflow or timeout
+  // r176: active-content markers reject outright. A PDF that carries
+  // JavaScript, an auto-run OpenAction, a Launch action or embedded
+  // files is never needed for chat document analysis, and forwarding it
+  // to a provider/parser is exactly the surface those features attack.
+  // Marker scan is on the raw bytes (uncompressed dictionaries); a
+  // compressed object stream can hide markers, so this is a brake, not
+  // a proof of safety — the provider remains the final authority.
+  if (/\/(?:JavaScript|OpenAction|Launch|EmbeddedFile)\b/.test(binary)) {
+    return { valid: false, error: "PDF contains active content (scripts, auto-actions or embedded files) and cannot be processed." };
+  }
+  // Page count safety check: maxPages is the caller's plan cap (Lite/
+  // Pro 25, Max 60, Ultra 400); the 400 default is the hard ceiling for
+  // callers that do not pass a plan cap.
   const pageMatches = binary.match(/\/Type\s*\/Page\b/g);
   if (pageMatches && pageMatches.length > maxPages) {
     return { valid: false, error: `PDF exceeds maximum allowed page count (${maxPages} pages).` };
@@ -2144,8 +2163,11 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
     // future-dated one when Cloudflare reports it.
     const allowedAction = result.action === action;
     const challengeTs = Date.parse(result.challenge_ts || "");
-    const freshChallenge = !Number.isFinite(challengeTs)
-      || (Date.now() - challengeTs <= 5 * 60_000 && challengeTs - Date.now() <= 60_000);
+    // r176: a missing/unparseable challenge_ts rejects. Cloudflare always
+    // reports it on success; accepting its absence let a replayed or
+    // fabricated success payload skip the freshness check entirely.
+    const freshChallenge = Number.isFinite(challengeTs)
+      && Date.now() - challengeTs <= 5 * 60_000 && challengeTs - Date.now() <= 60_000;
     if (!hostVariants.has(actualHost) || !allowedAction || !freshChallenge) {
       logTurnstileFailure(action, [
         "invalid-context",
@@ -2256,12 +2278,17 @@ async function reserveServiceCredits({
   serviceKey,
   fallbackServiceKey = "ai_chat",
   estimatedTokens,
-  serviceName = "AI Service"
+  serviceName = "AI Service",
+  // r176: streamed output is delivered before settle, so a streaming
+  // caller must get the larger stream reserve factor (C-11). Current
+  // service callers (OCR/social/analytics/workflow) are non-streaming
+  // and keep the default; chat threads stream in its own reserve path.
+  stream = false
 }) {
   let reservationResponse;
   let reservation;
   let primaryAmbiguous = false;
-  const holdTokens = reserveTokenHold(estimatedTokens);
+  const holdTokens = reserveTokenHold(estimatedTokens, { stream: stream === true });
   try {
     reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
       p_user_id: user.id,
@@ -7125,7 +7152,7 @@ async function handleChat(request, env, ctx) {
     const searchCap = globalCeilingConfig(env).searchDailyQueryCap;
     for (let q = 0; q < Math.max(1, searchReserve.reservedQueries); q++) {
       if (!await allowEdgeRateLimit(env, "global_search_daily", "all", 86400000, searchCap, guestRequests)) {
-        void notifyOperatorAlert(env, {
+        scheduleOperatorAlert(ctx, env, {
           category: "global_search_ceiling",
           summary: `Global daily web-search ceiling (${searchCap} queries) reached; search paused.`
         });
@@ -8900,7 +8927,17 @@ async function authenticateBeforeBody(request, env, signInError, configError = "
 // safety-block rate; the user sees one generic message.
 function moderationBlockResponse(text, surface) {
   const verdict = moderateText(text);
-  if (verdict.allowed) return null;
+  if (verdict.allowed) {
+    // r176: self-harm is never blocked; flag it (structured log, no user
+    // text) and let the chat system prompt carry the supportive
+    // safe-completion instruction (buildChatSystemPrompt).
+    if (verdict.selfHarmFlag) {
+      console.info(JSON.stringify({
+        type: "self_harm_flag", surface, at: new Date().toISOString()
+      }));
+    }
+    return null;
+  }
   console.info(JSON.stringify({
     type: "moderation_block", surface, category: verdict.category,
     at: new Date().toISOString()
@@ -9314,7 +9351,7 @@ const GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS = 1350;
 
 // CB-M5 (r150): guest allowance is per-device + per-IP, not IP-only.
 // A signed HttpOnly device cookie (random id, HMAC with the Turnstile
-// secret, Path=/api/guest, 24h) gives shared-NAT users their own
+// secret, Path=/api, 24h) gives shared-NAT users their own
 // 3-try allowance, while the atomic v2 claim also caps each IP at
 // GUEST_IP_DAILY_CAP tries/tool/24h so cookie clearing / IP rotation
 // stays bounded. No fingerprinting or tracking: the id is only an
@@ -9376,14 +9413,18 @@ async function withGuestDeviceCookie(request, env, handler) {
   const response = await handler(new Request(request, { headers }));
   if (response.status < 200 || response.status >= 300) return response;
   const outHeaders = new Headers(response.headers);
+  // r176: Path=/api (was /api/guest) so the same HMAC-verified device
+  // identity also reaches /api/auth/bootstrap, where it is a signup
+  // velocity key. With the old path the bootstrap never saw the cookie
+  // and the device velocity cap was dead code.
   outHeaders.append("Set-Cookie",
-    `${GUEST_DEVICE_COOKIE}=${device.cookieValue}; Path=/api/guest; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`);
+    `${GUEST_DEVICE_COOKIE}=${device.cookieValue}; Path=/api; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`);
   return new Response(response.body, {
     status: response.status, statusText: response.statusText, headers: outHeaders
   });
 }
 
-async function guestAllowance(request, env, tool, token, { skipTurnstile = false } = {}) {
+async function guestAllowance(request, env, tool, token, { skipTurnstile = false, ctx = null } = {}) {
   const ip = request.headers.get("CF-Connecting-IP");
   if (tool !== "status" && !skipTurnstile) {
     const check = await verifyTurnstileGraceful(request, env, token, tool === "content" ? "content" : "chat");
@@ -9414,7 +9455,7 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
   if (tool === "chat" || tool === "content") {
     const cap = globalCeilingConfig(env).guestDailyTryCap;
     if (!await allowEdgeRateLimit(env, "global_guest_daily", "all", 86400000, cap, guestRequests)) {
-      void notifyOperatorAlert(env, {
+      scheduleOperatorAlert(ctx, env, {
         category: "global_guest_ceiling",
         summary: `Global daily guest ceiling (${cap} tries) reached; guest tries paused.`
       });
@@ -9701,7 +9742,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       if (greetingReply) {
         claimedTryState = preStatus;
       } else {
-        claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+        claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true, ctx });
         tryClaimed = !claimedTryState.error && !claimedTryState.denied;
       }
       if (claimedTryState.error) {
@@ -9967,7 +10008,7 @@ async function handleGuestChat(request, env, ctx) {
   // still applies); anything else claims atomically as before.
   const claimedTryState = greetingReply
     ? await guestAllowance(request, env, "status")
-    : await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+    : await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true, ctx });
   const tryClaimed = !greetingReply && !claimedTryState.error && !claimedTryState.denied;
   if (claimedTryState.error) return claimedTryState.error;
   if (claimedTryState.denied
@@ -10188,7 +10229,7 @@ async function handleGuestContent(request, env, ctx) {
   // inference so parallel requests cannot bypass the 3-try limit.
   const turnstileErr = await verifyGuestTurnstile(request, env, "content", body.turnstileToken);
   if (turnstileErr) return turnstileErr;
-  const claimedTryState = await guestAllowance(request, env, "content", body.turnstileToken, { skipTurnstile: true });
+  const claimedTryState = await guestAllowance(request, env, "content", body.turnstileToken, { skipTurnstile: true, ctx });
   if (claimedTryState.error) return claimedTryState.error;
   if (claimedTryState.denied) {
     return json({
@@ -17542,7 +17583,7 @@ async function handleNewsletterUnsubscribe(request, env) {
   return page("Unsubscribed", "You have been removed from JEVEXA product updates. Sorry to see you go.");
 }
 
-async function handleContact(request, env) {
+async function handleContact(request, env, ctx = null) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -17660,7 +17701,7 @@ async function handleContact(request, env) {
       type: "contact_unnotified", persisted, notified,
       alert: "check_admin_contacts", at: new Date().toISOString()
     }));
-    void notifyOperatorAlert(env, {
+    scheduleOperatorAlert(ctx, env, {
       category: "contact_unnotified",
       summary: "Contact inquiry saved but owner notification email failed; check admin Contacts."
     });
@@ -17938,8 +17979,9 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "credit_release", "credit_release_ip",
   // F-01/B-10/C-13/B-03: global spend ceilings, signup velocity and
   // account deletion fail closed when the distributed limiter errors.
-  "global_guest_daily", "global_search_daily",
-  "signup_velocity_ip", "signup_velocity_device", "account_delete"
+  "global_guest_daily", "global_search_daily", "global_welcome_daily",
+  "signup_velocity_ip", "signup_velocity_device",
+  "signup_velocity_email", "signup_velocity_domain", "account_delete"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -18096,6 +18138,18 @@ async function notifyOperatorAlert(env, { category, summary } = {}) {
   } catch {
     return { sent: false, configured: true };
   }
+}
+
+// r176: deliver operator alerts via ctx.waitUntil wherever the handler
+// has a ctx, so the alert POST is not dropped when the response returns
+// (a bare `void` promise can be cancelled with the request). Without a
+// ctx this stays best-effort fire-and-forget, which is still logged
+// synchronously inside notifyOperatorAlert.
+function scheduleOperatorAlert(ctx, env, payload) {
+  const task = notifyOperatorAlert(env, payload);
+  if (ctx?.waitUntil) ctx.waitUntil(task);
+  else void task;
+  return task;
 }
 
 async function allowNewsletterRequest(request, env) {
@@ -18530,7 +18584,7 @@ async function handleAuthTurnstile(request, env) {
   return json({ ok: true, skipped: Boolean(check.skipped) });
 }
 
-async function handleAuthBootstrap(request, env) {
+async function handleAuthBootstrap(request, env, ctx = null) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -18554,22 +18608,55 @@ async function handleAuthBootstrap(request, env) {
     return json({ error: "Too many account setup requests. Please wait a minute and try again." }, 429);
   }
 
-  // C-13: welcome-credit farming guard. Only FIRST provisioning is
-  // gated: an existing wallet (returning user, paid guest-checkout
-  // account) is never blocked. New accounts on disposable-email domains
-  // or beyond the per-IP/device signup velocity cap do not receive the
-  // 100-credit welcome grant.
+  // C-13 + r176 (confirmed S2): welcome-credit farming guard. The guard
+  // runs whenever the welcome grant is still PENDING — no wallet yet, OR
+  // a balance<=0 free wallet with zero credit transactions (the state
+  // migration #49's trigger leaves at signup, and the exact state the
+  // jevexa_provision_welcome_wallet RPC grants from). The old guard only
+  // ran when no wallet existed, but the production trigger seeded
+  // balance=100 + welcome ledger at signup, so it never ran at all.
+  // A returning/spent user (any transaction exists), a funded wallet, a
+  // non-free plan and a paid subscription are never blocked. Lookup
+  // failures fail closed (503): provisioning must not proceed past a
+  // guard that could not verify whether the grant is pending.
   {
-    let hasWallet = false;
+    let walletRow = null;
     let walletLookupOk = false;
     try {
       const existingRes = await sbRequest(cfg,
         `/rest/v1/user_credits?select=balance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
       const existingRows = await readJsonResponse(existingRes);
       walletLookupOk = existingRes.ok && Array.isArray(existingRows);
-      hasWallet = walletLookupOk && existingRows.length > 0;
+      walletRow = walletLookupOk ? (existingRows[0] || null) : null;
     } catch { walletLookupOk = false; }
-    if (walletLookupOk && !hasWallet) {
+    if (!walletLookupOk) {
+      return json({
+        error: "Could not verify your credit wallet. Please try again shortly.",
+        code: "wallet_lookup_unavailable"
+      }, 503);
+    }
+    let welcomePending = !walletRow;
+    if (walletRow
+      && Number.isFinite(Number(walletRow.balance)) && Number(walletRow.balance) <= 0
+      && String(walletRow.plan || "free").toLowerCase() === "free") {
+      let txLookupOk = false;
+      let hasTransactions = false;
+      try {
+        const txRes = await sbRequest(cfg,
+          `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+        const txRows = await readJsonResponse(txRes);
+        txLookupOk = txRes.ok && Array.isArray(txRows);
+        hasTransactions = txLookupOk && txRows.length > 0;
+      } catch { txLookupOk = false; }
+      if (!txLookupOk) {
+        return json({
+          error: "Could not verify your credit wallet. Please try again shortly.",
+          code: "wallet_lookup_unavailable"
+        }, 503);
+      }
+      welcomePending = !hasTransactions;
+    }
+    if (welcomePending) {
       // A paid account (e.g. guest checkout) is never welcome-gated.
       let hasPaidSubscription = false;
       try {
@@ -18587,19 +18674,53 @@ async function handleAuthBootstrap(request, env) {
       }
       if (!hasPaidSubscription) {
         const signupIp = request.headers.get("CF-Connecting-IP") || "unknown";
-        const deviceId = parseGuestDeviceCookie(request.headers.get("cookie"))?.id || "";
-        const ipOk = await allowEdgeRateLimit(env, "signup_velocity_ip", signupIp,
-          SIGNUP_VELOCITY.windowMs, SIGNUP_VELOCITY.perIpLimit, guestRequests);
-        const deviceOk = !deviceId || await allowEdgeRateLimit(env, "signup_velocity_device", deviceId,
-          SIGNUP_VELOCITY.windowMs, SIGNUP_VELOCITY.perDeviceLimit, guestRequests);
-        if (!ipOk || !deviceOk) {
-          void notifyOperatorAlert(env, {
-            category: "signup_velocity_limit",
-            summary: "Signup velocity cap reached for an IP/device; welcome provisioning paused for that source."
+        // r176: only an HMAC-verified device cookie is a velocity key.
+        // verifiedGuestDevice mints a fresh id when the cookie is absent
+        // or forged (isNew) — keying on that would let a farmer rotate
+        // forged UUIDs to bypass the cap, so unverified devices simply
+        // have no device bucket and IP/email/domain caps carry the load
+        // (an honest first-time user is never blocked for lacking one).
+        const device = await verifiedGuestDevice(request, env).catch(() => null);
+        const verifiedDeviceId = device && !device.isNew ? device.id : "";
+        const normalizedEmail = normalizeEmailForVelocity(user.email);
+        const domainCap = signupDomainVelocityCap(emailDomain(user.email));
+        // Sequential, short-circuiting: a blocked source does not burn
+        // the later buckets, and the global ceiling is claimed last so
+        // only grants that passed every per-source cap count against it.
+        const velocityChecks = [
+          ["signup_velocity_ip", signupIp, SIGNUP_VELOCITY.perIpLimit],
+          ...(verifiedDeviceId
+            ? [["signup_velocity_device", verifiedDeviceId, SIGNUP_VELOCITY.perDeviceLimit]] : []),
+          ...(normalizedEmail
+            ? [["signup_velocity_email", normalizedEmail, SIGNUP_VELOCITY.perNormalizedEmailLimit]] : []),
+          ...(domainCap !== null && emailDomain(user.email)
+            ? [["signup_velocity_domain", emailDomain(user.email), domainCap]] : [])
+        ];
+        for (const [bucket, key, limit] of velocityChecks) {
+          if (!await allowEdgeRateLimit(env, bucket, key,
+            SIGNUP_VELOCITY.windowMs, limit, guestRequests)) {
+            scheduleOperatorAlert(ctx, env, {
+              category: "signup_velocity_limit",
+              summary: "Signup velocity cap reached for a source; welcome provisioning paused for that source."
+            });
+            return json({
+              error: "Too many new accounts from this connection today. Please try again tomorrow or contact support@jevexaai.com.",
+              code: "signup_velocity_limit"
+            }, 429);
+          }
+        }
+        // Global daily welcome ceiling: aggregate brake behind every
+        // per-source cap (distributed farming bound).
+        const welcomeCap = globalCeilingConfig(env).welcomeDailyCap;
+        if (!await allowEdgeRateLimit(env, "global_welcome_daily", "all",
+          86400000, welcomeCap, guestRequests)) {
+          scheduleOperatorAlert(ctx, env, {
+            category: "global_welcome_ceiling",
+            summary: `Global daily welcome-grant ceiling (${welcomeCap}) reached; new welcome grants paused.`
           });
           return json({
-            error: "Too many new accounts from this connection today. Please try again tomorrow or contact support@jevexaai.com.",
-            code: "signup_velocity_limit"
+            error: "New-account welcome credits have reached today's capacity. Please try again tomorrow or contact support@jevexaai.com.",
+            code: "welcome_daily_capacity"
           }, 429);
         }
       }
@@ -18755,11 +18876,21 @@ async function handleAuthBootstrap(request, env) {
 }
 
 // A browser must never receive an elevated key, even if its binding was swapped.
+// r176: only two shapes are public — a sb_publishable_ key, or a legacy
+// anon-role JWT minted for this project. Any other opaque string (a
+// swapped secret, a service key in a new format, a typo) is rejected
+// instead of being shipped to every browser as the "anon" key.
 function isPublicProjectKey(key, host) {
   if (!key || key.startsWith("sb_secret_")) return false;
-  if (!key.startsWith("eyJ")) return true;
+  if (key.startsWith("sb_publishable_")) {
+    return key.length > "sb_publishable_".length;
+  }
+  if (!key.startsWith("eyJ")) return false;
   try {
-    const payload = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const part = key.split(".")[1];
+    if (!part) return false;
+    const payload = part.replace(/-/g, "+").replace(/_/g, "/")
+      .padEnd(Math.ceil(part.length / 4) * 4, "=");
     const claims = JSON.parse(atob(payload));
     return claims.role === "anon" && claims.ref + ".supabase.co" === host;
   } catch {
@@ -18969,7 +19100,8 @@ async function billingStatus(request, env) {
 // /auth/v1/user call before claims are read here, so decoding the
 // payload for aal/amr is safe. Enforcement is env-gated so the owner
 // is never locked out before enrolment:
-//   JEVEXA_ADMIN_REQUIRE_AAL2 unset/"log" -> log-only (default)
+//   JEVEXA_ADMIN_REQUIRE_AAL2 "log"        -> log-only (explicit only;
+//     unset enforces in production since r176, log elsewhere)
 //   "enforce"/"true"/"1"/"required"       -> 403 admin_mfa_required
 //   "off"                                 -> no check, no log
 //   any other non-empty value (typo)      -> enforce (S-01 r120: an
@@ -19009,7 +19141,15 @@ function adminAuditLog(action, fields = {}) {
 const ADMIN_MFA_ENFORCE_VALUES = new Set(["enforce", "true", "1", "required"]);
 function adminMfaMode(env) {
   const raw = String(env?.JEVEXA_ADMIN_REQUIRE_AAL2 ?? "").trim().toLowerCase();
-  if (raw === "" || raw === "log") return "log";
+  // r176: log-only is now an explicit choice only. In production an
+  // unset var enforces (a lost/never-set dashboard var must not silently
+  // downgrade admin MFA to logging); outside production unset stays
+  // log so local/staging admin work is not locked out before enrolment.
+  if (raw === "log") return "log";
+  if (raw === "") {
+    return String(env?.JEVEXA_ENVIRONMENT || "").trim().toLowerCase() === "production"
+      ? "enforce" : "log";
+  }
   if (raw === "off") return "off";
   // Enforce values and every unrecognised non-empty value (fail closed).
   return "enforce";
@@ -19286,7 +19426,7 @@ function parseAdminPagination(url, defaultLimit, maxLimit) {
 // executed via the Supabase Admin API (FK cascades remove account data;
 // billing records retained where law/accounting requires are handled by
 // the documented 30-day SLA path if the cascade is blocked).
-async function handleAccountDelete(request, env) {
+async function handleAccountDelete(request, env, ctx = null) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -19301,6 +19441,21 @@ async function handleAccountDelete(request, env) {
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
   const confirm = validateDeletionConfirm(parsedBody.body || {}, user.email);
   if (!confirm.ok) return json({ error: confirm.error, code: confirm.code }, 400);
+
+  // r176: recent-auth step-up. The bearer token was signature-verified
+  // by getAuthenticatedUser (/auth/v1/user) before claims are read, so
+  // decoding amr/auth_time here is safe (same pattern as admin MFA).
+  // A session older than 10 minutes — or one whose claims carry no
+  // usable auth timestamp — must sign in again before deletion, so a
+  // stolen long-lived session alone cannot delete the account.
+  const deleteClaims = decodeJwtClaims(
+    (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""));
+  if (!recentAuthOk(deleteClaims, user.id)) {
+    return json({
+      error: "For your security, please sign out, sign in again, and then delete your account within 10 minutes of signing in.",
+      code: "reauth_required"
+    }, 403);
+  }
 
   // Active paid subscription: cancel in the Polar portal first.
   try {
@@ -19344,7 +19499,7 @@ async function handleAccountDelete(request, env) {
     method: "DELETE"
   }).catch(() => null);
   if (!deleteRes?.ok) {
-    void notifyOperatorAlert(env, {
+    scheduleOperatorAlert(ctx, env, {
       category: "account_deletion_blocked",
       summary: "Self-serve account deletion was blocked by the auth admin API; complete manually within the 30-day SLA."
     });
@@ -20651,7 +20806,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
       "sha256-tksDLoxnYvvfJszM2xijrk/rxcMzllgNuu3M+UJP16w=", // r175 admin/contact/pricing inline blocks (matches _headers)
-    "sha256-LYtoarjl7xwxnHxcydkBIcT2GhgXT+r8K4bgV5RDzfc=",
+    "sha256-739uXZwpNJmLbT37C07US6uaH3XqdMSiiArfYOD+Sz8=",
     "sha256-Fn0cVbjwfNSCw0dmR7me+1Ylrk0AKf2PAzk2HwDxeCE=",
     "sha256-Jfw90NwBkkiZGCKrQLJd0+2tx3TwYm2jwmkq+4vKSqs="
 ].map(h => `'${h}'`));
@@ -21579,10 +21734,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r175-20270102" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r175-20270102">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r175-20270102" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r175-20270102" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r176-20270102" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r176-20270102">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r176-20270102" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r176-20270102" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21606,7 +21761,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r175-20270102"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r176-20270102"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -22203,7 +22358,7 @@ export default {
     }
 
     if (url.pathname === "/api/contact") {
-      return handleContact(request, env);
+      return handleContact(request, env, ctx);
     }
 
     if (url.pathname === "/api/support-ticket" || url.pathname === "/api/support/tickets") {
@@ -22378,7 +22533,7 @@ export default {
     }
 
     if (url.pathname === "/api/auth/bootstrap") {
-      const bootstrapResponse = await handleAuthBootstrap(request, env);
+      const bootstrapResponse = await handleAuthBootstrap(request, env, ctx);
       // F-03: mirror the verified access token into an HttpOnly cookie
       // (max 1h) so the frontend can stop storing it in localStorage.
       const bearer = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
@@ -22397,7 +22552,7 @@ export default {
     }
 
     if (url.pathname === "/api/account/delete") {
-      return handleAccountDelete(request, env);
+      return handleAccountDelete(request, env, ctx);
     }
 
     if (url.pathname === "/api/auth/logout") {

@@ -29,10 +29,11 @@ const userId = "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1";
 const env = {
   OPENROUTER_API_KEY: "unit-test-openrouter",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-test",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   RESEND_API_KEY: "unit-test-resend",
-  JEVEXA_ENVIRONMENT: "production"
+  JEVEXA_ENVIRONMENT: "production",
+  JEVEXA_ADMIN_REQUIRE_AAL2: "log" // explicit: r176 prod-unset enforces
 };
 const groqEnv = { ...env, GROQ_API_KEY: "unit-test-groq" };
 delete groqEnv.OPENROUTER_API_KEY;
@@ -443,7 +444,7 @@ test("duplicate in-flight reservation responses preserve their request ID", asyn
 test("browser Supabase configuration needs only public environment values", async () => {
   const response = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "production-publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   });
@@ -452,7 +453,7 @@ test("browser Supabase configuration needs only public environment values", asyn
   assert.match(response.headers.get("Content-Type"), /application\/javascript/);
   assert.match(response.headers.get("Cache-Control"), /no-store/);
   assert.match(script, /https:\/\/byopcuspgnhwsrmsxqvm\.supabase\.co/);
-  assert.match(script, /production-publishable-key/);
+  assert.match(script, /sb_publishable_unit-test-fixture/);
   assert.doesNotMatch(script, /must-not-be-exposed/);
   assert.doesNotMatch(script, /service.?role|private.?key/i);
   assert.match(script, /"paymentProviders":\{"polar":false\}/);
@@ -500,7 +501,7 @@ test("RapidGateway stays retired (410 Gone) even when legacy credentials are set
     JEVEXA_PAYMENTS_ACTIVE: "true",
     JEVEXA_ENVIRONMENT: "production",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
   assert.equal((await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), activeEnv)).status, 410);
@@ -515,17 +516,17 @@ test("RapidGateway stays retired (410 Gone) even when legacy credentials are set
 test("Worker refuses to mix production and staging Supabase configuration", async () => {
   const stagingUrlInProduction = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
-    SUPABASE_ANON_KEY: "publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   });
   const productionUrlInStaging = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "staging"
   });
   const missingEnvironment = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "publishable-key"
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture"
   });
   assert.equal(stagingUrlInProduction.status, 503);
   assert.equal(productionUrlInStaging.status, 503);
@@ -588,28 +589,28 @@ test("provider errors cannot echo sensitive response text into logs or guest rep
 test("browser config exposes no legacy gateway settings in staging or production", async () => {
   const stagingResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
-    SUPABASE_ANON_KEY: "staging-publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "staging",
     JEVEXA_PAYMENTS_ACTIVE: "true",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   });
   const pausedStagingResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
-    SUPABASE_ANON_KEY: "staging-publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "staging",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   });
   assert.match(await pausedStagingResponse.text(), /"paymentsPaused":true/);
   const productionResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "production-publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production",
   });
   assert.match(await stagingResponse.text(), /"paymentProviders":\{"polar":(true|false)\}/);
   assert.doesNotMatch(await productionResponse.text(), /legacy/i);
   const missingServiceKeyResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
-    SUPABASE_ANON_KEY: "staging-publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "staging",
   });
   assert.doesNotMatch(await missingServiceKeyResponse.text(), /legacy/i);
@@ -625,7 +626,7 @@ test("browser Supabase configuration supports HEAD requests without body", async
   const headRequest = new Request("https://jevexa.test/config.js", { method: "HEAD" });
   const response = await worker.fetch(headRequest, {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "production-publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   });
   assert.equal(response.status, 200);
@@ -680,7 +681,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r175-20270102">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r176-20270102">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -1603,7 +1604,7 @@ test("Turnstile diagnostic distinguishes a skipped check from a valid staging au
     }
     assert.equal(url.hostname, "challenges.cloudflare.com");
     siteverifyCalls.push(url);
-    return Response.json({ success: true, hostname: "jevexa.test", action: options.body.get("response") });
+    return Response.json({ success: true, hostname: "jevexa.test", action: options.body.get("response"), challenge_ts: new Date().toISOString() });
   });
   try {
     const authChallengeEnv = { ...challengeEnv, TURNSTILE_AUTH_ENABLED: "true" };
@@ -1652,7 +1653,7 @@ test("Turnstile verifies one chat token before reserving credit and keeps it out
       assert.equal(options.body.get("response"), "single-use-proof");
       assert.equal(options.body.get("secret"), challengeEnv.TURNSTILE_SECRET_KEY);
       steps.push("verify");
-      return Response.json({ success: true, hostname: "jevexa.test", action: "chat" });
+      return Response.json({ success: true, hostname: "jevexa.test", action: "chat", challenge_ts: new Date().toISOString() });
     }
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
       steps.push("reserve");
@@ -5424,7 +5425,7 @@ test("Edge Hardening: /api/health responds fast and deterministically with servi
   const mockEnv = {
     ...env,
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "dummy-anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
 
@@ -6581,7 +6582,7 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
     });
     const goodRes = await worker.fetch(goodReq, {
       SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-      SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
       SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
       JEVEXA_ENVIRONMENT: "production"
     }, {});
@@ -7974,7 +7975,7 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   // 6. /config.js includes HSTS, nosniff, and Referrer-Policy
   const configRes = await worker.fetch(new Request("https://jevexaai.com/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "unit-anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   });
   assert.equal(configRes.status, 200);

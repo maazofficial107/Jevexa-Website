@@ -563,7 +563,7 @@
                     return;
                 }
                 if (pageTitleEl) pageTitleEl.innerHTML = defaultPageTitle;
-                if (pageSubtitleEl) pageSubtitleEl.textContent = 'Choose a subscription and check out as a guest or signed in. Polar handles payment and shows any applicable taxes before you confirm.';
+                if (pageSubtitleEl) pageSubtitleEl.textContent = 'Choose a subscription and check out as a guest or signed in. You will be redirected to Polar, our Merchant of Record, to pay \u2014 your receipt may show Polar. Polar shows any applicable taxes before you confirm; card details are entered only on Polar, never on JEVEXA.';
                 setHidden(planTabsEl, false);
                 if (planHeadingEl) planHeadingEl.textContent = '1. Choose your plan';
                 if (paymentHeadingEl) paymentHeadingEl.textContent = '2. Payment with Polar';
@@ -860,7 +860,7 @@
                             // QA-N06: no routine verifying text; the
                             // dialog itself is the visible check, with
                             // checkout-context copy (NEW-01).
-                            const mod = await import('/assets/js/turnstile.min.js?v=r176-20270102');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r177-20270102');
                             turnstileToken = await mod.requestTurnstileToken('auth', undefined, { context: 'checkout' });
                             show('Creating your secure guest checkout…');
                         }

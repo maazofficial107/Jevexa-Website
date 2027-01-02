@@ -20791,6 +20791,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
   "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
+    "sha256-MqTG7OJ5L5tR8t3zmjXLTkQU3i75xT5M3L36/dF2NpM=", // r177 inline block (asset-version bump)
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-RqXYhbo3vmsYaz8mi+GeLSocwfcS0Nz1qTcgpmR60bM=",
     "sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=",
@@ -20806,7 +20807,6 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
       "sha256-tksDLoxnYvvfJszM2xijrk/rxcMzllgNuu3M+UJP16w=", // r175 admin/contact/pricing inline blocks (matches _headers)
-    "sha256-739uXZwpNJmLbT37C07US6uaH3XqdMSiiArfYOD+Sz8=",
     "sha256-Fn0cVbjwfNSCw0dmR7me+1Ylrk0AKf2PAzk2HwDxeCE=",
     "sha256-Jfw90NwBkkiZGCKrQLJd0+2tx3TwYm2jwmkq+4vKSqs="
 ].map(h => `'${h}'`));
@@ -21734,10 +21734,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r176-20270102" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r176-20270102">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r176-20270102" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r176-20270102" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r177-20270102" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r177-20270102">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r177-20270102" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r177-20270102" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21761,7 +21761,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r176-20270102"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r177-20270102"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

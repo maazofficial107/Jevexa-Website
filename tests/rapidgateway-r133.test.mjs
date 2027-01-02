@@ -17,7 +17,7 @@ const offers = [
 })));
 const products = offers.map(o => o.product);
 const env = {
-  SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "fixture",
+  SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_" + randomUUID(), JEVEXA_ENVIRONMENT: "production",
   POLAR_ENABLED: "true", POLAR_ACCESS_TOKEN: randomUUID(),
   POLAR_WEBHOOK_SECRET: "whsec_" + randomBytes(24).toString("base64"),

@@ -51,7 +51,7 @@ function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
   return {
     env: {
       SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-      SUPABASE_ANON_KEY: "unit-anon",
+      SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
       SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
       JEVEXA_ENVIRONMENT: "production",
       OPENROUTER_API_KEY: "unit-openrouter",
@@ -259,7 +259,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
   // #8 SSR /tools/ocr-extractor hides extra homepage sections and sets data-tool-page="true"
   const envMock = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "unit-anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     ASSETS: { fetch: async () => new Response(indexHtml, { status: 200, headers: { "Content-Type": "text/html" } }) }
   };
   const ssrRes = await worker.fetch(new Request("https://jevexaai.com/tools/ocr-extractor"), envMock);

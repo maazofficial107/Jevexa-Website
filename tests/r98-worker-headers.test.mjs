@@ -24,7 +24,7 @@ function polarEnv(overrides = {}) {
     POLAR_ACCESS_TOKEN: "fixture-token",
     POLAR_WEBHOOK_SECRET: "fixture-secret",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "publishable-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     ...overrides
   };

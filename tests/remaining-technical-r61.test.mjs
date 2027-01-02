@@ -62,7 +62,7 @@ test("telemetry: per-model price table, estimate fallback, margin alert; enterpr
 test("service-key validation rejects anon JWT and publishable keys, accepts sb_secret_", async () => {
   const base = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "unit-anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
   const jwt = role => {

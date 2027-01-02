@@ -11,9 +11,10 @@ const hash = s => "sha256-" + crypto.createHash("sha256").update(s).digest("base
 const baseEnv = {
   JEVEXA_ENVIRONMENT: "production",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon-key",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
-  JEVEXA_ADMIN_EMAIL: "admin@example.com"
+  JEVEXA_ADMIN_EMAIL: "admin@example.com",
+  JEVEXA_ADMIN_REQUIRE_AAL2: "log" // explicit: r176 prod-unset enforces
 };
 
 function stubAdmin(t, handler) {
@@ -275,6 +276,6 @@ test("r98j #15: SSRF guard blocks 6to4/Teredo/NAT64/v4-compatible/site-local", (
 
 // Asset version bump.
 test("r98j: asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r175-20270102"/);
-  assert.ok(read("index.html").includes("r175-20270102"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r176-20270102"/);
+  assert.ok(read("index.html").includes("r176-20270102"));
 });

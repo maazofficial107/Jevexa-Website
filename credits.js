@@ -9339,7 +9339,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r182-20270102'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r183-20270102'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -10789,7 +10789,7 @@
         card.id = 'creditServicePricing';
         const heading = document.createElement('div');
         heading.className = 'settings-card-heading';
-        heading.innerHTML = '<h3>Service availability &amp; pricing</h3><p>Only connected services can use credits. Variable AI usage is charged from provider-reported tokens.</p>';
+        heading.innerHTML = '<h3>Service availability &amp; pricing</h3><p>Only connected services can use credits. Variable AI usage is charged only for your message, conversation and reply — JEVEXA system instructions are never charged. Failed runs and greetings cost 0 credits.</p>';
         card.appendChild(heading);
 
         visibleServices.forEach(service => {
@@ -10799,7 +10799,7 @@
             name.textContent = service.display_name;
             const price = document.createElement('span');
             price.textContent = service.service_key === 'team_admin' ? 'Included in plan'
-                : Number(service.credits_per_1000_tokens || 1).toFixed(1) + 'x · 1 credit per 1,000 base tokens';
+                : Number(service.credits_per_1000_tokens || 1).toFixed(1) + 'x · 1 credit per 1,000 counted tokens';
             row.append(name, price);
             card.appendChild(row);
         });

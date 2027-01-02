@@ -88,11 +88,12 @@ function tokenCredits(tokens, tier) {
  * not a guaranteed spending cap. Actual settlement always charges
  * measured usage via calculateUsageCredits(); a reply shorter than the
  * engine maximum costs less than `high`, and usage the estimate cannot
- * see (extra system/context tokens, additional searches beyond
+ * see (additional searches beyond
  * `queries`, provider-reported counts) can cost more.
  *
  * - `inputCredits`: token component of the input alone (message +
- *   history + search grounding when search is on), before add-ons and
+ *   history + saved context + search grounding when search is on;
+ *   JEVEXA system instructions are never charged, r183), before add-ons and
  *   before the 0.10 minimum. Example: Smart engine, 1,000 input tokens
  *   => 2.5 credits; a full 1,000 in + 1,000 out reply settles at 5.0,
  *   which lies inside [low, high].
@@ -150,20 +151,49 @@ export function getAttachmentSurcharge(files = []) {
 export function calculateUsageCredits({
   tier = "lite", thinkingLevel = "off", promptTokens = null, completionTokens = null,
   totalTokens = null, thinkingTokens = 0, reasoningIncluded = false, inputText = "", outputText = "",
-  attachments = [], searches = 0, generatedImages = 0, generatedImageCredits = null, documents = 0, executed = true, fallbackTokens = 0
+  attachments = [], searches = 0, generatedImages = 0, generatedImageCredits = null, documents = 0, executed = true, fallbackTokens = 0,
+  // r183 halal/fair billing (owner-approved 2027-01-02): JEVEXA's own
+  // system/developer instructions are NEVER charged to the user. The
+  // caller passes its estimate of the system-instruction tokens inside
+  // the provider prompt count; settlement bills only the user's
+  // message + conversation history + saved context + the reply
+  // (output/reasoning tokens always bill in full, so a huge reply can
+  // never become free). fallbackTokens must likewise be billable-only.
+  excludedPromptTokens = 0
 } = {}) {
   const modelMultiplier = rates[resolveTier(tier)];
   const pair = count(promptTokens) === promptTokens && count(completionTokens) === completionTokens;
   // Provider totals include reasoning. OpenAI-compatible completion counts
   // already include it, while Gemini reports separate candidate and thought counts.
   const measured = count(totalTokens) > 0 || pair;
-  // r169: provider omitting usage must not make system/history/
-  // attachment tokens free — caller passes full-prompt fallbackTokens;
-  // a known promptTokens is never discarded for a missing completion.
+  const excluded = count(excludedPromptTokens);
+  // Billable prompt = provider prompt minus JEVEXA system instructions,
+  // floored at the user's own input estimate so their message always
+  // counts even if a provider under-reports the prompt.
+  const billablePromptTokens = pair
+    ? Math.max(0, promptTokens - excluded, Math.min(promptTokens, estimateTokens(inputText)))
+    : null;
+  // Provider omitting usage must not make user/history/attachment
+  // tokens free — caller passes billable-only fallbackTokens; a known
+  // promptTokens is never discarded for a missing completion.
   const estimated = Math.max(estimateTokens(inputText, outputText), count(fallbackTokens),
-    count(promptTokens) + estimateTokens(outputText));
-  const tokens = count(totalTokens) || (pair ? promptTokens + completionTokens
-    : estimated) + (reasoningIncluded ? 0 : count(thinkingTokens));
+    (billablePromptTokens ?? Math.max(0, count(promptTokens) - excluded)) + estimateTokens(outputText));
+  const rawTokens = count(totalTokens) || (pair ? promptTokens + completionTokens
+    : estimated + excluded) + (reasoningIncluded ? 0 : count(thinkingTokens));
+  // Reasoning bills once: when a provider total is present, only the
+  // part of thinkingTokens beyond prompt+completion is added (Gemini
+  // total = prompt+candidate+thoughts; OpenAI completion already
+  // includes reasoning and reasoningIncluded says so).
+  const thinkingBillable = reasoningIncluded ? 0
+    : pair && count(totalTokens) > 0
+      ? Math.max(0, Math.min(count(thinkingTokens), totalTokens - promptTokens - completionTokens))
+      : count(thinkingTokens);
+  const tokens = pair
+    ? billablePromptTokens + completionTokens + thinkingBillable
+    : count(totalTokens) > 0
+      ? Math.max(count(completionTokens) + thinkingBillable, rawTokens - excluded,
+          estimateTokens(inputText) + count(completionTokens) + thinkingBillable)
+      : estimated + thinkingBillable;
   // Image generation settles EXACTLY flat (Standard 12 / Quality 45,
   // owner-approved 2026-12-26): no tokens x multiplier, no attachment
   // surcharge, no search add-on on top. totalTokens reports 0 so the
@@ -177,8 +207,9 @@ export function calculateUsageCredits({
     if (executed && ![IMAGE_GENERATION_CREDITS.standard, IMAGE_GENERATION_CREDITS.quality].includes(flatImageCredits)) {
       throw new RangeError(`Invalid flat image credits: ${flatImageCredits}`);
     }
-    return { credits: executed ? flatImageCredits : 0, totalTokens: 0, providerTokens: tokens,
+    return { credits: executed ? flatImageCredits : 0, totalTokens: 0, providerTokens: rawTokens,
       promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
+      billablePromptTokens, excludedPromptTokens: excluded,
       measured, tier, thinkingLevel, modelMultiplier,
       attachmentSurcharge: 0, extraSurcharge: flatImageCredits, flatImageCredits };
   }
@@ -186,6 +217,9 @@ export function calculateUsageCredits({
   const extraSurcharge = count(searches) * addOns.search;
   const addOnCredits = attachmentSurcharge + extraSurcharge;
   const credits = executed ? computeCreditsExact(tokens, tier, addOnCredits) : 0;
-  return { credits, totalTokens: tokens, providerTokens: tokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
+  // totalTokens = BILLABLE tokens (SQL settle floor uses it);
+  // providerTokens = raw provider count incl. free system instructions.
+  return { credits, totalTokens: tokens, providerTokens: rawTokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
+    billablePromptTokens, excludedPromptTokens: excluded,
     measured, tier, thinkingLevel, modelMultiplier, attachmentSurcharge, extraSurcharge };
 }

@@ -163,14 +163,14 @@ test("Controlled Credit Pricing Audit: Fast (1.0x) vs Smart (2.5x) quote metadat
     const liteChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
     assert.equal(liteChat.status, 200);
     const liteData = await liteChat.json();
-    assert.equal(liteData.creditsCharged, 1.75);
-    assert.equal(liteData.remaining_credits, 198.25);
+    assert.equal(liteData.creditsCharged, 0.16); // r183 halal: system free
+    assert.equal(liteData.remaining_credits, 199.84);
 
     const proChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "pro" }), baseEnv);
     assert.equal(proChat.status, 200);
     const proData = await proChat.json();
-    assert.equal(proData.creditsCharged, 4.38);
-    assert.equal(proData.remaining_credits, 193.87);
+    assert.equal(proData.creditsCharged, 0.39);
+    assert.equal(proData.remaining_credits, 199.45);
     assert.equal(settlements.length, 2);
 
     // 3. Failed upstream releases hold with zero balance loss
@@ -178,7 +178,7 @@ test("Controlled Credit Pricing Audit: Fast (1.0x) vs Smart (2.5x) quote metadat
     const failedChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
     assert.equal(failedChat.status, 502);
     assert.equal(releases.length, 1);
-    assert.equal(walletBalance, 193.87);
+    assert.equal(walletBalance, 199.45);
   } finally {
     globalThis.fetch = originalFetch;
   }

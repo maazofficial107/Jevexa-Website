@@ -39,5 +39,5 @@ Free sign-in required: Team Admin, Workflow Automation, Mini CRM, Email & Outrea
 ## Global-first facts
 - Pricing is shown in clean USD by default ($5/$15/$29/$49 per month); the pricing-page currency selector shows exact fixed catalog prices in 48 currencies (display = charge; KWD is display-only and charged in USD).
 - Supports 8 languages including English, Spanish, Urdu and Arabic (English, Roman Urdu, Urdu, Hindi, Arabic, Spanish, French, German, plus Auto).
-- Failed runs cost 0 credits. Refund: 7 days if under 10% of the monthly allowance was used.
+- Credits: 1 credit = 1,000 counted tokens on Jevexa Fast (Smart 2.5x, Deep 5.0x, Expert 8.0x), minimum 0.10 per successful run; only your message, conversation history, saved context and the reply are counted — JEVEXA system instructions are never charged; document +1, image attachment +2, web search +6 per search query. Failed runs and greetings cost 0 credits. Refund: 7 days if under 10% of the monthly allowance was used.
 - Data Management normalizes international phone numbers to E.164 (+1, +44, +971, +92, +61 presets) and dates to ISO YYYY-MM-DD (MM/DD/YYYY and DD/MM/YYYY presets available).

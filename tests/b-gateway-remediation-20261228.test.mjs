@@ -307,7 +307,7 @@ test("OpenRouter stream: include_usage requested, parts delta read, measured usa
     assert.deepEqual(orPayload.stream_options, { include_usage: true });
     assert.equal(captured.settles, 1);
     assert.equal(captured.lastSettle.p_metadata.estimated, false, "measured usage, no char estimate");
-    assert.equal(captured.lastSettle.p_usage_tokens, 150);
+    assert.equal(captured.lastSettle.p_usage_tokens, 60); // r183: system instructions free, billable = user input est. + output
   });
 });
 

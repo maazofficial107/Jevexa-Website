@@ -565,6 +565,10 @@
             dispatchPlanResolved(null, null);
             window.dispatchEvent(new CustomEvent('jevexa:auth-changed', { detail: { user: null } }));
 
+            // F-03: clear the HttpOnly session cookie as well (best-effort).
+            try {
+                void fetch('/api/auth/logout', { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {});
+            } catch (_) {}
             if (sessionInfo?.accessToken && cfg?.url && cfg?.anonKey) {
                 const controller = new AbortController();
                 const tid = setTimeout(() => controller.abort(), 3000);
@@ -1245,6 +1249,16 @@
         },
         logout: performLogout
     };
+
+    // A-08 PWA offline shell: register /sw.js after load so it never
+    // competes with first paint. Skip admin/checkout (sensitive flows);
+    // the worker itself never caches /api/* or /config.js.
+    if ('serviceWorker' in navigator &&
+        !/^\/(admin|checkout)(\/|$)/.test(window.location.pathname)) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }, { once: true });
+    }
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init, { once: true });

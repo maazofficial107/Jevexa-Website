@@ -67,7 +67,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r174-20270102";
+    return "r175-20270102";
   })();
 
   function normalize(code) {
@@ -79,7 +79,7 @@
     if (val === "french") val = "fr";
     if (val === "german") val = "de";
     if (val === "arabic") val = "ar";
-    if (val === "romanurdu" || val === "hinglish") val = "roman_urdu";
+    if (val === "romanurdu" || val === "hinglish" || val === "ur_latn") val = "roman_urdu";
     return Object.prototype.hasOwnProperty.call(REGISTRY, val) ? val : null;
   }
 
@@ -506,5 +506,11 @@
       localStorage.setItem(GUEST_KEY, normalize(saved));
     }
   } catch (e) { /* ignore */ }
-  setLanguage(saved || "auto", { persist: false });
+  // A-10: hreflang alternates point at ?lang=<code>; an explicit lang
+  // parameter is a language choice, so it wins over the stored preference
+  // and persists like a manual selection.
+  var langParam = null;
+  try { langParam = normalize(new URLSearchParams(location.search).get("lang")); } catch (e) { /* ignore */ }
+  if (langParam) setLanguage(langParam, { persist: true });
+  else setLanguage(saved || "auto", { persist: false });
 })();

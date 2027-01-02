@@ -245,20 +245,34 @@ function pinsConfigured(env) {
 // discounted order is valid (and must grant) when the paid net amount is
 // positive, no more than list, and the totals are mutually consistent.
 // Returns the normalized amounts, or null when genuinely invalid/mismatched.
-export function validatePaidOrderAmounts(order, listCents) {
+// C-14 zero-net policy (explicit): a 100%-discount order grants ONLY
+// when the owner has opted in with POLAR_ALLOW_ZERO_NET_ORDERS=true
+// (promo/test codes). Default OFF: zero-net orders are rejected and
+// alerted, never silently granted or stranded without a trace. Even
+// when opted in, amounts must be exactly consistent (discount == list,
+// paid == 0, tax == 0, total == 0) and the grant is alerted.
+export function zeroNetOrdersAllowed(env) {
+  return String(env?.POLAR_ALLOW_ZERO_NET_ORDERS || "").trim().toLowerCase() === "true";
+}
+
+export function validatePaidOrderAmounts(order, listCents, { allowZeroNet = false } = {}) {
   if (!order || !Number.isInteger(listCents) || listCents <= 0) return null;
   const discount = order.discount_amount ?? 0;
   const tax = order.tax_amount ?? 0;
   if (!Number.isInteger(order.subtotal_amount) || order.subtotal_amount !== listCents) return null;
-  if (!Number.isInteger(discount) || discount < 0 || discount >= listCents) return null;
+  if (!Number.isInteger(discount) || discount < 0 || discount > listCents) return null;
   if (!Number.isInteger(tax) || tax < 0) return null;
   const paid = order.net_amount ?? (listCents - discount);
-  if (!Number.isInteger(paid) || paid <= 0 || paid > listCents) return null;
+  if (!Number.isInteger(paid) || paid < 0 || paid > listCents) return null;
   if (Math.abs(paid - (listCents - discount)) > AMOUNT_TOLERANCE_CENTS) return null;
   const total = order.total_amount ?? (paid + tax);
-  if (!Number.isInteger(total) || total <= 0) return null;
+  if (!Number.isInteger(total) || total < 0) return null;
   if (Math.abs(total - (paid + tax)) > AMOUNT_TOLERANCE_CENTS) return null;
-  return { listCents, discountCents: discount, paidCents: paid, taxCents: tax, totalCents: total };
+  const zeroNet = paid === 0 && total === 0;
+  if (zeroNet && !allowZeroNet) return null;
+  if (!zeroNet && (paid <= 0 || total <= 0)) return null;
+  if (discount === listCents && !zeroNet) return null;
+  return { listCents, discountCents: discount, paidCents: paid, taxCents: tax, totalCents: total, zeroNet };
 }
 
 // Active fixed catalog prices as { currency(lower): minorAmount }, or null
@@ -580,11 +594,12 @@ export function normalizeEvent(event, id, env) {
     if (offer && sub.recurring_interval !== offer.interval) return null;
     const listCents = orderCurrency === "usd"
       ? (offer ? offer.cents : d.subtotal_amount) : d.subtotal_amount;
-    const amounts = validatePaidOrderAmounts(d, listCents);
+    const amounts = validatePaidOrderAmounts(d, listCents, { allowZeroNet: zeroNetOrdersAllowed(env) });
     if (!amounts) return null;
     // Subscription amount is the list price, or the discounted recurring
     // amount when a discount is attached; either must agree with the order.
-    if (!Number.isInteger(sub.amount) || sub.amount <= 0 || sub.amount > listCents
+    if (!Number.isInteger(sub.amount) || sub.amount < 0 || sub.amount > listCents
+      || (sub.amount === 0 && !amounts.zeroNet)
       || (Math.abs(sub.amount - listCents) > AMOUNT_TOLERANCE_CENTS
         && Math.abs(sub.amount - amounts.paidCents) > AMOUNT_TOLERANCE_CENTS)) return null;
     const item = d.items?.find(i => !i.proration && i.start_timestamp && i.end_timestamp);
@@ -594,6 +609,7 @@ export function normalizeEvent(event, id, env) {
     Object.assign(out, { order_id: d.id, cents: listCents, currency: orderCurrency, interval: sub.recurring_interval, start, end,
       paid_cents: amounts.paidCents, discount_cents: amounts.discountCents,
       tax_cents: amounts.taxCents, total_cents: amounts.totalCents,
+      zero_net: amounts.zeroNet === true,
       refunded_cents: Number.isInteger(d.refunded_amount) && d.refunded_amount > 0
         ? d.refunded_amount : 0 });
   }
@@ -999,7 +1015,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           } catch { boostPrices = null; }
         }
         const listMinor = boostListMinor(pack, boostCurrency, d.subtotal_amount, boostPrices);
-        const amounts = listMinor ? validatePaidOrderAmounts(d, listMinor) : null;
+        const amounts = listMinor ? validatePaidOrderAmounts(d, listMinor, { allowZeroNet: zeroNetOrdersAllowed(env) }) : null;
         if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
           || (d.billing_reason && d.billing_reason !== "purchase")
           || !listMinor || !amounts
@@ -1008,7 +1024,10 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           await enqueuePolarAlert(env, dbAdjust, {
             severity: "critical", category: "stranded_paid_order", event_id: eventId,
             user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
-            summary: `Rejected invalid Boost pack order (discount=${d.discount_amount || 0}); paid order may be stranded`
+            summary: (Number.isInteger(d.discount_amount) && Number.isInteger(d.subtotal_amount)
+                && d.discount_amount >= d.subtotal_amount && d.subtotal_amount > 0)
+              ? "Rejected ZERO-NET (100% discount) Boost order: POLAR_ALLOW_ZERO_NET_ORDERS is not enabled (C-14 policy)"
+              : `Rejected invalid Boost pack order (discount=${d.discount_amount || 0}); paid order may be stranded`
           });
           return json({error:"Invalid pack order."}, 422);
         }
@@ -1037,7 +1056,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           await enqueuePolarAlert(env, dbAdjust, {
             severity: "warning", category: "discounted_pack_granted", event_id: eventId,
             user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
-            summary: `Granted discounted Boost pack order (list=${amounts.listCents}, discount=${amounts.discountCents}, paid=${amounts.paidCents})`
+            summary: amounts.zeroNet
+              ? `Granted ZERO-NET (100% discount) Boost pack order under owner opt-in (list=${amounts.listCents})`
+              : `Granted discounted Boost pack order (list=${amounts.listCents}, discount=${amounts.discountCents}, paid=${amounts.paidCents})`
           });
         }
         // Batch C funnel: server-recorded purchase, only on the first
@@ -1084,7 +1105,10 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           await enqueuePolarAlert(env, dbAdjust, {
             severity: "critical", category: "stranded_paid_order", event_id: eventId,
             order_id: UUID.test(d.id) ? d.id : null,
-            summary: `Rejected invalid subscription order (discount=${d.discount_amount || 0}); paid order may be stranded`
+            summary: (Number.isInteger(d.discount_amount) && Number.isInteger(d.subtotal_amount)
+                && d.discount_amount >= d.subtotal_amount && d.subtotal_amount > 0)
+              ? "Rejected ZERO-NET (100% discount) subscription order: POLAR_ALLOW_ZERO_NET_ORDERS is not enabled (C-14 policy)"
+              : `Rejected invalid subscription order (discount=${d.discount_amount || 0}); paid order may be stranded`
           });
         }
         if (["subscription.active", "subscription.revoked", "subscription.canceled"].includes(event.type)) {
@@ -1124,7 +1148,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           user_id: UUID.test(payload.user_id) ? payload.user_id : null,
           subscription_id: UUID.test(payload.subscription_id) ? payload.subscription_id : null,
           order_id: UUID.test(payload.order_id) ? payload.order_id : null,
-          summary: `Granted discounted subscription order (list=${payload.cents}, discount=${payload.discount_cents}, paid=${payload.paid_cents})`
+          summary: payload.zero_net
+            ? `Granted ZERO-NET (100% discount) subscription order under owner opt-in (list=${payload.cents})`
+            : `Granted discounted subscription order (list=${payload.cents}, discount=${payload.discount_cents}, paid=${payload.paid_cents})`
         });
       }
       // Batch C funnel: first non-duplicate paid subscription order is a
@@ -1202,11 +1228,14 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       const res = json({ ok: true, selectedCurrency: selected.currency,
         paymentSupported: isPaymentSupportedCurrency(selected.currency),
         charges, charge });
-      // r139: public prices only; brief shared cache so homepage/
-      // pricing cards in a catalog currency stay fast without
-      // hammering Polar. Checkout re-declares before submit and the
-      // session-vs-declaration guard still fails closed on drift.
-      try { res.headers.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300"); } catch { /* best-effort */ }
+      // B-07: the quote is country/currency-context dependent, so it
+      // must never be shared-cached across visitors (wrong-currency
+      // price display). Private/no-store; catalog reads stay cached
+      // server-side inside catalog()/boostOffers().
+      try {
+        res.headers.set("Cache-Control", "private, no-store");
+        res.headers.set("Vary", "Origin");
+      } catch { /* best-effort */ }
       return res;
     }
     let user = null;

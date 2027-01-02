@@ -359,94 +359,8 @@ function saveState() {
 }
 
 /* ------------------------------------------------------------------ CSS */
-const STUDIO_CSS = `
-#socialStudio{--ss-purple:#8B5CF6;--ss-blue:#315BFF;--ss-cyan:#22D3EE;--ss-bg:#0B1026;
- --ss-surface:#121831;--ss-surface2:#171F42;--ss-text:#F8FAFC;--ss-muted:#A5B0CC;
- --ss-border:#2A3468;--ss-danger:#F87171;--ss-ok:#34D399;--ss-warn:#FBBF24;
- margin:28px auto;max-width:1180px;padding:0 16px;color:var(--ss-text);
- font-family:Inter,system-ui,Arial,sans-serif;box-sizing:border-box}
-#socialStudio *,#socialStudio *::before,#socialStudio *::after{box-sizing:border-box}
-.ss-shell{background:linear-gradient(160deg,#141B3D,#0B1026 55%);border:1px solid var(--ss-border);
- border-radius:20px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
-.ss-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
-.ss-title{margin:0;font-size:24px;line-height:1.2}
-.ss-title .ss-grad{background:linear-gradient(90deg,var(--ss-purple),var(--ss-blue),var(--ss-cyan));
- -webkit-background-clip:text;background-clip:text;color:transparent}
-.ss-subtitle{margin:6px 0 0;color:var(--ss-muted);font-size:13.5px;max-width:720px;line-height:1.55}
-.ss-saved{flex:none;height:auto;align-self:flex-start;border:1px solid var(--ss-border);
- background:var(--ss-surface2);color:var(--ss-muted);border-radius:999px;
- padding:6px 12px;font-size:12px;white-space:nowrap}
-.ss-tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 2px 10px;scrollbar-width:thin}
-.ss-tab{flex:none;height:auto;min-height:38px;border:1px solid var(--ss-border);
- background:var(--ss-surface);color:var(--ss-muted);border-radius:999px;
- padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
-.ss-tab:hover{color:var(--ss-text);border-color:var(--ss-purple)}
-.ss-tab[aria-selected="true"]{color:#fff;border-color:transparent;
- background:linear-gradient(90deg,var(--ss-purple),var(--ss-blue))}
-.ss-panel{padding-top:8px}
-.ss-panel:focus{outline:none}
-.ss-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
-.ss-grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
-.ss-card{background:var(--ss-surface);border:1px solid var(--ss-border);
- border-radius:16px;padding:16px;min-width:0}
-.ss-card-title{margin:0 0 12px;font-size:15px}
-.ss-stat{font-size:30px;font-weight:800;line-height:1.1}
-.ss-muted{color:var(--ss-muted);font-size:13px;line-height:1.55}
-.ss-empty{color:var(--ss-muted);border:1px dashed var(--ss-border);border-radius:12px;
- padding:14px;font-size:13.5px;line-height:1.55;margin:0}
-.ss-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.ss-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;min-width:0}
-.ss-field-wide{grid-column:1/-1}
-.ss-hint{font-weight:400;color:var(--ss-muted);font-size:12px;line-height:1.45}
-.ss-input{width:100%;min-height:40px;border:1px solid var(--ss-border);border-radius:10px;
- background:#0D1330;color:var(--ss-text);padding:9px 11px;font-size:14px;font-family:inherit}
-.ss-input:focus{outline:2px solid var(--ss-purple);outline-offset:1px}
-.ss-textarea{line-height:1.55;resize:vertical}
-.ss-color{padding:4px;height:42px;cursor:pointer}
-.ss-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
-.ss-btn{flex:none;height:auto;min-height:38px;border:1px solid var(--ss-border);
- background:var(--ss-surface2);color:var(--ss-text);border-radius:10px;
- padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer}
-.ss-btn:hover{border-color:var(--ss-purple)}
-.ss-btn-primary{border-color:transparent;color:#fff;
- background:linear-gradient(90deg,var(--ss-purple),var(--ss-blue))}
-.ss-btn-danger{color:var(--ss-danger)}
-.ss-btn[disabled]{opacity:.55;cursor:not-allowed}
-.ss-btn:focus-visible,.ss-tab:focus-visible{outline:2px solid var(--ss-cyan);outline-offset:2px}
-.ss-chip{display:inline-flex;flex:none;height:auto;align-items:center;border-radius:999px;
- padding:3px 10px;font-size:11.5px;font-weight:700;border:1px solid var(--ss-border);
- color:var(--ss-muted);white-space:nowrap}
-.ss-chip-blocked,.ss-chip-error{color:var(--ss-danger);border-color:var(--ss-danger)}
-.ss-chip-ok{color:var(--ss-ok);border-color:var(--ss-ok)}
-.ss-chip-warn{color:var(--ss-warn);border-color:var(--ss-warn)}
-.ss-status{min-height:20px;font-size:13px;color:var(--ss-muted);margin:10px 0 0;line-height:1.5}
-.ss-status-error{color:var(--ss-danger)}
-.ss-list{margin:0;padding-left:18px;line-height:1.6;font-size:13.5px}
-.ss-dl{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:4px 14px;margin:0;font-size:13.5px}
-.ss-dl dt{color:var(--ss-muted);font-weight:600;overflow-wrap:anywhere}
-.ss-dl dd{margin:0;overflow-wrap:anywhere}
-.ss-table-wrap{overflow-x:auto}
-.ss-table{border-collapse:collapse;width:100%;font-size:13px}
-.ss-table th,.ss-table td{border-bottom:1px solid var(--ss-border);
- padding:8px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-.ss-table th{color:var(--ss-muted)}
-.ss-variant-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-.ss-count{font-size:12px;color:var(--ss-muted);font-variant-numeric:tabular-nums}
-.ss-count-over{color:var(--ss-danger);font-weight:700}
-.ss-svg-preview{display:block;max-width:100%;height:auto;border-radius:12px;
- border:1px solid var(--ss-border);background:#fff}
-.ss-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;
- border-bottom:1px solid var(--ss-border);padding:10px 0}
-.ss-row:last-child{border-bottom:none}
-.ss-row-main{min-width:0;flex:1 1 220px;overflow-wrap:anywhere;font-size:13.5px;line-height:1.55}
-@media (max-width:640px){
- #socialStudio{padding:0 8px;margin:18px auto}
- .ss-shell{padding:14px;border-radius:16px}
- .ss-title{font-size:20px}
- .ss-grid,.ss-grid-2,.ss-form{grid-template-columns:minmax(0,1fr)}
- .ss-dl{grid-template-columns:minmax(0,1fr)}
-}
-`;
+/* Studio CSS lives in social-studio.css, lazy-loaded below (Batch G:
+   runtime <style> injection was blocked by CSP style-src hashes). */
 
 /* ------------------------------------------- local content generation */
 function hashtagPool(input) {
@@ -1742,11 +1656,11 @@ export function initSocialStudio() {
     workspaceOwner = window.JEVEXA_WORKSPACE_OWNER?.() || 'guest';
     state = loadState();
 
-    if (!document.getElementById('socialStudioStyles')) {
-        const style = h('style');
-        style.id = 'socialStudioStyles';
-        style.textContent = STUDIO_CSS;
-        document.head.appendChild(style);
+    if (!document.querySelector('link[href*="/assets/social-studio.min.css"]')) {
+        const link = h('link');
+        link.rel = 'stylesheet';
+        link.href = '/assets/social-studio.min.css?v=r177-20270102';
+        document.head.appendChild(link);
     }
 
     const root = h('section');

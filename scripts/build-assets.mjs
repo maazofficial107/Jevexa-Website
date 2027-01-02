@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r176-20270102";
+const ASSET_VERSION = "r177-20270102";
 // Admin MFA enrolment fix ships on its own cache-bust version so the
 // immutable-cached r103 admin-mfa asset can never serve the old code,
 // without touching billing/pricing/credits assets or their versions.
@@ -114,7 +114,7 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "sw.js", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "icons.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "i18n-rtl.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "icons.min.css", "chat-flagship.min.css", "webhooks.min.css", "social-studio.min.css", "flagship-anim.min.css", "i18n-rtl.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
     // Founder photos are NOT staged into dist/assets/founder: nothing
     // references that path. The Worker serves them at /founder-photo/*.jpg
     // from founder-images.mjs for schema/sitemap/Google Images only; the
@@ -273,6 +273,20 @@ async function buildAssets() {
     await esbuild.build({
       entryPoints: [webhooksCssPath],
       outfile: path.join(assetsDir, "webhooks.min.css"),
+      bundle: false,
+      minify: true,
+      charset: "utf8",
+      legalComments: "none"
+    });
+  }
+
+  // Social Studio stylesheet separately (lazy, social-tool-only) so the
+  // shared bundle stays within its CWV size budget (Batch G).
+  const socialStudioCssPath = path.join(rootDir, "social-studio.css");
+  if (fs.existsSync(socialStudioCssPath)) {
+    await esbuild.build({
+      entryPoints: [socialStudioCssPath],
+      outfile: path.join(assetsDir, "social-studio.min.css"),
       bundle: false,
       minify: true,
       charset: "utf8",

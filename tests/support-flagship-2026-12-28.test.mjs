@@ -89,7 +89,7 @@ test("support flagship: plan/boost/seat/search numbers match studio-truth", () =
   assert.match(seats, /links their own account/);
   const search = ask("What are the Live Web Search limits?");
   assert.match(search, /Pro 15\/day · Max 50\/day · Ultra 150\/day/);
-  assert.match(search, /\+2 credits per search/);
+  assert.match(search, /\+6 credits per search/);
   assert.match(search, /Free\/Lite — not included/);
 });
 

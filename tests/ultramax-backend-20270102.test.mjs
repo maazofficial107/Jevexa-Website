@@ -1,6 +1,6 @@
 // ULTRA MAX backend/API/money fix round (2027-01-02): B-03/B-07/B-08/
 // B-09/B-12, C-11/C-12/C-13/C-14, E-01/E-06/E-07, F-01..F-05,
-// C-01/C-02/C-03 non-price mitigations. Prices/credits/search+2/image
+// C-01/C-02/C-03 non-price mitigations. Prices/credits unchanged, search+6 (r180)/image
 // 12/45 are settled truth and asserted unchanged where relevant.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -207,7 +207,7 @@ test("C-01/C-02/C-03 margin numbers: Deep route fixes Pro bound, search bound ho
   const pro = numbers.tokenRoute.find(r => r.plan === "Pro monthly");
   assert.ok(pro.margin > 0, `Pro margin ${pro.margin}`);
   const ultraSearch = numbers.searchRoute.find(r => r.plan.startsWith("Ultra search"));
-  assert.ok(ultraSearch.marginBeforeTokens < 0);
+  assert.ok(ultraSearch.marginBeforeTokens > 0, `Ultra search bound at +6cr: ${ultraSearch.marginBeforeTokens}`);
   assert.ok(numbers.ownerDecisionNeeded.length >= 2);
 });
 

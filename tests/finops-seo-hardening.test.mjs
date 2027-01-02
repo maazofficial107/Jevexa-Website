@@ -54,7 +54,7 @@ test("FinOps: Free plan enforces zero artificial daily credit spend cap when bal
   }
 });
 
-test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) with +2 surcharge", async () => {
+test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) with +6 surcharge", async () => {
   const originalFetch = globalThis.fetch;
   let geminiPayload = null;
 
@@ -83,8 +83,8 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 9997 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 3.25);
-        return Response.json({ ok: true, charged_credits: 3.25, balance: 9996.75 });
+        assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 7.25);
+        return Response.json({ ok: true, charged_credits: 7.25, balance: 9992.75 });
       }
       if (url.hostname === "generativelanguage.googleapis.com") {
         geminiPayload = JSON.parse(options.body);
@@ -101,10 +101,10 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
     const proData = await proRes.json();
     assert.deepEqual(geminiPayload?.tools, [{ googleSearch: {} }]);
     assert.equal(proData.webSearch, true);
-    assert.equal(proData.webSearchSurcharge, 2);
+    assert.equal(proData.webSearchSurcharge, 6);
     assert.equal(proData.modelMultiplier, 2.5);
     assert.equal(proData.thinkingTokens, 300);
-    assert.equal(proData.creditsCharged, 3.25);
+    assert.equal(proData.creditsCharged, 7.25);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -346,7 +346,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
       return Response.json({
         ok: true,
         duplicate: false,
-        charged_credits: 3.25, balance: 9996.75
+        charged_credits: 7.25, balance: 9992.75
       });
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
@@ -362,12 +362,12 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
     const res = await worker.fetch(makeChatReq({ message: "Latest news", tier: "pro", webSearch: true }), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.creditsCharged, 3.25);
-    assert.equal(data.creditsRemaining, 9996.75);
+    assert.equal(data.creditsCharged, 7.25);
+    assert.equal(data.creditsRemaining, 9992.75);
     assert.equal(data.webSearch, true);
-    assert.equal(capturedSettleArgs.p_metadata.charged_credits, 3.25);
+    assert.equal(capturedSettleArgs.p_metadata.charged_credits, 7.25);
     assert.equal(capturedSettleArgs.p_metadata?.web_search, true);
-    assert.equal(capturedSettleArgs.p_metadata?.web_search_surcharge, 2);
+    assert.equal(capturedSettleArgs.p_metadata?.web_search_surcharge, 6);
     assert.equal(extraLedgerPosted, false, "Extended RPC already writes unified ledger row");
   } finally {
     globalThis.fetch = originalFetch;

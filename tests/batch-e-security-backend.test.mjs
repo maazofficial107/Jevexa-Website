@@ -155,10 +155,10 @@ test("Batch E: credit worked examples, all engines (2,000 tokens)", () => {
   for (const [tier, credits] of Object.entries(expected)) {
     assert.equal(calculateUsageCredits(
       { tier, promptTokens: 1000, completionTokens: 1000 }).credits, credits, tier);
-    // +2 per search query, 3 queries = +6 on every engine.
+    // +6 per search query, 3 queries = +18 on every engine.
     assert.equal(calculateUsageCredits(
       { tier, promptTokens: 1000, completionTokens: 1000, searches: 3 }).credits,
-      credits + 6, tier + " search");
+      credits + 18, tier + " search");
     // Failed runs cost 0; tiny successful runs floor at 0.1.
     assert.equal(calculateUsageCredits(
       { tier, promptTokens: 1000, completionTokens: 1000, executed: false }).credits, 0);

@@ -501,9 +501,9 @@ test("account deletion: stale session 403 reauth_required, fresh deletes", async
 
 // --- Asset version ---------------------------------------------------------------
 
-test("asset version bumped to r179-20270102", () => {
+test("asset version bumped to r180-20270102", () => {
   assert.match(read("scripts/build-assets.mjs"),
-    /ASSET_VERSION = "r179-20270102"/);
-  assert.match(read("index.html"), /r179-20270102/);
+    /ASSET_VERSION = "r180-20270102"/);
+  assert.match(read("index.html"), /r180-20270102/);
   assert.doesNotMatch(workerSrc, /r175-20270102/);
 });

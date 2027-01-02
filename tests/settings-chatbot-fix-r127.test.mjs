@@ -68,7 +68,7 @@ test("r127: thinking/search/image/engine copy truth", () => {
   assert.match(config, /id: "high"[^}]*minPlan: "pro"/);
   assert.match(config, /id: "maximum"[^}]*minPlan: "ultra"/);
   assert.ok(index.includes("Pro 15/day · Max 50/day · Ultra 150/day"));
-  assert.ok(index.includes("+2 credits per search query"));
+  assert.ok(index.includes("+6 credits per search query"));
   assert.ok(index.includes("Standard 12 credits Lite+ · Quality 45 Pro+ · coming soon"));
   for (const s of ["Jevexa Fast (1.0x)", "Jevexa Smart (2.5x)",
     "Jevexa Deep (5.0x)", "Jevexa Expert (8.0x)"]) {

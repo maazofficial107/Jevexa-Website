@@ -12,7 +12,7 @@ test("usage counts provider reasoning once, including when only component counts
   assert.equal(calculateUsageCredits({...base, reasoningIncluded:true}).credits, 2.5);
   assert.equal(calculateUsageCredits({...base, totalTokens:1000}).credits, 2.5);
   assert.equal(calculateUsageCredits({...base, totalTokens:1100}).credits, 2.75);
-  assert.equal(calculateUsageCredits({...base, searches:2, documents:2}).credits, 8.75);
+  assert.equal(calculateUsageCredits({...base, searches:2, documents:2}).credits, 16.75);
   // Generated image with no explicit quality charge floors at the
   // Standard 12 (audit 16), never the +2 attachment surcharge.
   assert.equal(calculateUsageCredits({totalTokens:1, generatedImages:1}).credits, 12);
@@ -130,9 +130,9 @@ test("generationRange: minimum, search, grounding and attachment add-ons", () =>
   assert.equal(generationRange({inputTokens: 10}).low, 0.1);
   // webSearch defaults to one query (+2); explicit queries scale it and
   // imply search even without the flag.
-  assert.equal(generationRange({webSearch: true}).searchCredits, 2);
-  assert.equal(generationRange({queries: 3}).searchCredits, 6);
-  assert.equal(generationRange({webSearch: true, queries: 3}).searchCredits, 6);
+  assert.equal(generationRange({webSearch: true}).searchCredits, 6);
+  assert.equal(generationRange({queries: 3}).searchCredits, 18);
+  assert.equal(generationRange({webSearch: true, queries: 3}).searchCredits, 18);
   assert.equal(generationRange({}).searchCredits, 0);
   // Grounding tokens count as input only when search is on.
   assert.equal(generationRange({tier: "pro", inputTokens: 1000, groundingTokens: 2000}).inputCredits, 2.5);
@@ -159,7 +159,7 @@ test("generationRange: minimum, search, grounding and attachment add-ons", () =>
 
 test("existing policy exports and behaviour are unchanged", () => {
   assert.deepEqual({...rates}, {lite: 1, pro: 2.5, max: 5, ultra: 8});
-  assert.deepEqual({...addOns}, {search: 2, image: 2, document: 1});
+  assert.deepEqual({...addOns}, {search: 6, image: 2, document: 1});
   assert.equal(computeCreditsExact(1000, "pro"), 2.5);
   assert.equal(computeCreditsExact(1, "lite"), 0.1);
   assert.equal(computeCreditsExact(0, "ultra", 3), 3);

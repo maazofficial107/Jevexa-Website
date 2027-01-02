@@ -369,13 +369,13 @@ test("SQL: numbering truth — requires #49 only, #50 superseded, ledger #51", (
   assert.match(sql, /Rollback notes/);
 });
 
-test("README: 51 numbered, #50 superseded for prod, #51 queue row present", () => {
-  assert.match(readme, /\*\*51 numbered migrations\*\*/);
-  assert.match(readme, /## Canonical sequence \(51 migrations\)/);
+test("README: 52 numbered, #50 superseded for prod, #51 queue row present", () => {
+  assert.match(readme, /\*\*52 numbered migrations\*\*/);
+  assert.match(readme, /## Canonical sequence \(52 migrations\)/);
   assert.match(readme, /\| 50 \| `20270102000300` \|.*\*\*SUPERSEDED\/DUPLICATE for production — do NOT apply there\*\*/);
   assert.match(readme, /\| 51 \| `20270102000400` \| `supabase\/migrations\/20270102000400_welcome_credit_queue\.sql` \|/);
   assert.match(readme, /production ledger\s*\n?then holds \*\*50 rows\*\* ending `20270102000400`/);
   const rows = readme.split("\n")
     .filter((l) => /^\|\s*\d+\s*\|\s*`\d{14}`/.test(l));
-  assert.equal(rows.length, 51);
+  assert.equal(rows.length, 52);
 });

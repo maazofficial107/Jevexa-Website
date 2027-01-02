@@ -1,6 +1,6 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **51 numbered migrations** in strict order
+The database is built by **52 numbered migrations** in strict order
 (**#1–#49 all applied** on production; #50 welcome-grant guard file is
 **SUPERSEDED/DUPLICATE for production — do not apply it there**: its
 balance=0 signup-trigger guard effect is already LIVE in production
@@ -29,7 +29,7 @@ was renumbered to #46 / `20261231000600` accordingly. Neither migration
 may be applied under its old version.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 51 entries in the correct order, and that every listed file exists.
+exactly 52 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -45,7 +45,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (51 migrations)
+## Canonical sequence (52 migrations)
 
 Applied state (verified on production 2027-01-02): **#1–#49
 are all applied** (ledger 49 rows, top `20270102000200`), including #43 (CRM+Email flagship,
@@ -124,6 +124,7 @@ data are preserved.
 | 49 | `20270102000200` | `supabase/migrations/20270102000200_ledger_welcome_backfill_webhook_grant_revoke.sql` | **APPLIED on production 2027-01-02** (r176, after fresh verified logical backup 54 tables/777 rows + rolled-back rehearsal); never re-apply: I-01 welcome-grant ledger backfill (16 rows, +1,594.00, balances/plan/allowance untouched, starter wallet I-02 untouched), I-03 authenticated INSERT/UPDATE grants revoked on `webhook_endpoints`/`webhook_outbound` (own-row SELECT/DELETE kept, service_role full). Forward recovery only: offsetting ledger row in a new migration, never UPDATE/DELETE the immutable ledger. No price/credit/balance change |
 | 50 | `20270102000300` | `supabase/migrations/20270102000300_welcome_grant_guard.sql` | **SUPERSEDED/DUPLICATE for production — do NOT apply there** (verified 2027-01-02: the balance=0 guard effect is already live in production, custom ledger top #49 `20270102000200`; renumbered #49→#50 at the r177 merge). Fresh installs still run this file in sequence before #51: `handle_new_jevexa_user()` creates a balance=0 free wallet with NO welcome ledger row, so the Worker bootstrap farming guard runs before the unchanged 100 welcome credits are granted exactly once (closes confirmed S2 trigger bypass); other auth triggers untouched; no price/credit change |
 | 51 | `20270102000400` | `supabase/migrations/20270102000400_welcome_credit_queue.sql` | **PREPARED 2027-01-02 (r179), not yet applied** — coordinator applies after fresh verified logical backup + rolled-back rehearsal, directly after #49 on production (#50 file skipped there, see above; production ledger then 50 rows ending `20270102000400`): hard ceiling 500 welcome grants/UTC day (SQL cap clamp), FIFO `welcome_credit_queue` + `welcome_daily_counter` + deduped `notifications` (RLS on, service-role only), `jevexa_welcome_claim_or_queue`/`jevexa_welcome_queue_process`/`jevexa_welcome_status`/`jevexa_welcome_notification_ack` RPCs (security definer, service-role only), unique `credit_transactions(user_id, reference)` after a duplicate precheck that stops the migration instead of deleting rows. Signup past the ceiling queues pending with `reset_at`; cron allocates FIFO after UTC reset, notification title exactly "Your 100 Welcome Credits Have Been Added!"; welcome stays 100 once, existing/paid unaffected |
+| 52 | `20270102000500` | `supabase/migrations/20270102000500_search_charge_6_credits.sql` | **APPLIED on production 2027-01-02 (r180, owner-approved)** after fresh verified logical backup + rolled-back rehearsal: Live Web Search charge +2 -> **+6 credits per billable query** in `jevexa_credit_reserve` (2 sites) and `jevexa_credit_settle` floor (1 site); function bodies otherwise byte-identical to production definitions; prices, plan credits, annual prices, Boost, balances and history unchanged |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset

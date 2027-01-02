@@ -55,7 +55,7 @@ test("CR-01: exact integer-scaled credit rounding matches PostgreSQL numeric acr
   ];
   for (const [tier, tenths] of tiers) {
     for (const tokens of boundaryTokens) {
-      for (const addOns of [0, 1, 2, 3]) {
+      for (const addOns of [0, 1, 6, 3]) {
         const expected = sqlExactCredits(tokens, tenths, addOns);
         assert.equal(
           computeCreditsExact(tokens, tier, addOns),
@@ -65,7 +65,7 @@ test("CR-01: exact integer-scaled credit rounding matches PostgreSQL numeric acr
         const calc = calculateUsageCredits({
           tier,
           totalTokens: tokens,
-          searches: addOns === 2 ? 1 : 0,
+          searches: addOns === 6 ? 1 : 0,
           documents: addOns === 1 ? 1 : (addOns === 3 ? 1 : 0),
           generatedImages: addOns === 3 ? 1 : 0,
           executed: true

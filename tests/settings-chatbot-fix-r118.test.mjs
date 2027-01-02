@@ -27,8 +27,8 @@ test('R118-2 Escape closes topmost overlay only (popover/plus), never navigates 
 
 test('R118-3 search disclosure is per-query everywhere in chatbot/settings copy', () => {
   for (const src of [credits, index]) assert.doesNotMatch(src, /\+2 credits\/search/);
-  assert.match(credits, /\+2 credits per search query/);
-  assert.match(index, /\+2 credits per search query/);
+  assert.match(credits, /\+6 credits per search query/);
+  assert.match(index, /\+6 credits per search query/);
   assert.doesNotMatch(script, /\+2 credits\/search/);
 });
 

@@ -274,7 +274,7 @@ test("H2 Pro at 14/15: reserve holds exactly 1 search and settle caps 3 grounded
     assert.equal(reserve.body.p_extra_credits, 0);
     const settle = h.callsTo("/jevexa_credit_settle")[0];
     assert.equal(settle.body.p_metadata.search_count, 1);
-    assert.equal(payload.webSearchSurcharge, 2);
+    assert.equal(payload.webSearchSurcharge, 6);
   } finally { h.restore(); }
 });
 
@@ -302,7 +302,7 @@ test("H2 Pro at 0/15: reserve holds worst-case 3 searches; 15/15 rejected before
   } finally { h2.restore(); }
 });
 
-test("CB-M8 executed-but-ungrounded search charges +2 per executed query, capped at reserve", async () => {
+test("CB-M8 executed-but-ungrounded search charges +6 per executed query, capped at reserve", async () => {
   const h = harness({
     plan: "pro", searchUsedToday: 14,
     provider: async (url) => url.hostname === "generativelanguage.googleapis.com"
@@ -315,7 +315,7 @@ test("CB-M8 executed-but-ungrounded search charges +2 per executed query, capped
     const payload = await res.json();
     const settle = h.callsTo("/jevexa_credit_settle")[0];
     assert.equal(settle.body.p_metadata.search_count, 1);
-    assert.equal(payload.webSearchSurcharge, 2);
+    assert.equal(payload.webSearchSurcharge, 6);
     assert.doesNotMatch(payload.notice || "", /no search fee was charged/);
   } finally { h.restore(); }
 });
@@ -513,7 +513,7 @@ test("quote endpoint does not quote web search to Free/Lite", async () => {
       // Lite quoting a Pro tier is tier-gated anyway; use lite tier for the search check.
       assert.ok([403].includes(res.status), `${plan} quote status ${res.status}`);
       const payload = await res.json();
-      assert.notEqual(payload.webSearchSurcharge, 2);
+      assert.notEqual(payload.webSearchSurcharge, 6);
     } finally { h.restore(); }
   }
   const h = harness({ plan: "lite" });

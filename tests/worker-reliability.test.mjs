@@ -287,7 +287,7 @@ async function withFetch(fetchMock, run) {
 
 const searchBody = { message: "Search news", tier: "pro", thinkingLevel: "low", webSearch: true };
 
-test("degraded (non-grounded) executed search charges +2 and keeps the daily claim (r150 CB-M8)", async () => {
+test("degraded (non-grounded) executed search charges +6 and keeps the daily claim (r150 CB-M8)", async () => {
   const { fetchMock, captured } = proSearchFetch(() => Response.json({
     candidates: [{
       groundingMetadata: { webSearchQueries: ["query"] },
@@ -299,7 +299,7 @@ test("degraded (non-grounded) executed search charges +2 and keeps the daily cla
     const res = await worker.fetch(makeChatReq(searchBody), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.webSearchSurcharge, 2);
+    assert.equal(data.webSearchSurcharge, 6);
     assert.equal(data.searchClaimReleased, undefined);
     assert.equal(captured.releases.length, 0);
     assert.equal(captured.settleMetadata.search_count, 1);
@@ -321,7 +321,7 @@ test("grounded search success does NOT release the claim", async () => {
     const res = await worker.fetch(makeChatReq(searchBody), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.webSearchSurcharge, 2);
+    assert.equal(data.webSearchSurcharge, 6);
     assert.equal(captured.releases.length, 0);
   });
 });

@@ -2,7 +2,7 @@
 // supplies billable actions. Estimates never reserve or deduct credits.
 // Rates/add-ons derive from platform-config.mjs (single source of truth);
 // values: Jevexa Fast 1.0x / Smart 2.5x / Deep 5.0x / Expert 8.0x (renamed r149),
-// search +2, image ATTACHMENT (vision input) +2, document +1. Image
+// search +6, image ATTACHMENT (vision input) +2, document +1. Image
 // GENERATION is flat Standard 12 / Quality 45 (owner-approved 2026-12-26),
 // never the +2 attachment surcharge.
 import {
@@ -103,7 +103,7 @@ function tokenCredits(tokens, tier) {
  *   reasoning allowance for `thinkingLevel` (reserveThinkingTokens:
  *   Instant 0 / Low 512 / Medium 1536 / High 3072 / Extended 6144),
  *   plus the same add-ons and minimum.
- * - Add-ons: web search +2 per query (`queries` defaults to 1 when
+ * - Add-ons: web search +6 per query (`queries` defaults to 1 when
  *   `webSearch` is true; queries > 0 implies search), image attachment
  *   +2, document attachment +1. `groundingTokens` are counted as input
  *   only when search is on. Multipliers: Fast 1.0x / Smart 2.5x / Deep 5.0x /

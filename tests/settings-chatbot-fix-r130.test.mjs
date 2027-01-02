@@ -28,7 +28,7 @@ test("r130: username hint truth + legal notice x7 parity 1989",()=>{
   }
 });
 test("r130: migration docs truth #51 numbered, #1-#49 applied (#49 ledger backfill)",()=>{
-  assert.match(mig,/\*\*51 numbered migrations\*\*/);
+  assert.match(mig,/\*\*52 numbered migrations\*\*/);
   assert.match(mig,/#1–#49 are all applied live/);
   assert.match(mig,/20261231000300_crm_email_flagship/);
   assert.match(mig,/20261231000400_workflow_persistence/);

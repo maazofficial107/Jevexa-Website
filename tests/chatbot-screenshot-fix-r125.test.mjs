@@ -69,7 +69,7 @@ test("r125 + menu Design 2: consistent tinted rows, single status pill", () => {
   assert.ok(html.includes('Standard 12 credits · Lite+ | Quality 45 · Pro+'));
   assert.ok(html.includes('<span class="chat-create-image-pill" aria-hidden="true">Coming soon</span>'));
   // Web search: +2 disclosure + quotas + Pro+ pill, no duplicate lock text
-  assert.match(credits, /Current info from the web · \+2 credits per search query<small class="chat-plus-sub-line">Pro 15\/day · Max 50\/day · Ultra 150\/day<\/small>/);
+  assert.match(credits, /Current info from the web · \+6 credits per search query<small class="chat-plus-sub-line">Pro 15\/day · Max 50\/day · Ultra 150\/day<\/small>/);
   assert.match(credits, /<\/svg>Pro\+/);
   // No centred icon-over-text label span remains
   assert.doesNotMatch(credits, /chat-plus-label/);
@@ -81,7 +81,7 @@ test("r125 i18n parity: new strings in all 7 dictionaries", () => {
     "JEVEXA can make mistakes. Check important information.",
     "Standard 12 credits · Lite+ | Quality 45 · Pro+",
     "Coming soon", "Attach file", "Add a document to your message",
-    "Current info from the web · +2 credits per search query",
+    "Current info from the web · +6 credits per search query",
     "Pro 15/day · Max 50/day · Ultra 150/day", "Open all 10 AI tools"
   ];
   for (const f of files) {
@@ -91,7 +91,7 @@ test("r125 i18n parity: new strings in all 7 dictionaries", () => {
 });
 
 test("r125 asset version propagated", () => {
-  assert.ok(html.includes("r179-20270102"));
+  assert.ok(html.includes("r180-20270102"));
   assert.doesNotMatch(html, /r123-20261230/);
 });
 

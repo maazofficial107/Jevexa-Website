@@ -34,7 +34,7 @@ test("active commercial values unchanged (annual $278/$470, credits, boost)", ()
     [[500, 750], [1000, 2000], [2500, 5500]]
   );
   assert.deepEqual({ ...rates }, { lite: 1, pro: 2.5, max: 5, ultra: 8 });
-  assert.deepEqual({ ...addOns }, { search: 2, image: 2, document: 1 });
+  assert.deepEqual({ ...addOns }, { search: 6, image: 2, document: 1 });
   assert.equal(CREDIT_FORMULA.tokensPerCreditAt1x, 1000);
   assert.equal(CREDIT_FORMULA.minimumSuccessfulCredits, 0.1);
   assert.equal(CREDIT_FORMULA.failedRequestCredits, 0);
@@ -219,8 +219,8 @@ test("token accounting: no double-count, failed = 0, add-ons exact", () => {
     attachments: [{ type: "image/png" }, { type: "application/pdf" }]
   });
   assert.equal(addons.attachmentSurcharge, 3);
-  assert.equal(addons.extraSurcharge, 2);
-  assert.equal(addons.credits, 6);
+  assert.equal(addons.extraSurcharge, 6);
+  assert.equal(addons.credits, 10);
 });
 
 test("worker derives tiers/thinking/ceilings from central config", () => {

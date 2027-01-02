@@ -33,7 +33,7 @@ test('r69: four engines active with owner entitlement', () => {
 test('r69: credit formula MAX(0.1, tokens/1000 x multiplier) + add-ons', () => {
   assert.deepEqual({ ...rates }, { lite: 1, pro: 2.5, max: 5, ultra: 8 });
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 1000 }).credits, 5);
-  assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 2000, searches: 1 }).credits, 12);
+  assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 2000, searches: 1 }).credits, 16);
   // Generated image settles EXACTLY flat Standard 12: Ultra token
   // multiplier (1000 tokens = 8) never stacks on top.
   const ultraImage = calculateUsageCredits({ tier: 'ultra', totalTokens: 1000, generatedImages: 1 });

@@ -51,7 +51,7 @@ export const CREDIT_FORMULA = Object.freeze({
   tokensPerCreditAt1x: 1000,
   minimumSuccessfulCredits: 0.1,
   failedRequestCredits: 0,
-  addOns: Object.freeze({ search: 2, image: 2, document: 1 }),
+  addOns: Object.freeze({ search: 6, image: 2, document: 1 }),
   // Higher reasoning may consume more billable tokens; there is deliberately
   // no separate reasoning multiplier (no double charging).
   reasoningMultiplier: null

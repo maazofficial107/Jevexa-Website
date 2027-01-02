@@ -24,7 +24,7 @@ test("V16 demo is illustrative, stable and reduced-motion safe", () => {
 
 test("pricing claims match backend truth wording", () => {
   for (const page of [index, pricing]) {
-    assert.match(page, /\+2 credits per search query/);
+    assert.match(page, /\+6 credits per search query/);
     assert.match(page, /Non-refundable once delivered/);
   }
   assert.match(index, /Jevexa Fast as a guest — Smart, Deep and Expert engines unlock on paid plans/);

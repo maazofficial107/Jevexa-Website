@@ -59,7 +59,7 @@ class SimpleCdp {
 test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified service credit fields", async () => {
   const workerEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "test-anon-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };

@@ -1,7 +1,8 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **48 numbered migrations** in strict order
-(**#1–#48 all applied** on production, #48 UltraMax DB hardening applied
+The database is built by **49 numbered migrations** in strict order
+(**#1–#48 all applied** on production, #49 welcome-grant guard prepared
+2027-01-02 pending coordinator apply after r176 code is live, #48 UltraMax DB hardening applied
 2027-01-02 after a fresh verified logical backup (54 tables/757 rows,
 sha256 recorded in the fix report), ledger 48 rows; #45 guest device+IP claim
 applied 2026-12-31, #47 workflow client-write revoke applied 2027-01-01
@@ -16,7 +17,7 @@ was renumbered to #46 / `20261231000600` accordingly. Neither migration
 may be applied under its old version.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 48 entries in the correct order, and that every listed file exists.
+exactly 49 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -32,7 +33,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (48 migrations)
+## Canonical sequence (49 migrations)
 
 Applied state (verified on production 2027-01-02): **#1–#48
 are all applied** (ledger 48 rows, top `20270102000100`), including #43 (CRM+Email flagship,
@@ -108,6 +109,7 @@ data are preserved.
 | 46 | `20261231000600` | `supabase/migrations/20261231000600_team_invites_and_linked_members.sql` | **APPLIED on production 2027-01-01** (r164, owner-approved, bundled copy/UI/i18n release, after fresh verified logical backup pre46 53 tables/745 rows, restore drill pass; ledger 47 rows); never re-apply: Team Admin flagship invites, additive/idempotent — `team_invites` table (hash-only copy-link tokens, expiry, single-use status lifecycle, one-pending-per-email, RLS owner-read/service-write), `team_members.linked_user_id`/`activity_verified`/`invited_at`/`accepted_at`, email bounds constraint, seat trigger re-assert. No price/credit/seat/billing change (team seats Free 3 / Lite 5 / Pro 15 / Max 50, Ultra 250 roster entries, owner included); Worker backward-compatible before applying (invite-link endpoints honest 503 until table exists). Renumbered from #44/`20261231000400` (that slot is the applied Workflow #44, and #45/`20261231000500` is the guest claim); do not apply under the old 00400 version |
 | 47 | `20270101000100` | `supabase/migrations/20270101000100_workflow_client_write_revoke.sql` | **APPLIED on production 2027-01-01** (r161, owner-approved, after fresh verified logical backup 53 tables/748 rows; ledger 46 rows top `20270101000100`, client write grants 0, SELECT-only policies verified); never re-apply (r160 NEW-M2): revokes authenticated INSERT/UPDATE/DELETE on `workflows`/`workflow_schedules` (direct PostgREST writes bypass Worker plan caps + 15-minute schedule floor), keeps owner SELECT (lock columns stay Worker-only), drops insert/update/delete policies, service_role keeps full access; pattern of #33. No price/credit/data change; Worker compatible before/after |
 | 48 | `20270102000100` | `supabase/migrations/20270102000100_ultramax_db_hardening.sql` | **APPLIED on production 2027-01-02** (owner-approved UltraMax fix-all, after fresh verified logical backup 54 tables/757 rows + rolled-back rehearsal); never re-apply: D-04 wallet `>= 0` CHECKs, D-05 profiles/user_settings/user_usage backfill + `jevexa_db_parity_check()` (service-role only), D-06 dead policies dropped on 6 grant-less tables + profiles guard trigger (client grants stay OFF), D-07 default-privilege revoke for postgres-created objects (supabase_admin defaults cannot be changed by postgres — migrations only, no dashboard DDL), D-08 FK indexes + initplan policies, D-09 `search_path=''` on 6 definers + legacy `deduct_credits` dropped, D-13 duplicate constraints/index dropped. No price/credit/data-value change |
+| 49 | `20270102000200` | `supabase/migrations/20270102000200_welcome_grant_guard.sql` | **PREPARED 2027-01-02, not yet applied** (flagship security hardening r176; apply only after r176 Worker code is live + fresh verified logical backup): `handle_new_jevexa_user()` creates a balance=0 free wallet with NO welcome ledger row, so the Worker bootstrap disposable/velocity/global-ceiling guard runs before `jevexa_provision_welcome_wallet` grants the unchanged 100 welcome credits exactly once (closes confirmed S2 trigger bypass); other auth triggers untouched; no price/credit change. Ledger becomes 49 rows once applied |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset

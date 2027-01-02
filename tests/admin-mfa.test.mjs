@@ -8,7 +8,7 @@ const ADMIN = "admin@example.com";
 const env = {
   JEVEXA_ENVIRONMENT: "production",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon-key",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ADMIN_EMAIL: ADMIN
 };
@@ -86,7 +86,7 @@ test("admin MFA status: allowlisted aal1 allowed, non-admin 403, unauth 401", as
   assert.equal(ok.status, 200);
   const body = await ok.json();
   assert.equal(body.aal, "aal1");
-  assert.equal(body.enforcement, "log");
+  assert.equal(body.enforcement, "enforce"); // r176: unset enforces in production
   assert.equal(body.recoveryRemaining, 0);
   const other = await worker.fetch(req("/api/admin/mfa/status", "aal2", undefined, "other-token"), env);
   assert.equal(other.status, 403);
@@ -631,5 +631,5 @@ test("admin MFA asset cache-bust r104 wired through build", () => {
   const build = fs.readFileSync(new URL("../scripts/build-assets.mjs", import.meta.url), "utf8");
   assert.match(admin, /admin-mfa\.min\.js\?v=r104-20261228/);
   assert.match(build, /ADMIN_MFA_ASSET_VERSION = "r104-20261228"/);
-  assert.match(build, /ASSET_VERSION = "r175-20270102"/);
+  assert.match(build, /ASSET_VERSION = "r176-20270102"/);
 });

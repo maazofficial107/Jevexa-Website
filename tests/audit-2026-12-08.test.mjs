@@ -144,7 +144,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
   const origFetch = globalThis.fetch;
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
@@ -221,7 +221,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
 test("Test C: Social Media and Content Generation preserve exact facts without 3x filler or altered days", async () => {
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
@@ -316,7 +316,7 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
 
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
@@ -355,7 +355,7 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
 test("Test E: Data Management formats PK mobiles (strict E.164 +92300xxxxxxx), DD/MM/YYYY dates, and never outputs blank anomaly reasons", async () => {
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
@@ -502,7 +502,7 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.208" },
       body: JSON.stringify({ email: "test@example.com" })
-    }), { SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "a", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture", JEVEXA_ENVIRONMENT: "production" });
+    }), { SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture", JEVEXA_ENVIRONMENT: "production" });
     assert.equal(errRes.status, 502);
   } finally {
     globalThis.fetch = origFetch;

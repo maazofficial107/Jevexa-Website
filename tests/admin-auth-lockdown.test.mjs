@@ -8,9 +8,10 @@ const CANONICAL_ADMIN_EMAIL = "maazofficial107@gmail.com";
 const baseEnv = {
   JEVEXA_ENVIRONMENT: "production",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon-key",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ADMIN_EMAIL: CANONICAL_ADMIN_EMAIL,
+  JEVEXA_ADMIN_REQUIRE_AAL2: "log", // explicit: r176 prod-unset enforces
   JEVEXA_TELEMETRY_ENABLED: "true"
 };
 

@@ -10,10 +10,11 @@ const SUPABASE_URL = "https://byopcuspgnhwsrmsxqvm.supabase.co";
 const POLAR_SECRET_BYTES = randomBytes(32);
 const baseEnv = {
   SUPABASE_URL,
-  SUPABASE_ANON_KEY: "anon-fixture",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   JEVEXA_ADMIN_EMAIL: "admin@jevexaai.com",
+  JEVEXA_ADMIN_REQUIRE_AAL2: "log", // explicit: r176 prod-unset enforces
   POLAR_ENABLED: "true",
   POLAR_ACCESS_TOKEN: "polar-access-fixture",
   POLAR_WEBHOOK_SECRET: "whsec_" + POLAR_SECRET_BYTES.toString("base64"),

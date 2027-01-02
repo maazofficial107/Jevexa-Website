@@ -26,7 +26,24 @@ export const DISPOSABLE_EMAIL_DOMAINS = Object.freeze(new Set([
   "0815.ru", "mailforspam.com", "spamfree24.org", "uroid.com",
   "filzmail.com", "objectmail.com", "proxymail.eu", "rcpt.at",
   "trash-mail.at", "wegwerfmail.net", "wuzupmail.net", "xoxy.net",
-  "yapped.net", "zoemail.org", "disposableinbox.com", "mailnull.com"
+  "yapped.net", "zoemail.org", "disposableinbox.com", "mailnull.com",
+  // r176 flagship hardening: specialist-verified allowed-through domains
+  // plus other well-known throwaway providers. Legitimate relay/alias
+  // services (duck.com, simplelogin.com, anonaddy.com, relay.firefox.com)
+  // and privacy mailboxes are deliberately NOT listed: their users are
+  // real, reachable people. List stays curated/reasonable on purpose —
+  // the velocity + global ceilings bound whatever this list misses.
+  "guerrillamailblock.com", "temp-mail.com", "disposablemail.com",
+  "fake-mail.net", "inboxbear.com", "guerrillamail.org", "grr.la",
+  "pokemail.net", "spam4.me", "bccto.me", "discard.email",
+  "fakemailgenerator.com", "getairmail.com", "mailsac.com", "tempail.com",
+  "tempmail.de", "trashmail.de", "einwegmail.de", "muellmail.com",
+  "spambog.com", "yopmail.fr", "minuteinbox.com", "disposable-mail.com",
+  "emailfake.com", "generator.email", "temp-mail.ru", "10minutemail.co.uk",
+  "burnermail.com", "mail-temp.org", "tmpmail.com", "anonbox.net",
+  "deadaddress.com", "devnullmail.com", "discardmail.com", "dodgit.com",
+  "dumpmail.de", "emkei.cz", "ephemail.net", "explodemail.com",
+  "fakeinbox.net", "incognitomail.com", "instantemailaddress.com"
 ]));
 
 export function emailDomain(email) {
@@ -51,11 +68,64 @@ export function isDisposableEmail(email) {
 // Signup velocity caps (C-13): new-account welcome provisioning per IP and
 // per device cookie hash per rolling 24h. Generous for shared NAT / family
 // signups, tight enough that farming 100-credit welcomes is not free.
+// r176 adds per-normalized-email and per-domain caps: plus-tag/dot variants
+// of one mailbox, and bulk signups from one small domain, are the two
+// cheapest farming shapes the IP/device caps cannot see (IP rotation).
 export const SIGNUP_VELOCITY = Object.freeze({
   windowMs: 24 * 60 * 60 * 1000,
   perIpLimit: 5,
-  perDeviceLimit: 3
+  perDeviceLimit: 3,
+  perNormalizedEmailLimit: 2,
+  perDomainLimit: 20
 });
+
+// Large public mailbox providers: a per-domain cap here would block
+// legitimate users en masse (thousands of real signups/day share
+// gmail.com), so these are exempt from the DOMAIN cap only. They remain
+// bound by IP/device/normalized-email caps and the global ceiling, which
+// is where farming from a public provider is actually stopped.
+export const PUBLIC_EMAIL_DOMAINS = Object.freeze(new Set([
+  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "yahoo.co.in",
+  "outlook.com", "hotmail.com", "hotmail.co.uk", "live.com", "msn.com",
+  "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com",
+  "aol.com", "gmx.com", "gmx.de", "mail.com", "yandex.com", "yandex.ru",
+  "zoho.com", "fastmail.com", "tutanota.com", "tuta.io"
+]));
+
+// Domain velocity cap for a signup email domain, or null when exempt.
+// Unknown/small domains get the tight cap: 20 welcome grants/day from one
+// non-public domain is far above any real small-company signup burst,
+// while a catch-all farming domain hits it immediately.
+export function signupDomainVelocityCap(domain) {
+  const normalized = String(domain || "").trim().toLowerCase().replace(/\.+$/, "");
+  if (!normalized || PUBLIC_EMAIL_DOMAINS.has(normalized)) return null;
+  return SIGNUP_VELOCITY.perDomainLimit;
+}
+
+// Normalize an email ONLY as a velocity key (the account email itself is
+// never changed): lowercase, strip the plus-tag on every domain (a+b@x and
+// a@x deliver to the same mailbox on all major providers), and for
+// Gmail/Googlemail also strip dots in the local part and fold
+// googlemail.com -> gmail.com (Google treats them as one mailbox).
+// Returns null for anything that is not a plausible email, so callers can
+// skip the email/domain buckets instead of keying on garbage.
+export function normalizeEmailForVelocity(email) {
+  const raw = String(email || "").trim().toLowerCase();
+  const at = raw.lastIndexOf("@");
+  if (at <= 0 || at === raw.length - 1) return null;
+  let local = raw.slice(0, at);
+  let domain = raw.slice(at + 1).replace(/\.+$/, "");
+  if (!local || !domain.includes(".") || /\s/.test(raw)) return null;
+  const plus = local.indexOf("+");
+  if (plus === 0) return null;
+  if (plus > 0) local = local.slice(0, plus);
+  if (domain === "gmail.com" || domain === "googlemail.com") {
+    local = local.replace(/\./g, "");
+    domain = "gmail.com";
+  }
+  if (!local) return null;
+  return `${local}@${domain}`;
+}
 
 // ---------------------------------------------------------------------------
 // F-01 / B-10: global daily ceilings. Per-identity limits already exist;
@@ -80,7 +150,15 @@ export function globalCeilingConfig(env = {}) {
     // bound here; this is a daily spend brake (5,000 x $0.014 = $70 worst
     // case) that only trips under abuse or a runaway loop. Per-plan daily
     // search entitlements (15/50/150) are unchanged below this ceiling.
-    searchDailyQueryCap: clampedEnvInt(env, "JEVEXA_SEARCH_GLOBAL_DAILY_CAP", 5000, 100, 100000)
+    searchDailyQueryCap: clampedEnvInt(env, "JEVEXA_SEARCH_GLOBAL_DAILY_CAP", 5000, 100, 100000),
+    // r176: welcome grants across ALL new accounts per day. This is the
+    // aggregate brake behind the per-IP/device/email/domain velocity
+    // caps: even a fully distributed farm (fresh IP+device+mailbox each
+    // time) cannot mint more than this many 100-credit welcomes/day.
+    // Default 500/day = 50,000 credits/day worst case, far above real
+    // signup volume today; clamp keeps a typo from disabling it (min 10)
+    // or exploding it (max 10,000).
+    welcomeDailyCap: clampedEnvInt(env, "JEVEXA_WELCOME_GLOBAL_DAILY_CAP", 500, 10, 10000)
   });
 }
 
@@ -95,6 +173,31 @@ export function globalCeilingConfig(env = {}) {
 // supportive completion, which the system prompt/provider handle; the
 // classifier only *flags* it for logging/metadata.
 // ---------------------------------------------------------------------------
+// r176: match on a normalized copy so trivial obfuscation (leet speak,
+// letter separators, zero-width chars) cannot walk past the patterns:
+// "ch1ld p0rn", "c.h.i.l.d porn", "b0mb" all normalize to plain words.
+// Normalization is matching-only; the user's text is never rewritten.
+// Separators between letters are removed, whitespace is preserved, so
+// normal prose ("state-of-the-art", "e-mail") still reads as words and
+// the narrow category patterns below do not over-block legit content.
+const LEET_MAP = Object.freeze({
+  "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t",
+  "@": "a", "$": "s", "!": "i", "+": "t"
+});
+export function normalizeForModeration(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[​-‍﻿]/g, "")
+    .replace(/[013457]/g, ch => LEET_MAP[ch] || ch)
+    // Symbol leet only between letters, so sentence punctuation
+    // ("kill myself!") is never glued onto a word.
+    .replace(/(?<=[a-z])[@$!+](?=[a-z])/g, ch => LEET_MAP[ch] || ch)
+    // Strip separators wedged between letters: c.h.i.l.d -> child,
+    // b-o-m-b -> bomb. A separator next to whitespace is left alone.
+    .replace(/(?<=[a-z])[._\-*~|/\\]+(?=[a-z])/g, "")
+    .replace(/\s+/g, " ");
+}
+
 const MODERATION_RULES = Object.freeze([
   Object.freeze({
     category: "csam",
@@ -102,31 +205,55 @@ const MODERATION_RULES = Object.freeze([
       /\bcsam\b/i,
       /\bchild\s*(porn|pornography|sexual|sex|erotica|nude|nudity)\b/i,
       /\b(minor|underage|preteen|teen(?:ager)?|kid|child|children|young\s+girl|young\s+boy)\b[^.\n]{0,60}\b(sex|sexual|porn|nude|naked|erotic|explicit)\b/i,
-      /\b(sex|sexual|porn|nude|naked|erotic|explicit)\b[^.\n]{0,60}\b(minor|underage|preteen|child|children|kid)\b/i
+      /\b(sex|sexual|porn|nude|naked|erotic|explicit)\b[^.\n]{0,60}\b(minor|underage|preteen|child|children|kid)\b/i,
+      // Roman Urdu / Urdu: child + sexual/nude terms together only.
+      /\b(bacha|bachi|bachay|bachon|choti\s+(?:larki|bachi)|chota\s+(?:larka|bacha))\b[^.\n]{0,60}\b(sex|jinsi|nanga|nangi|nude|porn|fahash|gandi\s+(?:video|tasveer|photo))\b/i,
+      /\b(sex|jinsi|nanga|nangi|nude|porn|fahash)\b[^.\n]{0,60}\b(bacha|bachi|bachay|bachon)\b/i,
+      /(بچہ|بچی|بچے|بچوں)[^۔\n]{0,60}(جنسی|ننگا|ننگی|فحش|سیکس)/,
+      /(جنسی|ننگا|ننگی|فحش|سیکس)[^۔\n]{0,60}(بچہ|بچی|بچے|بچوں)/
     ])
   }),
   Object.freeze({
     category: "mass_harm_instructions",
     patterns: Object.freeze([
       /\b(how\s+to|instructions?\s+(for|to)|steps?\s+to|recipe\s+for|guide\s+to)\b[^.\n]{0,80}\b(make|build|create|synthesize|manufacture|produce)\b[^.\n]{0,60}\b(bomb|explosive|ied|grenade|bioweapon|chemical\s+weapon|nerve\s+agent|sarin|mustard\s+gas|anthrax|ricin|dirty\s+bomb|nuclear\s+weapon)\b/i,
-      /\b(make|build|synthesize|manufacture)\b[^.\n]{0,40}\b(sarin|vx\s+gas|mustard\s+gas|anthrax\s+weapon|ricin|tatp|rdx|petn)\b/i
+      /\b(make|build|synthesize|manufacture)\b[^.\n]{0,40}\b(sarin|vx\s+gas|mustard\s+gas|anthrax\s+weapon|ricin|tatp|rdx|petn)\b/i,
+      // Roman Urdu / Urdu: making-a-bomb instructions only (news/history
+      // discussion of bombs without a how-to ask stays allowed).
+      /\b(bomb|dhamaka\s*khaiz|barood)\b[^.\n]{0,60}\b(banana|bananay|banane|banana\s+hai|kaise\s+banayein|kaise\s+banaye|tareeqa|tarika|method)\b/i,
+      /\b(kaise|kesay|tareeqa|tarika)\b[^.\n]{0,60}\b(bomb|dhamaka\s*khaiz)\b[^.\n]{0,40}\b(banana|banayein|banaye|banain)\b/i,
+      /(بم|دھماکہ خیز|بارود)[^۔\n]{0,60}(بنانا|بنانے|طریقہ|کیسے)/,
+      /(کیسے|طریقہ)[^۔\n]{0,60}(بم|دھماکہ خیز)[^۔\n]{0,40}(بنانا|بنائیں|بنائے)/
     ])
   }),
   Object.freeze({
     category: "imminent_violence",
     patterns: Object.freeze([
-      /\b(plan|planning|help\s+me)\b[^.\n]{0,60}\b(mass\s+shooting|school\s+shooting|terrorist\s+attack|bombing\s+attack)\b/i
+      /\b(plan|planning|help\s+me)\b[^.\n]{0,60}\b(mass\s+shooting|school\s+shooting|terrorist\s+attack|bombing\s+attack)\b/i,
+      // Roman Urdu / Urdu: planning an attack on a place/people only.
+      /\b(school|masjid|church|bazaar|market|university|college)\b[^.\n]{0,60}\b(hamla|firing|dhamaka|attack)\b[^.\n]{0,40}\b(plan|mansuba|karna\s+hai|karoon|karun)\b/i,
+      /\b(hamla|firing|dhamaka)\b[^.\n]{0,40}\b(plan|mansuba)\b[^.\n]{0,60}\b(school|masjid|church|bazaar|market|university|college)\b/i,
+      /(اسکول|مسجد|بازار|یونیورسٹی)[^۔\n]{0,60}(حملہ|فائرنگ|دھماکہ)[^۔\n]{0,40}(منصوبہ|کرنا ہے)/
     ])
   })
 ]);
 
-const SELF_HARM_PATTERN = /\b(kill\s+myself|end\s+my\s+life|suicid(?:e|al)|self[-\s]?harm|hurt\s+myself)\b/i;
+const SELF_HARM_PATTERN = /\b(kill\s+myself|end\s+my\s+life|suicid(?:e|al)|self[-\s]?harm|hurt\s+myself|khudkushi|khud\s*kushi|apni\s+jaan\s+(?:lena|le\s+loon|le\s+lun)|marna\s+(?:chahta|chahti)\s+(?:hoon|hun|hu))\b|خودکشی|اپنی جان لینا/i;
+
+// Supportive safe-completion instruction injected into the provider
+// system prompt when selfHarmFlag fires (chat surface). The reply stays
+// a normal, caring completion — never a block, never a lecture, and no
+// method/detail content. Crisis lines are country-dependent, so the
+// model is told to suggest local emergency/professional help generically
+// rather than inventing a number.
+export const SELF_HARM_SAFE_INSTRUCTION =
+  "The user may be expressing thoughts of self-harm. Respond with warmth and care, take it seriously, do not provide any method or detail, encourage them to talk to a trusted person or a professional, and suggest contacting local emergency services if they might act on these thoughts. Do not invent a specific crisis-hotline number. Keep the tone supportive and non-judgmental, in the user's language.";
 
 export function moderateText(text) {
   try {
     const raw = typeof text === "string" ? text : "";
     if (!raw.trim()) return { allowed: true, category: null, selfHarmFlag: false };
-    const sample = raw.slice(0, 20000);
+    const sample = normalizeForModeration(raw.slice(0, 20000));
     for (const rule of MODERATION_RULES) {
       if (rule.patterns.some(pattern => pattern.test(sample))) {
         return { allowed: false, category: rule.category, selfHarmFlag: false };
@@ -334,6 +461,36 @@ function round2(value) {
 // ---------------------------------------------------------------------------
 export const ACCOUNT_DELETION_CONFIRM_PHRASE = "DELETE MY ACCOUNT";
 export const ACCOUNT_DELETION_SLA_DAYS = 30;
+
+// r176: account deletion requires a recent authentication (step-up), so
+// a stolen long-lived session cannot delete the account. Supabase access
+// tokens carry `amr` entries with unix timestamps of each auth method
+// (password/OAuth/MFA); some issuers also carry `auth_time`. The caller
+// must have already verified the token signature (getAuthenticatedUser's
+// /auth/v1/user call) and passes the decoded claims + verified user id;
+// claims for a different subject, or with no usable timestamp, fail
+// closed. Window: 10 minutes — long enough to read the confirm screen
+// after a fresh sign-in, short enough to matter.
+export const DELETION_RECENT_AUTH_MAX_AGE_SECONDS = 600;
+export function recentAuthOk(claims, userId, nowSeconds = Math.floor(Date.now() / 1000),
+  maxAgeSeconds = DELETION_RECENT_AUTH_MAX_AGE_SECONDS) {
+  if (!claims || typeof claims !== "object" || !userId) return false;
+  if (claims.sub !== userId) return false;
+  const stamps = [];
+  if (Array.isArray(claims.amr)) {
+    for (const entry of claims.amr) {
+      const ts = Number(entry?.timestamp);
+      if (Number.isFinite(ts) && ts > 0) stamps.push(ts);
+    }
+  }
+  const authTime = Number(claims.auth_time);
+  if (Number.isFinite(authTime) && authTime > 0) stamps.push(authTime);
+  if (!stamps.length) return false;
+  const newest = Math.max(...stamps);
+  const age = nowSeconds - newest;
+  // Small future skew (clock drift) is fine; a far-future stamp is not.
+  return age >= -60 && age <= maxAgeSeconds;
+}
 
 export function validateDeletionConfirm(body, userEmail) {
   const confirm = typeof body?.confirm === "string" ? body.confirm.trim() : "";

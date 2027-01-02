@@ -13,17 +13,26 @@
   "use strict";
   if (window.JEVEXA_I18N) return;
 
+  // r179: this registry is the single source of truth for supported UI
+  // languages. Selectors elsewhere (profile/settings/chat/outreach)
+  // must derive their options from JEVEXA_I18N.languages() /
+  // selectorOptions() instead of hardcoding their own lists; adding a
+  // language = one entry here + one dictionary file, nothing else.
+  // Fields: label (selector text), native, dir, htmlLang, intl locale,
+  // dictionary file, optional font, browserPrefixes (BCP 47 prefixes
+  // for Auto resolution, longest match wins), aliases (normalize()).
   var REGISTRY = {
-    auto: { label: "Auto — match my language", native: "Auto", dir: "ltr", htmlLang: "en", intl: "en-US", file: null },
-    en: { label: "English", native: "English", dir: "ltr", htmlLang: "en", intl: "en-US", file: null },
-    roman_urdu: { label: "Roman Urdu", native: "Roman Urdu", dir: "ltr", htmlLang: "ur-Latn", intl: "en-PK", file: "i18n-roman-urdu" },
-    urdu: { label: "Urdu", native: "اردو", dir: "rtl", htmlLang: "ur", intl: "ur-PK", file: "i18n-urdu", font: "Noto+Nastaliq+Urdu:wght@400;600;700" },
-    hindi: { label: "Hindi", native: "हिन्दी", dir: "ltr", htmlLang: "hi", intl: "hi-IN", file: "i18n-hindi", font: "Noto+Sans+Devanagari:wght@400;600;700" },
-    es: { label: "Spanish", native: "Español", dir: "ltr", htmlLang: "es", intl: "es-ES", file: "i18n-es" },
-    fr: { label: "French", native: "Français", dir: "ltr", htmlLang: "fr", intl: "fr-FR", file: "i18n-fr" },
-    de: { label: "German", native: "Deutsch", dir: "ltr", htmlLang: "de", intl: "de-DE", file: "i18n-de" },
-    ar: { label: "Arabic", native: "العربية", dir: "rtl", htmlLang: "ar", intl: "ar-EG", file: "i18n-ar", font: "Noto+Naskh+Arabic:wght@400;600;700" }
+    auto: { label: "Auto — match my language", native: "Auto", dir: "ltr", htmlLang: "en", intl: "en-US", file: null, browserPrefixes: [], aliases: [] },
+    en: { label: "English", native: "English", dir: "ltr", htmlLang: "en", intl: "en-US", file: null, browserPrefixes: ["en"], aliases: ["english"] },
+    roman_urdu: { label: "Roman Urdu", native: "Roman Urdu", dir: "ltr", htmlLang: "ur-Latn", intl: "en-PK", file: "i18n-roman-urdu", browserPrefixes: ["ur-latn"], aliases: ["romanurdu", "hinglish", "ur_latn"] },
+    urdu: { label: "Urdu", native: "اردو", dir: "rtl", htmlLang: "ur", intl: "ur-PK", file: "i18n-urdu", font: "Noto+Nastaliq+Urdu:wght@400;600;700", browserPrefixes: ["ur"], aliases: ["ur"] },
+    hindi: { label: "Hindi", native: "हिन्दी", dir: "ltr", htmlLang: "hi", intl: "hi-IN", file: "i18n-hindi", font: "Noto+Sans+Devanagari:wght@400;600;700", browserPrefixes: ["hi"], aliases: ["hi"] },
+    es: { label: "Spanish", native: "Español", dir: "ltr", htmlLang: "es", intl: "es-ES", file: "i18n-es", browserPrefixes: ["es"], aliases: ["spanish"] },
+    fr: { label: "French", native: "Français", dir: "ltr", htmlLang: "fr", intl: "fr-FR", file: "i18n-fr", browserPrefixes: ["fr"], aliases: ["french"] },
+    de: { label: "German", native: "Deutsch", dir: "ltr", htmlLang: "de", intl: "de-DE", file: "i18n-de", browserPrefixes: ["de"], aliases: ["german"] },
+    ar: { label: "Arabic", native: "العربية", dir: "rtl", htmlLang: "ar", intl: "ar-EG", file: "i18n-ar", font: "Noto+Naskh+Arabic:wght@400;600;700", browserPrefixes: ["ar"], aliases: ["arabic"] }
   };
+  var LANGUAGE_ORDER = Object.keys(REGISTRY);
   var STORAGE_KEY = "jevexa_language";
   var GUEST_KEY = "jevexa_language_guest";
   var CHOICE_AT_KEY = "jevexa_language_updated_at";
@@ -67,35 +76,54 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r177-20270102";
+    return "r179-20270102";
   })();
+
+  var ALIAS_MAP = {};
+  LANGUAGE_ORDER.forEach(function (code) {
+    (REGISTRY[code].aliases || []).forEach(function (alias) { ALIAS_MAP[alias] = code; });
+  });
 
   function normalize(code) {
     var val = String(code || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-    if (val === "english") val = "en";
-    if (val === "ur") val = "urdu";
-    if (val === "hi") val = "hindi";
-    if (val === "spanish") val = "es";
-    if (val === "french") val = "fr";
-    if (val === "german") val = "de";
-    if (val === "arabic") val = "ar";
-    if (val === "romanurdu" || val === "hinglish" || val === "ur_latn") val = "roman_urdu";
+    if (ALIAS_MAP[val]) val = ALIAS_MAP[val];
     return Object.prototype.hasOwnProperty.call(REGISTRY, val) ? val : null;
   }
 
+  // Auto resolution from the registry's browserPrefixes; the longest
+  // matching prefix wins so ur-Latn resolves to Roman Urdu, not Urdu.
   function resolveAuto() {
     var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]);
     for (var i = 0; i < langs.length; i++) {
       var tag = String(langs[i] || "").toLowerCase();
-      if (tag.indexOf("ur") === 0) return "urdu";
-      if (tag.indexOf("hi") === 0) return "hindi";
-      if (tag.indexOf("ar") === 0) return "ar";
-      if (tag.indexOf("es") === 0) return "es";
-      if (tag.indexOf("fr") === 0) return "fr";
-      if (tag.indexOf("de") === 0) return "de";
-      if (tag.indexOf("en") === 0) return "en";
+      var best = null;
+      var bestLength = 0;
+      LANGUAGE_ORDER.forEach(function (code) {
+        (REGISTRY[code].browserPrefixes || []).forEach(function (prefix) {
+          if (tag.indexOf(prefix) === 0 && prefix.length > bestLength) {
+            best = code;
+            bestLength = prefix.length;
+          }
+        });
+      });
+      if (best) return best;
     }
     return "en";
+  }
+
+  // Selector builders for every surface that lists languages: the
+  // registry order and labels are authoritative, callers only render.
+  function languages() {
+    return LANGUAGE_ORDER.map(function (code) {
+      var meta = REGISTRY[code];
+      return {
+        code: code, label: meta.label, native: meta.native,
+        dir: meta.dir, htmlLang: meta.htmlLang
+      };
+    });
+  }
+  function selectorOptions() {
+    return languages().map(function (entry) { return [entry.code, entry.label]; });
   }
 
   function compilePatterns(d) {
@@ -446,6 +474,8 @@
 
   window.JEVEXA_I18N = {
     registry: REGISTRY,
+    languages: languages,
+    selectorOptions: selectorOptions,
     normalize: normalize,
     setLanguage: setLanguage,
     getPreference: function () { return preference; },

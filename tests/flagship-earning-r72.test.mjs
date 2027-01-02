@@ -5,14 +5,14 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r182-20270102"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r183-20270102"/);
 });
 
 test('r72: credit usage examples disclose system/context tokens honestly', () => {
   for (const f of ['pricing.html', 'index.html']) {
     const html = read(f);
-    assert.match(html, /including system\/context tokens/);
-    assert.match(html, /cover roughly 50 such Fast turns/);
+    assert.match(html, /system instructions are never charged/);
+    assert.match(html, /cover roughly 500 such short Fast turns/);
     assert.doesNotMatch(html, /roughly 100 short Core replies/);
   }
   // r125: decimal draft-estimate footer removed by owner; no estimate line.

@@ -49,7 +49,7 @@
     if (!document.querySelector('link[data-jevexa-webhooks-css]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/webhooks.min.css?v=r182-20270102';
+        link.href = '/assets/webhooks.min.css?v=r183-20270102';
         link.dataset.jevexaWebhooksCss = '1';
         link.onerror = () => { link.onerror = null; link.href = '/webhooks.css'; };
         document.head.appendChild(link);

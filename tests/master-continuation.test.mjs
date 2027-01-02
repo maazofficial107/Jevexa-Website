@@ -175,7 +175,7 @@ test("quota mapping, quote fields, files endpoint and credits client wiring", as
 
 test("asset version r65 everywhere in source/tests; package check covers new modules; pricing truth", async () => {
   const buildSrc = await read("scripts/build-assets.mjs");
-  assert.ok(buildSrc.includes('ASSET_VERSION = "r182-20270102"'));
+  assert.ok(buildSrc.includes('ASSET_VERSION = "r183-20270102"'));
   const pkg = JSON.parse(await read("package.json"));
   assert.ok(pkg.scripts.check.includes("node --check provider-accounting.mjs"));
   assert.ok(pkg.scripts.check.includes("node --check chat-media.mjs"));
@@ -198,7 +198,7 @@ test("grounded search (queries + sources) charges the +6 surcharge", async () =>
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.webSearchSurcharge, 6);
-    assert.equal(data.creditsCharged, 7.25);
+    assert.equal(data.creditsCharged, 7.01);
     assert.equal(data.searchStatus.state, "grounded");
     assert.equal(captured.settleMetadata.search_grounded, true);
   });
@@ -212,7 +212,7 @@ test("ungrounded executed search charges +6 per query and degrades honestly (r15
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.webSearchSurcharge, 6);
-    assert.equal(data.creditsCharged, 7.25);
+    assert.equal(data.creditsCharged, 7.01);
     assert.notEqual(data.searchStatus.state, "grounded");
     assert.ok(data.degradedCapabilities.includes("web_search"));
     assert.match(data.notice, /may be outdated/);

@@ -53,6 +53,6 @@ test("r128: copy truth + asset r128", () => {
   assert.match(index, /Jevexa Fast \(1\.0x\)/);
   assert.match(index, /Instant — Ultra-Fast Responses/);
   assert.match(index, /Extended — Longest Reasoning · Ultra/);
-  assert.match(index, /r182-20270102/);
+  assert.match(index, /r183-20270102/);
   assert.doesNotMatch(index, /r128-20261230/);
 });

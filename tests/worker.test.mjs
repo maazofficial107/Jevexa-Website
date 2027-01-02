@@ -248,7 +248,7 @@ test("successful content generation settles measured provider usage", async () =
       const args = JSON.parse(options.body);
       assert.equal(args.p_user_id, userId);
       assert.equal(args.p_request_id, requestId);
-      assert.equal(args.p_usage_tokens, 1500);
+      assert.equal(args.p_usage_tokens, 1106);
       return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
@@ -258,8 +258,8 @@ test("successful content generation settles measured provider usage", async () =
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.content, "A generated blog draft.");
-    assert.equal(payload.creditsCharged, 1.5);
-    assert.equal(payload.creditsRemaining, 98.5);
+    assert.equal(payload.creditsCharged, 1.11);
+    assert.equal(payload.creditsRemaining, 98.89);
     assert.equal(payload.usageEstimated, false);
     assert.equal(payload.requestId, requestId);
     assert.equal(mock.calls.filter(call => call.url.hostname === "api.groq.com").length, 1);
@@ -681,7 +681,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r182-20270102">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r183-20270102">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -1741,8 +1741,8 @@ test("successful OpenRouter usage settles measured credits exactly once", async 
       const args = JSON.parse(options.body);
       assert.equal(args.p_user_id, userId);
       assert.equal(args.p_request_id, requestId);
-      assert.equal(args.p_usage_tokens, 1100);
-      assert.equal(args.p_metadata.charged_credits, 1.1);
+      assert.equal(args.p_usage_tokens, 10);
+      assert.equal(args.p_metadata.charged_credits, 0.1);
       return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
@@ -1753,8 +1753,8 @@ test("successful OpenRouter usage settles measured credits exactly once", async 
     assert.equal(response.status, 200);
     assert.equal(payload.reply, "Hello from OpenRouter.");
     assert.equal(payload.tier, "lite");
-    assert.equal(payload.creditsCharged, 1.1);
-    assert.equal(payload.creditsRemaining, 98.9);
+    assert.equal(payload.creditsCharged, 0.1);
+    assert.equal(payload.creditsRemaining, 99.9);
     assert.equal(payload.usageEstimated, false);
     assert.equal(mock.calls.filter(call => call.url.hostname === "openrouter.ai").length, 1);
   } finally {
@@ -1796,8 +1796,8 @@ test("chat tier access, model selection, attachments, and history are enforced s
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      assert.equal(JSON.parse(options.body).p_usage_tokens, 300);
-      assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 2.75);
+      assert.equal(JSON.parse(options.body).p_usage_tokens, 6);
+      assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 2.02);
       return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
@@ -1807,7 +1807,7 @@ test("chat tier access, model selection, attachments, and history are enforced s
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.tier, "pro");
-    assert.equal(payload.creditsCharged, 2.75);
+    assert.equal(payload.creditsCharged, 2.02);
     assert.equal(payload.reply, "A colorful illustration.");
   } finally {
     mock.restore();
@@ -2758,7 +2758,7 @@ test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits",
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       const settleBody = JSON.parse(options.body);
-      assert.equal(settleBody.p_usage_tokens, 25);
+      assert.equal(settleBody.p_usage_tokens, 20);
       return settledUsage(options, 100);
     }
   });
@@ -2770,7 +2770,7 @@ test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits",
     assert.equal(data.reply, "Hello from the primary model!");
     assert.equal(data.creditsCharged, 0.1);
     assert.equal(data.creditsRemaining, 99.9);
-    assert.equal(data.totalTokens, 25);
+    assert.equal(data.totalTokens, 20);
     assert.equal(mock.calls.some(c => c.url.hostname === "generativelanguage.googleapis.com"), true);
   } finally {
     mock.restore();
@@ -3128,8 +3128,8 @@ test("content generation uses Gemini primary model and settles credits", async (
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.match(data.content, /High-Converting Headline/);
-    assert.equal(data.creditsCharged, 0.2);
-    assert.equal(data.creditsRemaining, 99.8);
+    assert.equal(data.creditsCharged, 0.16);
+    assert.equal(data.creditsRemaining, 99.84);
     assert.equal(mock.calls.some(c => c.url.hostname === "generativelanguage.googleapis.com"), true);
   } finally {
     mock.restore();
@@ -3422,7 +3422,7 @@ test("chat and content generation return credits_used and remaining_credits for 
     assert.equal(chatPayload.remaining_credits, 499.9);
     assert.equal(chatPayload.promptTokens, 15);
     assert.equal(chatPayload.completionTokens, 20);
-    assert.equal(chatPayload.totalTokens, 35);
+    assert.equal(chatPayload.totalTokens, 23);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -3474,11 +3474,11 @@ test("content generation returns credits_used and remaining_credits for live UI 
     const contentRes = await worker.fetch(makeContentRequest(contentRequestBody), geminiEnv);
     assert.equal(contentRes.status, 200);
     const contentPayload = await contentRes.json();
-    assert.equal(contentPayload.creditsCharged, 1.2);
-    assert.equal(contentPayload.credits_used, 1.2);
-    assert.equal(contentPayload.creditsRemaining, 498.8);
-    assert.equal(contentPayload.remaining_credits, 498.8);
-    assert.equal(contentPayload.totalTokens, 1200);
+    assert.equal(contentPayload.creditsCharged, 0.81);
+    assert.equal(contentPayload.credits_used, 0.81);
+    assert.equal(contentPayload.creditsRemaining, 499.19);
+    assert.equal(contentPayload.remaining_credits, 499.19);
+    assert.equal(contentPayload.totalTokens, 806);
     assert.equal(contentPayload.promptTokens, 500);
     assert.equal(contentPayload.completionTokens, 700);
   } finally {
@@ -3577,8 +3577,8 @@ test("character-based token fallback applies when provider omits token metadata"
     const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Test fallback estimation", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
-    // r169: full-prompt fallback (system+history) — never near-free.
-    assert.ok(data.creditsCharged > 1, String(data.creditsCharged));
+    // r183 halal: fallback estimates billable tokens only (system free).
+    assert.ok(data.creditsCharged >= 0.1 && data.creditsCharged < 1, String(data.creditsCharged));
     assert.equal(data.credits_used, data.creditsCharged);
     assert.equal(data.usageEstimated, true);
     assert.ok(data.totalTokens > 0);
@@ -3764,7 +3764,7 @@ test("regression 3: content generation credit settlement charges measured usage 
     const successRes = await worker.fetch(makeContentRequest(contentRequestBody), geminiEnv);
     assert.equal(successRes.status, 200);
     const successData = await successRes.json();
-    assert.equal(successData.creditsCharged, 1.2);
+    assert.equal(successData.creditsCharged, 0.81);
     assert.equal(settleCalled, true, "Settlement must be called on success");
     assert.equal(releaseCalled, false, "Release must not be called on success");
 
@@ -4172,8 +4172,8 @@ test("stability: Content Generation succeeds cleanly and fails over seamlessly t
     assert.equal(groqHit, true, "Groq primary was attempted first");
     assert.equal(geminiHit, true, "Gemini was seamlessly failed over to");
     assert.match(data.content, /High quality marketing blog post/);
-    assert.equal(data.creditsCharged, 1.2);
-    assert.equal(data.remaining_credits, 98.8);
+    assert.equal(data.creditsCharged, 0.81);
+    assert.equal(data.remaining_credits, 99.19);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4515,7 +4515,7 @@ test("upgrade 1: content generation rapid requests with Groq 429 rate limit fail
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.content, "High quality marketing copy from Gemini.");
-    assert.equal(data.creditsCharged, 1.5);
+    assert.equal(data.creditsCharged, 1.11);
     assert.ok(groqAttempts >= 1, "Groq was called first");
     assert.equal(geminiSuccesses, 1, "Gemini delivered output after Groq 429");
   } finally {
@@ -6919,9 +6919,10 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
     }), { ...env, GEMINI_API_KEY: "gemini-fixture" });
     assert.equal(response.status, 200);
     const result = await response.json();
-    assert.equal(result.tokensUsed, 1600);
-    // 1600 tokens at the lite rate + image attachment surcharge.
-    assert.equal(result.creditsUsed, 3.6);
+    assert.equal(result.tokensUsed, 909);
+    // r183 halal billing: 1600 provider tokens minus ~691 OCR system
+    // instruction tokens = 909 billable at lite rate + image surcharge.
+    assert.equal(result.creditsUsed, 2.91);
     assert.equal(recorded, result.tokensUsed);
   } finally { mock.restore(); }
 });
@@ -8155,7 +8156,7 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
       body: { requestId, documentType: "invoice", documentText: "Invoice 100 Total 4800", fileName: "invoice.png", fileData: "data:image/png;base64,iVBORw0KGgo=", currency: "PKR" }
     }), { ...env, GEMINI_API_KEY: "gemini-fixture" });
     assert.equal(ocrRes.status, 503);
-    assert.deepEqual(settleCalls, [2400]);
+    assert.deepEqual(settleCalls, [1709]); // r183: 2400 provider - 691 system-free
 
     const socialRes = await worker.fetch(makeRequest("/api/social/generate", {
       body: { requestId, platform: "twitter", topic: "Launch fast." }

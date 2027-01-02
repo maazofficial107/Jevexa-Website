@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r182-20270102" fetchpriority="high">
+    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r183-20270102" fetchpriority="high">
 
     <title>JEVEXA | AI Automation Tools &amp; Workflow Studio</title>
 
@@ -106,10 +106,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r182-20270102">
-    <link rel="stylesheet" href="/assets/icons.min.css?v=r182-20270102" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r182-20270102"></noscript>
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r182-20270102">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r183-20270102">
+    <link rel="stylesheet" href="/assets/icons.min.css?v=r183-20270102" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r183-20270102"></noscript>
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r183-20270102">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
 <style id="jevexa-notifications-css">
 .jevexa-notifications{position:relative;flex:0 0 auto}
@@ -2831,7 +2831,7 @@
                 <div class="credit-explainer-strip glass" aria-label="How JEVEXA credits work">
                     <div class="credit-explainer-item">
                         <span class="credit-exp-badge">1 credit = 1,000 tokens</span>
-                        <p>On <strong>Jevexa Fast (1.0x)</strong>, 1 credit covers 1,000 input + output tokens.</p>
+                        <p>On <strong>Jevexa Fast (1.0x)</strong>, 1 credit covers 1,000 counted tokens — only your message, conversation and reply. JEVEXA system instructions are never charged.</p>
                     </div>
                     <div class="credit-explainer-item">
                         <span class="credit-exp-badge">Engine Multipliers</span>
@@ -3076,7 +3076,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r182-20270102" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r183-20270102" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3128,7 +3128,7 @@
             <div class="glass" style="margin:24px auto; padding:20px 24px; border-radius:14px; max-width:860px;">
                     <h3 style="margin-bottom:8px;">What credits get you — usage examples</h3>
                     <p style="color:var(--text-secondary); line-height:1.65;">Minimum 0.1 credit per successful run · web search +6 credits per search query (a reply may run several) · image attachment +2 · document +1 · image generation coming soon (planned Standard 12 credits paid / Quality 45 credits Pro+; not available yet). Full metering table on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.<br>
-                    <strong>Usage examples (actual length varies):</strong> a short chat turn of about 2,000 tokens in total — including system/context tokens, your message and the reply — costs about 2 credits on Jevexa Fast, 5 on Jevexa Smart, 10 on Jevexa Deep and 16 on Jevexa Expert, before search/image/document add-ons. So 100 welcome credits (100,000 Fast tokens) cover roughly 50 such Fast turns, and Lite's 1,000 credits/month (1,000,000 Fast tokens) cover roughly 200 such turns on the Smart engine. Longer conversations cost more per turn because history is counted each time. Failed runs cost 0 credits.</p>
+                    <strong>Fair billing:</strong> only your message, conversation history, saved context and the reply are counted — <strong>JEVEXA system instructions are never charged</strong>. <strong>Usage examples (actual length varies):</strong> a short chat turn of about 200 counted tokens (your message + reply) costs about 0.20 credits on Jevexa Fast, 0.50 on Jevexa Smart, 1.00 on Jevexa Deep and 1.60 on Jevexa Expert, before search/image/document add-ons. So 100 welcome credits (100,000 counted Fast tokens) cover roughly 500 such short Fast turns, and Lite's 1,000 credits/month (1,000,000 counted Fast tokens) cover roughly 2,000 such turns on the Smart engine. Longer conversations cost more per turn because history is counted each time. Failed runs and greetings cost 0 credits.</p>
                 </div>
                 <p class="founder-line" style="text-align:center;color:var(--text-secondary);margin:18px auto 6px;max-width:760px;line-height:1.65;">Built and owned by <strong>Muhammad Maaz</strong> (Yazman, Punjab, Pakistan) — one workspace, ten AI tools, direct support at support@jevexaai.com. <a href="/about#founder" style="color:var(--cyan);text-decoration:underline;">Muhammad Maaz, Owner &amp; Founder of JEVEXA AI →</a></p>
                 <p class="pricing-terms">Subscriptions renew automatically until canceled. Credits reset monthly, including on annual plans. Eligible purchases follow our <a href="/refund-policy" style="color:var(--cyan); text-decoration:underline;">7-day refund policy</a> (less than 10% of the monthly allowance used) and <a href="/service-delivery-policy" style="color:var(--cyan); text-decoration:underline;">Service Delivery Policy</a>. Email Support: Response within 24 hours (Mon–Sat) on every plan. <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Compare full pricing matrix →</a></p>
@@ -4498,11 +4498,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r182-20270102"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r182-20270102"></script>
- <script defer src="/assets/js/script.min.js?v=r182-20270102"></script>
-<script defer src="/assets/js/currency.min.js?v=r182-20270102"></script>
- <script defer src="/assets/js/content.min.js?v=r182-20270102" fetchpriority="low"></script>
+ <script defer src="/assets/js/i18n.min.js?v=r183-20270102"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r183-20270102"></script>
+ <script defer src="/assets/js/script.min.js?v=r183-20270102"></script>
+<script defer src="/assets/js/currency.min.js?v=r183-20270102"></script>
+ <script defer src="/assets/js/content.min.js?v=r183-20270102" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4858,7 +4858,7 @@
 
 </div>
 
-<script async src="/assets/js/premium.min.js?v=r182-20270102" fetchpriority="low"></script>
+<script async src="/assets/js/premium.min.js?v=r183-20270102" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4914,8 +4914,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script async src="/assets/js/flagship-anim.min.js?v=r182-20270102" fetchpriority="low"></script>
-<script async src="/assets/js/support.min.js?v=r182-20270102" fetchpriority="low"></script>
+<script async src="/assets/js/flagship-anim.min.js?v=r183-20270102" fetchpriority="low"></script>
+<script async src="/assets/js/support.min.js?v=r183-20270102" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

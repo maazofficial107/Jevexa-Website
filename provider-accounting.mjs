@@ -982,7 +982,7 @@ export function appliedCapabilities(trace, options = {}) {
       queries,
       queryCount,
       // r150 CB-M8: executed queries on the delivering attempt split
-      // by grounding, so the Worker can charge +2 per executed query
+      // by grounding, so the Worker can charge +6 per executed query
       // (capped at the reserved amount) even when no usable sources
       // came back — provider search cost was still incurred.
       executedQueryCount: queryCount,

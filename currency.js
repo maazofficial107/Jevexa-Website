@@ -499,7 +499,7 @@
         document.querySelectorAll('[data-annual-discount][data-charge-plan]').forEach(function (el) {
             var d = derivedFor(el);
             if (!d) return;
-            el.textContent = 'Save 20% with annual billing'
+            el.textContent = 'Save ~20% with annual billing'
                 + (d.annual ? ' (' + d.annual + '/yr' + estSuffix(d) + ' \u00b7 ' : ' \u00b7 ')
                 + creditsOf(el) + ' credits/month, reset monthly \u2014 not granted upfront'
                 + (d.annual ? ')' : '');

@@ -49,7 +49,10 @@ function turnstileWidgetPainted(mount) {
         if (!mount) return false;
         // A painted managed widget always contains its iframe; an empty
         // container div without one is exactly the blank-dialog failure.
-        return Boolean(mount.querySelector && mount.querySelector('iframe'));
+        const frame = mount.querySelector && mount.querySelector('iframe');
+        if (!frame) return false;
+        const rect = frame.getBoundingClientRect ? frame.getBoundingClientRect() : null;
+        return !rect || (rect.width >= 100 && rect.height >= 40);
     } catch { return false; }
 }
 // r119: absolute deadline for one explicit request. Phase timers used to

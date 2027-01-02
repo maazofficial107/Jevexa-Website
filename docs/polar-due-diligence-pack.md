@@ -26,7 +26,7 @@ genuine payment completes.
   monthly credits): Mini $5 / 750, Standard $10 / 2,000, Power $25 / 5,500.
 - Free account: 100 welcome credits, once per account.
 - Engines: Fast 1.0x / Smart 2.5x (Lite+) / Deep 5.0x (Pro+) / Expert 8.0x
-  (Max+). 1 credit = 1,000 tokens; live web search +2 credits per completed
+  (Max+). 1 credit = 1,000 tokens; live web search +6 credits per completed
   query; document +1; failed/cancelled runs charge 0. Image generation is
   NOT sold yet (flag off, shown as coming soon, no credits charged).
 - Fixed prices in 48 currencies (display = charge); KWD estimate-only,

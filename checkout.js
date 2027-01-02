@@ -860,7 +860,7 @@
                             // QA-N06: no routine verifying text; the
                             // dialog itself is the visible check, with
                             // checkout-context copy (NEW-01).
-                            const mod = await import('/assets/js/turnstile.min.js?v=r175-20270102');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r176-20270102');
                             turnstileToken = await mod.requestTurnstileToken('auth', undefined, { context: 'checkout' });
                             show('Creating your secure guest checkout…');
                         }

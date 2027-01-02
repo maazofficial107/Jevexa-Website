@@ -13,8 +13,7 @@ test("r132 QA-N06: no verifying banner, pill starts Thinking, delayed fallback",
   assert.doesNotMatch(credits, /phase:\s*turnstileEnabled \? 'verifying'/);
   // exactly one delayed-fallback write of the verifying text (pill only)
   const writes = credits.match(/textContent = 'Verifying security check…'/g) || [];
-  assert.equal(writes.length, 1);
-  assert.match(credits, /4000|4_000|VERIFYING.*DELAY|delayed/i);
+  assert.equal(writes.length, 0); // P4-01: no verifying text ever
   // Turnstile still required per send, token acquired before POST
   assert.match(credits, /await acquireChatTurnstileToken\(/);
 });

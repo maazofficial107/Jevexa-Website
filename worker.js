@@ -13974,7 +13974,7 @@ function isValidCalendarDate(year, month, day) {
             return { value: `+1${digits}`, reason: null };
         }
         // Regional trunk-0 / national formats only under an explicit preset.
-        if (preset === "pk" && /^03\d{9}$/.test(digits)) return { value: pkSpaced(digits.slice(1)), reason: null };
+        if ((preset === "pk" || preset === "international") && /^03\d{9}$/.test(digits)) return { value: pkSpaced(digits.slice(1)), reason: null };
         if (preset === "uk" && /^07\d{9}$/.test(digits)) return { value: `+44${digits.slice(1)}`, reason: null };
         if (preset === "uae" && /^05\d{8}$/.test(digits)) return { value: `+971${digits.slice(1)}`, reason: null };
         if (preset === "au" && /^04\d{8}$/.test(digits)) return { value: `+61${digits.slice(1)}`, reason: null };
@@ -21200,7 +21200,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
       "sha256-tksDLoxnYvvfJszM2xijrk/rxcMzllgNuu3M+UJP16w=", // r175 admin/contact/pricing inline blocks (matches _headers)
     "sha256-Fn0cVbjwfNSCw0dmR7me+1Ylrk0AKf2PAzk2HwDxeCE=",
     "sha256-Jfw90NwBkkiZGCKrQLJd0+2tx3TwYm2jwmkq+4vKSqs=", // r175 inline block (matches _headers)
-    "sha256-4IvBLPLDz5qeTZnbhECXUYZNt5cmHKoJHcUObma/3CQ=" // r179 admin.html inline regional-mirror script (matches _headers)
+    "sha256-qDUvYvEDWl0s+3FwUIQJ0R28gRHlFYtPwOf24d4jTis=" // r181 admin.html inline script after asset bump (matches _headers)
 ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -22019,11 +22019,40 @@ const TOOL_ROUTE_SHELL_SCRIPT = `<script id="jevexa-tool-route-shell-script">(fu
   + `if(seen||Date.now()-t0>12000)reveal();`
   + `},200);})();</script>`;
 
+
+// P4-05: locked sign-in tool routes must not serve the full homepage
+// marketing body under a tool title/canonical (duplicate body across
+// 4 URLs + home). Strip homepage-only sections server-side with
+// balanced <section> counting; hero (tool h1/summary/overview),
+// workspaces, nav and footer stay.
+function stripHomepageSections(html, ids) {
+  let out = html;
+  for (const id of ids) {
+    const openRe = new RegExp(`<section[^>]*\bid="${id}"[^>]*>`, "i");
+    const m = openRe.exec(out);
+    if (!m) continue;
+    let depth = 0, i = m.index, end = -1;
+    const tagRe = /<section\b[^>]*>|<\/section\s*>/gi;
+    tagRe.lastIndex = m.index;
+    let tm;
+    while ((tm = tagRe.exec(out))) {
+      if (tm[0].startsWith("</")) { depth -= 1; if (depth === 0) { end = tagRe.lastIndex; break; } }
+      else if (!tm[0].endsWith("/>")) depth += 1;
+    }
+    if (end > m.index) out = out.slice(0, m.index) + out.slice(end);
+  }
+  return out;
+}
+const LOCKED_TOOL_CANONICALS = Object.freeze(["/tools/team-admin", "/tools/workflow-automation", "/tools/mini-crm", "/tools/outreach-generator"]);
+
 async function applyToolSeoMetadata(response, seoMeta) {
   if (!seoMeta || !response || !response.ok) return response;
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
   if (!response.body || (contentType && !contentType.includes("text/html"))) return response;
-  const html = withoutHomepageSchema(await response.text());
+  let html = withoutHomepageSchema(await response.text());
+  if (LOCKED_TOOL_CANONICALS.includes(seoMeta.canonical)) {
+    html = stripHomepageSections(html, ["automation-studio", "features", "how", "samples", "pricing", "showcase", "trust", "guides", "faq", "contact"]);
+  }
   const fullCanonical = `${SITE_URL}${seoMeta.canonical}`;
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
     ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
@@ -22127,10 +22156,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r180-20270102" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r180-20270102">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r180-20270102" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r180-20270102" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r181-20270102" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r181-20270102">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r181-20270102" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r181-20270102" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -22154,7 +22183,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r180-20270102"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r181-20270102"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

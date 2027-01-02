@@ -3195,6 +3195,8 @@ body .tool-workspace .btn-generate{background:var(--jv-accent);color:#FFF;box-sh
   right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
  body .jevexa-support-btn .support-label,body .jevexa-support-btn span:not(:first-child){display:none}
  body{padding-bottom:72px}
+ /* P4-02: hero service chips reserve FAB width so labels never clip under it */
+ .jv16-chips{padding-right:64px}
 }
 /* Reveal fallback: content never stays invisible (anchor/fast scroll). */
 html.aos-fallback [data-aos]{opacity:1!important;transform:none!important}

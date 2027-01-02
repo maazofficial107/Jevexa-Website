@@ -233,7 +233,6 @@
     // no tokenless send and no fake success. The single 403 retry with
     // the same requestId remains as a fallback for an expired-token race.
     const TURNSTILE_PREWARM_AWAIT_MS = 5000;
-    const TURNSTILE_VERIFYING_PILL_DELAY_MS = 4000;
     // r132: prewarm refresh — a cached token lives 60s (turnstile.js
     // TTL); refresh at TTL-10s while chat is open and the composer is
     // focused or holds a draft, so a normal send stays on the 0ms
@@ -263,26 +262,9 @@
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
         const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.('chat');
         if (cached) return cached;
-        // r150 (QA-N06): routine send (token within ~4s) NEVER shows
-        // verifying text anywhere — banner, pill, retry or resend. Only
-        // the delayed fallback past ~4s switches the one pill once;
+        // P4-01/QA-N06: NO verifying text ever — pill stays Thinking;
         // terminal failure surfaces as error + Retry with draft kept.
-        let verifyingPillTimer = setTimeout(() => {
-            verifyingPillTimer = null;
-            if (signal?.aborted) return;
-            const typingEl = document.getElementById('typingMsg');
-            if (!typingEl || typingEl.dataset.phase === 'generating') return;
-            typingEl.dataset.phase = 'verifying';
-            const textEl = document.getElementById('liveChatStatusText');
-            const iconEl = document.getElementById('liveChatIcon');
-            if (textEl) textEl.textContent = 'Verifying security check…';
-            if (iconEl) iconEl.className = 'fas fa-shield-halved';
-        }, TURNSTILE_VERIFYING_PILL_DELAY_MS);
-        try {
-            return await acquireChatTurnstileTokenInner(signal);
-        } finally {
-            if (verifyingPillTimer !== null) clearTimeout(verifyingPillTimer);
-        }
+        return await acquireChatTurnstileTokenInner(signal);
     }
     async function acquireChatTurnstileTokenInner(signal) {
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
@@ -9357,7 +9339,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r180-20270102'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r181-20270102'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

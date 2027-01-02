@@ -129,8 +129,7 @@ test('plan lookup checks error and defers gates', () => {
 // QA-N06: verifying text is never written anywhere
 test('QA-N06 routine send never shows verifying text; delayed fallback only', () => {
   const writes = credits.match(/textContent = 'Verifying security check…'/g) || [];
-  assert.equal(writes.length, 1);
-  assert.match(credits, /TURNSTILE_VERIFYING_PILL_DELAY_MS = 4000/);
+  assert.equal(writes.length, 0); // P4-01: no verifying text ever
   assert.doesNotMatch(credits, /turnstileNoticeText\.textContent = 'Verifying/);
   assert.match(credits, /JEVEXA_RESET_TURNSTILE/);
 });

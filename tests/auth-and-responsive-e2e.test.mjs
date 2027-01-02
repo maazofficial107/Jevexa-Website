@@ -99,7 +99,7 @@ class SimpleCdp {
 test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning and auth metadata", async () => {
   const baseEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "test-anon-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production",
     ASSETS: {

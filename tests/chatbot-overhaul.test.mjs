@@ -9,7 +9,7 @@ const readAsset = (relPath) => readFile(new URL(`../${relPath}`, import.meta.url
 const userId = "22222222-2222-4222-8222-222222222222";
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
@@ -471,7 +471,7 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r175-20270102/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r176-20270102/);
   // r98 M2: chat payload lazy-loads on intent, not eager in index.html.
   assert.doesNotMatch(indexHtml, /<script[^>]+credits\.min\.js/);
 });

@@ -17,14 +17,14 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
-test("migrations README tells the truth: 48 sequence, #1-#48 applied (#48 UltraMax)", () => {
+test("migrations README tells the truth: 49 sequence, #1-#48 applied, #49 prepared (#48 UltraMax)", () => {
   const readme = read("supabase/migrations/README.md");
   assert.doesNotMatch(readme, /#1–#36 are applied on production/);
   assert.match(readme, /#29[\s\S]{0,160}applied/);
   assert.match(readme, /20261229210000/);
   assert.match(readme, /never re-apply/);
   assert.match(readme, /Admin MFA recovery codes/);
-  assert.match(readme, /48 numbered migrations/);
+  assert.match(readme, /49 numbered migrations/);
   assert.match(readme, /#1–#48 all applied/);
   assert.match(readme, /#45 guest device\+IP claim/);
   assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164/);

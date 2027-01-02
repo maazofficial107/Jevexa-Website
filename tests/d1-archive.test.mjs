@@ -109,9 +109,10 @@ function createBaseEnv(db) {
     JEVEXA_ENVIRONMENT: "production",
     JEVEXA_TELEMETRY_ENABLED: "true",
     JEVEXA_ADMIN_EMAIL: "maazofficial107@gmail.com",
+  JEVEXA_ADMIN_REQUIRE_AAL2: "log", // explicit: r176 prod-unset enforces
     TELEMETRY_HASH_SALT: "test-salt-value-123456",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon-key",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     DB: db
   };

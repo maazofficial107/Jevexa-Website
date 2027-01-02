@@ -15,7 +15,7 @@ import worker, {
 const userId = "33333333-3333-4333-8333-333333333333";
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   GROQ_API_KEY: "unit-groq"
@@ -66,7 +66,7 @@ function installMock(opts = {}) {
         return Response.json({ success: false, "error-codes": ["invalid-input-response"] });
       }
       if (state.turnstile === "unavailable") return new Response("down", { status: 502 });
-      return Response.json({ success: true, action: "chat", hostname: "jevexaai.com" });
+      return Response.json({ success: true, action: "chat", hostname: "jevexaai.com", challenge_ts: new Date().toISOString() });
     }
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, user_metadata: {} });
     if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") return Response.json({ allowed: true });

@@ -628,7 +628,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     assert.equal(firstChatState.webBtnLabel, "Web Search");
     assert.equal(firstChatState.webBtnLocked, "true");
     assert.equal(firstChatState.webBtnAriaDisabled, "true", "Batch C: locked Web Search aria-disabled is truthful");
-    assert.match(firstChatState.statusText, /^Jevexa Fast\s+Ready$/, "Footer status stays transient, no used/remaining duplication");
+    assert.equal(firstChatState.statusText, '', 'r184: idle Ready line removed, no duplication');
     assert.equal(firstChatState.usedLabel, "1 credit used", "Exact settlement charge renders once under the reply");
     assert.doesNotMatch(firstChatState.statusText, /Token-weighted|Used credit|Remaining credit/);
     assert.match(firstChatState.botText, /const hello/);

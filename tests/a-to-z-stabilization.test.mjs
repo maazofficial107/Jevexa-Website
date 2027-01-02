@@ -700,7 +700,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     // Exact settlement charge once under the reply; footer transient only
     assert.equal(chatState.usedLabel, "3 credits used", "Exact settlement charge must render under the reply");
     assert.equal(chatState.usedLabelCount, 1, "Used-credits metadata must render exactly once per reply");
-    assert.match(chatState.statusText, /^Jevexa Fast\s+Ready$/, "Bottom status bar stays transient engine Ready");
+    assert.equal(chatState.statusText, '', 'r184: idle Ready line removed, status row empty');
     assert.doesNotMatch(chatState.statusText, /Used credit|Remaining credit/);
     assert.equal(chatState.copied, "Clean AI response without footer pollution.");
     assert.doesNotMatch(chatState.copied, /Used credit/);

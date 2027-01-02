@@ -3840,3 +3840,12 @@ html.is-scrolling .feature-card{
 .footer .social,.socials .social{min-width:44px;min-height:44px}
 .jv16-chip{min-height:40px}
 @media(max-width:640px){.footer a:not(.logo,.social){min-height:44px}}
+
+/* ===== Batch G frontend fixes (2027-01-02) ===== */
+/* G-01 sign-in tool landings clipped right on mobile: overview min-content
+   (nowrap guide/related buttons) forced hero children to ~430px at 375px. */
+.hero>*{min-width:0}
+.tool-ssr-overview{max-width:min(780px,100%);min-width:0;overflow-wrap:break-word}
+.tool-ssr-links .btn{white-space:normal;text-align:center;min-height:40px}
+/* A-05 tap targets: tool-card try links, guide links, showcase launchers. */
+.feature-card a.feature-try-link,a.guide-card-link,button.showcase-launch{min-height:40px;display:inline-flex;align-items:center}

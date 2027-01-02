@@ -1195,7 +1195,7 @@ body .tool-card-icon{width:50px!important;height:50px!important;font-size:21px!i
 
 /* ===== V16 live-workspace hero (r173) ===== */
 .jv16-hero{padding:118px 24px 34px;overflow:hidden}
-.jv16-wrap{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1.08fr .92fr;gap:40px;align-items:start}
+.jv16-wrap{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:40px;align-items:start}
 .jv16-pill{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;font-weight:700;letter-spacing:.08em;padding:9px 16px;border-radius:999px;border:1px solid rgba(167,139,250,.55);background:rgba(109,76,246,.16);color:#d9ceff}
 .jv16-dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 12px #34d399}
 .jv16-title{font-size:clamp(36px,3.6vw,52px);line-height:1.08;margin:16px 0 12px;letter-spacing:-.02em}
@@ -1238,7 +1238,7 @@ html[data-jevexa-theme="light"] .jv16-lede,html[data-jevexa-theme="light"] .jv16
 html[data-jevexa-theme="light"] .jv16-pill{color:#4c2fd9;background:rgba(109,76,246,.1)}
 html[data-jevexa-theme="light"] .jv16-svc-label{color:#5b3df0}
 html[data-jevexa-theme="light"] .jv16-chip{color:#1c1830}
-@media(max-width:960px){.jv16-wrap{grid-template-columns:1fr}.jv16-hero{padding:104px 18px 28px}.jv16-panel{max-height:none}}
+@media(max-width:960px){.jv16-wrap{grid-template-columns:minmax(0,1fr)}.jv16-copy{min-width:0}.jv16-hero{padding:104px 18px 28px}.jv16-panel{max-height:none}}
 @media(prefers-reduced-motion:reduce){.jv16-chip,.jv16-chip.on,.jv16-chip.on::before,.jv16-rline{animation:none!important}}
 
 .jv16-hero{display:block!important;min-height:0!important}
@@ -1292,7 +1292,7 @@ body .jv16-ai{height:168px;min-height:168px}
 .price-card .price-features{margin:12px 0 18px;display:grid;gap:8px}
 .price-card .price-features li{font-size:13.5px;line-height:1.45;padding:0;color:#e6e2f5}
 .price-card .price-features li i{color:var(--pc);margin-right:7px}
-.price-card .price-features li.disabled{opacity:.55;font-size:12.5px}
+.price-card .price-features li.disabled{opacity:1;color:#c9cdd6;font-size:12.5px}
 .price-card .btn{margin-top:auto;width:100%;justify-content:center;padding:13px 16px;border-radius:13px;
   font-weight:700;border:1.5px solid var(--pc)!important;color:#fff!important;
   background:color-mix(in srgb,var(--pc) 42%,#171717)!important}
@@ -1319,7 +1319,7 @@ html[data-jevexa-theme="light"] .price-card .discount-tag{color:#2c2745}
 .pricing-card .pricing-features{margin:12px 0 18px;display:grid;gap:8px}
 .pricing-card .pricing-features li{font-size:13.5px;line-height:1.45;color:#e6e2f5}
 .pricing-card .pricing-features li i{color:var(--pc);margin-right:7px}
-.pricing-card .pricing-features li.disabled{opacity:.55;font-size:12.5px}
+.pricing-card .pricing-features li.disabled{opacity:1;color:#c9cdd6;font-size:12.5px}
 .pricing-card .btn{margin-top:auto;width:100%;justify-content:center;padding:13px 16px;border-radius:13px;
   font-weight:700;border:1.5px solid var(--pc)!important;color:#fff!important;
   background:color-mix(in srgb,var(--pc) 42%,#171717)!important}
@@ -1362,3 +1362,5 @@ html[data-jevexa-theme="light"] body .price-card .price-amount .amount{color:#17
     border-radius:14px;background:rgba(109,76,246,.10);font-size:13.5px;font-weight:600}
   .pricing-standalone-hero{padding-top:96px}
 }
+
+html[data-jevexa-theme="light"] :is(.price-card,.pricing-card) li.disabled{color:#4a4468}

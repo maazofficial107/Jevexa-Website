@@ -8,6 +8,16 @@
             target?.addEventListener(type, handler, options?.listenerOptions);
         }
     };
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
     function initContentEngine() {
         const form = document.getElementById('contentForm');
     const topicInput = document.getElementById('contentTopic');
@@ -1541,7 +1551,7 @@
         }
 
         historyList.innerHTML = history.map(item => {
-            const dateStr = new Date(item.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            const dateStr = regionalDateTime(item.timestamp, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
             const preview = escapeContentHtml(cleanGeneratedContent(item.content || '').slice(0, 140));
             const safeTopic = escapeContentHtml((item.topic || 'Untitled').slice(0, 48));
             const safeType = escapeContentHtml(item.type || 'content');

@@ -79,6 +79,10 @@
     }
     var STORAGE_KEY = 'jevexaCurrency';
     var MANUAL_KEY = 'jevexaCurrencyManual';
+    // r179 account sync: timestamp (ms) of the local MANUAL choice, for
+    // last-writer-wins against the account preference. Detected currency
+    // is never timestamped and never written to the account.
+    var MANUAL_AT_KEY = 'jevexaCurrencyManualAt';
 
     function storageGet(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
     function storageSet(key, value) { try { window.localStorage.setItem(key, value); } catch (e) {} }
@@ -90,6 +94,19 @@
 
     var manual = storageGet(MANUAL_KEY) === '1';
     var selected = validCode(storageGet(STORAGE_KEY)) || 'USD';
+    var manualAt = Number(storageGet(MANUAL_AT_KEY)) || 0;
+    // Legacy manual choice without a timestamp: stamp it now so LWW
+    // treats it as the latest known writer (it then wins the first
+    // account sync and is pushed up, instead of being silently
+    // overridden by an older account preference).
+    if (manual && !manualAt) {
+        manualAt = Date.now();
+        storageSet(MANUAL_AT_KEY, String(manualAt));
+    }
+    // True once a signed-in account is known on this page (account sync
+    // called, or an auth-changed event carrying a user). Gates account
+    // writes (guests never write) and the logout local-clear.
+    var accountSession = false;
     var state = {
         rates: null, source: '', updatedAt: '', stale: false,
         loading: false, error: '', detectedCurrency: null,
@@ -114,22 +131,73 @@
         if (rate === null || !isFinite(usd)) return null;
         return { code: code, value: Number(usd) * rate, rate: rate };
     }
+    // r179 regional formatting: locale comes from the JEVEXA_I18N
+    // registry intl tag for the active language (en-US fallback),
+    // always Latin digits so amounts stay exact/readable. Mirrored by
+    // formatMinorAmount in currency.mjs for server/email rendering.
+    function intlLocale() {
+        var tag = 'en-US';
+        try {
+            var i18n = window.JEVEXA_I18N;
+            var entry = i18n && i18n.registry && i18n.getLanguage
+                ? i18n.registry[i18n.getLanguage()] : null;
+            if (entry && typeof entry.intl === 'string' && entry.intl) tag = entry.intl;
+        } catch (e) {}
+        if (tag.indexOf('nu-') === -1)
+            tag += (tag.indexOf('-u-') === -1 ? '-u-nu-latn' : '-nu-latn');
+        return tag;
+    }
+    function isRtl() {
+        try {
+            var i18n = window.JEVEXA_I18N;
+            if (i18n && i18n.getDirection) return i18n.getDirection() === 'rtl';
+        } catch (e) {}
+        return Boolean(document.documentElement
+            && document.documentElement.getAttribute
+            && document.documentElement.getAttribute('dir') === 'rtl');
+    }
+    // Bidi-isolate amounts in RTL UI so symbol/number order can never
+    // scramble against surrounding Urdu/Arabic text (FSI … PDI).
+    function isolate(text) {
+        return isRtl() ? '\u2066' + text + '\u2069' : text;
+    }
+    function formatWithLocale(value, code, digits) {
+        var locale = intlLocale();
+        // PKR always code-prefixed: Intl gives "Rs" in ur-PK, which is
+        // ambiguous with INR/LKR/NPR rupees.
+        if (code === 'PKR') {
+            return 'PKR ' + new Intl.NumberFormat(locale, {
+                minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(value);
+        }
+        var fmt = new Intl.NumberFormat(locale, {
+            style: 'currency', currency: code, currencyDisplay: 'symbol',
+            minimumFractionDigits: digits, maximumFractionDigits: digits
+        });
+        // Ambiguity guard: a bare "$" symbol for a non-USD currency
+        // (some locales collapse AUD/CAD/… to "$") is replaced by the
+        // ISO code prefix — a non-USD amount must never read as USD.
+        var parts = fmt.formatToParts ? fmt.formatToParts(value) : null;
+        var symbol = null;
+        if (parts) {
+            for (var i = 0; i < parts.length; i++)
+                if (parts[i].type === 'currency') symbol = parts[i].value;
+        }
+        if (symbol === '$' && code !== 'USD') {
+            return code + ' ' + new Intl.NumberFormat(locale, {
+                minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(value);
+        }
+        return fmt.format(value);
+    }
     function formatAmount(value, code, opts) {
         code = validCode(code) || 'USD';
         var digits = displayDigits(code);
         if (opts && opts.trimZeroCents && digits === 2 && Math.abs(value - Math.round(value)) < 0.000001) digits = 0;
-        if (code === 'PKR') {
-            return 'PKR ' + new Intl.NumberFormat('en-US', {
-                minimumFractionDigits: digits, maximumFractionDigits: digits
-            }).format(value);
-        }
         try {
-            return new Intl.NumberFormat('en-US', {
-                style: 'currency', currency: code,
-                minimumFractionDigits: digits, maximumFractionDigits: digits
-            }).format(value);
+            return isolate(formatWithLocale(value, code, digits));
         } catch (e) {
-            return code + ' ' + Number(value).toFixed(digits);
+            return isolate(code + ' ' + Number(value).toFixed(digits));
         }
     }
     // Price label for a USD base: converted estimate in the selected
@@ -153,19 +221,11 @@
         if (code !== 'USD' && digits > 0 && Number(minor) % Math.pow(10, digits) === 0) digits = 0;
         var value = Number(minor) / Math.pow(10, MINOR_UNITS[code] == null ? 2 : MINOR_UNITS[code]);
         if (!isFinite(value)) return code + ' —';
-        if (code === 'USD') return 'USD $' + value.toFixed(2);
-        if (code === 'PKR') {
-            return 'PKR ' + new Intl.NumberFormat('en-US', {
-                minimumFractionDigits: digits, maximumFractionDigits: digits
-            }).format(value);
-        }
+        if (code === 'USD') return isolate('USD $' + value.toFixed(2));
         try {
-            return new Intl.NumberFormat('en-US', {
-                style: 'currency', currency: code,
-                minimumFractionDigits: digits, maximumFractionDigits: digits
-            }).format(value);
+            return isolate(formatWithLocale(value, code, digits));
         } catch (e) {
-            return code + ' ' + value.toFixed(digits);
+            return isolate(code + ' ' + value.toFixed(digits));
         }
     }
     function isEstimate() { return selected !== 'USD' && hasRate(selected); }
@@ -178,10 +238,45 @@
     var quoteCache = {}; // code -> {status, charges, at}
     var quoteInflight = {};
     function validCharge(charge, code) {
-        return Boolean(charge) && typeof charge.chargeCurrency === 'string'
-            && /^[A-Z]{3}$/.test(charge.chargeCurrency)
-            && Number.isInteger(charge.chargeAmountMinor) && charge.chargeAmountMinor > 0
-            && String(charge.selectedCurrency || code).toUpperCase() === code;
+        if (!charge || typeof charge !== 'object') return false;
+        var chargeCurrency = String(charge.chargeCurrency || '').toUpperCase();
+        // r179: charge currency must be in the 49-code allowlist (not
+        // just any [A-Z]{3}), the amount a sane positive integer, and
+        // the declaration internally consistent: an exact charge is in
+        // the selected currency; an estimate-only declaration charges
+        // USD (KWD / non-catalog truth). Anything else is poisoned or
+        // corrupt and must never render as a price.
+        if (!validCode(chargeCurrency)) return false;
+        if (!Number.isInteger(charge.chargeAmountMinor)
+            || charge.chargeAmountMinor <= 0
+            || charge.chargeAmountMinor > 1000000000000) return false;
+        if (String(charge.selectedCurrency || code).toUpperCase() !== code) return false;
+        if (charge.estimateOnly === true) return chargeCurrency === 'USD';
+        if (charge.estimateOnly === false || charge.estimateOnly == null)
+            return chargeCurrency === code;
+        return false;
+    }
+    // Validate a whole charges map (sessionStorage cache or server
+    // response) before trusting any of it. Keys are the known offer
+    // keys; every entry must pass validCharge for this currency.
+    // Returns a clean map, or null when the payload is unusable.
+    var CHARGE_KEY_RE = /^(lite|pro|max|ultra)_(monthly|annual)$|^boost_(mini|standard|power)$/;
+    function validChargesMap(charges, code) {
+        if (!charges || typeof charges !== 'object' || Array.isArray(charges)) return null;
+        var keys = Object.keys(charges);
+        if (!keys.length) return null;
+        var clean = {};
+        for (var i = 0; i < keys.length; i++) {
+            if (!CHARGE_KEY_RE.test(keys[i])) return null;
+            // A null entry is the server's honest "no declaration for
+            // this offer" — kept as-is. Any non-null entry that fails
+            // validation poisons the whole map: reject it entirely
+            // rather than render a mix of trusted/untrusted prices.
+            if (charges[keys[i]] !== null && !validCharge(charges[keys[i]], code))
+                return null;
+            clean[keys[i]] = charges[keys[i]];
+        }
+        return clean;
     }
     function chargeFor(plan, cycle) {
         if (!plan || selected === 'USD') return null;
@@ -228,8 +323,18 @@
             // no loading flash. Checkout still re-declares live.
             try {
                 var cached = JSON.parse(window.sessionStorage.getItem('jevexaChargeQuote_' + code) || 'null');
-                if (cached && cached.charges && Date.now() - cached.at < 900000)
-                    entry = quoteCache[code] = { status: 'ready', charges: cached.charges, at: cached.at };
+                // r179: never trust the session cache blindly — every
+                // cached charge must pass validCharge for this
+                // currency and the stamp must be sane (not future,
+                // <15 min). A poisoned/corrupt entry is dropped and
+                // the declaration is re-fetched live.
+                var cachedCharges = cached ? validChargesMap(cached.charges, code) : null;
+                if (cachedCharges && Number.isFinite(cached.at)
+                    && cached.at <= Date.now() && Date.now() - cached.at < 900000) {
+                    entry = quoteCache[code] = { status: 'ready', charges: cachedCharges, at: cached.at };
+                } else if (cached) {
+                    try { window.sessionStorage.removeItem('jevexaChargeQuote_' + code); } catch (e2) {}
+                }
             } catch (e) {}
         }
         if (entry && entry.status === 'ready' && Date.now() - entry.at < 300000)
@@ -247,11 +352,13 @@
                     .then(function (d) { return { ok: res.ok, d: d }; });
             })
             .then(function (r) {
-                if (r.ok && r.d && r.d.ok === true && r.d.charges
-                    && String(r.d.selectedCurrency || code).toUpperCase() === code) {
-                    quoteCache[code] = { status: 'ready', charges: r.d.charges, at: Date.now() };
+                var declaredCharges = (r.ok && r.d && r.d.ok === true
+                    && String(r.d.selectedCurrency || code).toUpperCase() === code)
+                    ? validChargesMap(r.d.charges, code) : null;
+                if (declaredCharges) {
+                    quoteCache[code] = { status: 'ready', charges: declaredCharges, at: Date.now() };
                     try { window.sessionStorage.setItem('jevexaChargeQuote_' + code,
-                        JSON.stringify({ at: Date.now(), charges: r.d.charges })); } catch (e) {}
+                        JSON.stringify({ at: Date.now(), charges: declaredCharges })); } catch (e) {}
                 } else {
                     // Declaration unavailable: keep USD headlines (never
                     // an estimate presented as the price); checkout
@@ -443,13 +550,10 @@
             var digits = displayDigits(code);
             var value = Number(minor) / Math.pow(10, MINOR_UNITS[code] == null ? 2 : MINOR_UNITS[code]);
             if (!isFinite(value)) return code + ' \u2014';
-            if (code === 'USD') return '$' + value.toFixed(digits === 0 ? 0 : 2).replace(/\.00$/, '');
-            if (code === 'PKR') return 'PKR ' + new Intl.NumberFormat('en-US', {
-                minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+            if (code === 'USD') return formatAmount(value, 'USD', { trimZeroCents: true });
             try {
-                return new Intl.NumberFormat('en-US', { style: 'currency', currency: code,
-                    minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
-            } catch (e) { return code + ' ' + value.toFixed(digits); }
+                return isolate(formatWithLocale(value, code, digits));
+            } catch (e) { return isolate(code + ' ' + value.toFixed(digits)); }
         }
         function derivedFor(el) {
             var plan = el.getAttribute('data-charge-plan');
@@ -479,7 +583,7 @@
         }
         function creditsOf(el) {
             var c = Number(el.getAttribute('data-credits-monthly'));
-            return isFinite(c) && c > 0 ? c.toLocaleString('en-US') : '';
+            return isFinite(c) && c > 0 ? c.toLocaleString(intlLocale()) : '';
         }
         function estSuffix(d) { return d && d.kind === 'estimate' ? ' est.' : ''; }
         document.querySelectorAll('[data-original-monthly][data-charge-plan]').forEach(function (el) {
@@ -568,18 +672,132 @@
             }));
         } catch (e) {}
     }
+    // Persist a manual choice to the account via the coordinator's
+    // hook (script.js owns Supabase auth/metadata). Guests never write:
+    // without a known account session this is localStorage-only, which
+    // setSelected already did. Detected currency is never saved.
+    function savePrefToAccount(pref) {
+        if (!accountSession) return false;
+        try {
+            if (typeof window.JEVEXA_SAVE_CURRENCY_PREF === 'function') {
+                window.JEVEXA_SAVE_CURRENCY_PREF(pref);
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
     function setSelected(code, opts) {
         code = validCode(code);
         if (!code) return false;
         var isManual = !opts || opts.manual !== false;
         var changed = code !== selected || (isManual && !manual);
         selected = code;
-        if (isManual) manual = true;
+        if (isManual) {
+            manual = true;
+            manualAt = Date.now();
+            storageSet(MANUAL_AT_KEY, String(manualAt));
+        }
         storageSet(STORAGE_KEY, selected);
         if (manual) storageSet(MANUAL_KEY, '1');
         refreshPrices();
         if (changed) dispatchChanged(isManual ? 'manual' : 'detected');
+        if (isManual) savePrefToAccount({
+            code: selected, manual: true,
+            updated_at: new Date(manualAt).toISOString()
+        });
         return true;
+    }
+
+    // --- r179 signed-in currency sync ---
+    // Account preference shape (auth user_metadata), any of:
+    //   { currency: { code, manual, updated_at } }
+    //   { currency_code, currency_manual, currency_updated_at }
+    //   { code, manual, updated_at }            (direct)
+    // Only a MANUAL account choice syncs — a detected/auto value on
+    // the account is ignored, and detected currency is never written
+    // back. Code must be in the 49-code allowlist.
+    function parseAccountPref(metadata) {
+        if (!metadata || typeof metadata !== 'object') return null;
+        var src = null;
+        if (metadata.currency && typeof metadata.currency === 'object') src = metadata.currency;
+        else if (metadata.currency_code != null) src = {
+            code: metadata.currency_code,
+            manual: metadata.currency_manual,
+            updated_at: metadata.currency_updated_at,
+            source: metadata.currency_source
+        };
+        else if (metadata.code != null) src = metadata;
+        if (!src) return null;
+        if (src.manual !== true) return null;
+        if (src.source === 'detected' || src.source === 'auto') return null;
+        var code = validCode(src.code);
+        if (!code) return null;
+        var at = typeof src.updated_at === 'number' ? src.updated_at
+            : Date.parse(String(src.updated_at || ''));
+        return { code: code, at: Number.isFinite(at) && at > 0 ? at : 0 };
+    }
+    // Apply the account's manual currency when there is no local
+    // manual choice, or when the account choice is newer (LWW). A
+    // newer local manual choice wins and is pushed to the account so
+    // devices converge. Returns a result object for the coordinator.
+    function syncFromAccount(metadata) {
+        // Coordinator contract: called only for a signed-in user with
+        // their auth metadata, so an object here means an account
+        // session exists even when no currency pref is stored yet —
+        // otherwise a first-ever manual choice could never be saved.
+        if (!metadata || typeof metadata !== 'object')
+            return { applied: false, reason: 'no-account-pref' };
+        accountSession = true;
+        var remote = parseAccountPref(metadata);
+        if (!remote) {
+            // No account pref yet: push a local manual choice up so
+            // it follows the account to other devices.
+            if (manual) {
+                var pushedLocal = savePrefToAccount({
+                    code: selected, manual: true,
+                    updated_at: new Date(manualAt || Date.now()).toISOString()
+                });
+                return { applied: false, reason: 'local-pushed', code: selected, pushed: pushedLocal };
+            }
+            return { applied: false, reason: 'no-account-pref' };
+        }
+        if (!manual || remote.at > manualAt) {
+            var changed = remote.code !== selected || !manual;
+            selected = remote.code;
+            manual = true;
+            manualAt = remote.at || Date.now();
+            storageSet(STORAGE_KEY, selected);
+            storageSet(MANUAL_KEY, '1');
+            storageSet(MANUAL_AT_KEY, String(manualAt));
+            refreshPrices();
+            if (changed) dispatchChanged('account');
+            return { applied: true, code: selected };
+        }
+        if (manualAt > remote.at) {
+            var pushed = savePrefToAccount({
+                code: selected, manual: true,
+                updated_at: new Date(manualAt).toISOString()
+            });
+            return { applied: false, reason: 'local-newer', code: selected, pushed: pushed };
+        }
+        return { applied: false, reason: 'up-to-date', code: selected };
+    }
+    // Logout / shared-browser guard: drop the local manual choice so
+    // the next person on this browser does not inherit it. Falls back
+    // to the detected currency (else USD) and re-renders.
+    function clearLocal() {
+        manual = false;
+        manualAt = 0;
+        accountSession = false;
+        storageRemove(STORAGE_KEY);
+        storageRemove(MANUAL_KEY);
+        storageRemove(MANUAL_AT_KEY);
+        var next = state.detectedCurrency || 'USD';
+        var changed = next !== selected;
+        selected = next;
+        refreshPrices();
+        if (changed) dispatchChanged('logout-clear');
+        return selected;
     }
 
     // Clear the manual choice and return to the auto-detected currency
@@ -587,13 +805,22 @@
     // otherwise never overridden.
     function resetToAuto() {
         manual = false;
+        manualAt = 0;
         storageRemove(MANUAL_KEY);
+        storageRemove(MANUAL_AT_KEY);
         var next = state.detectedCurrency || 'USD';
         var changed = next !== selected;
         selected = next;
         storageSet(STORAGE_KEY, selected);
         refreshPrices();
         if (changed) dispatchChanged('auto');
+        // Clear the account manual pref too (code:null, manual:false)
+        // so the next sync does not resurrect it. This writes no
+        // detected currency — it only removes the manual choice.
+        savePrefToAccount({
+            code: null, manual: false,
+            updated_at: new Date().toISOString()
+        });
         if (!state.rates) refreshRates(false);
         return selected;
     }
@@ -639,7 +866,7 @@
         if (metaEl) {
             var when = state.updatedAt ? ' · updated ' + state.updatedAt : '';
             metaEl.textContent = '1 ' + from + ' = '
-                + rate.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + to
+                + rate.toLocaleString(intlLocale(), { maximumFractionDigits: 6 }) + ' ' + to
                 + when + (state.stale ? ' (last known rate)' : '')
                 + ' · Rates by ' + (state.source || 'ExchangeRate-API')
                 + ' \u00b7 Daily-rate reference estimate \u2014 not the plan price. Your exact fixed charge is on the plan card and confirmed at checkout before you pay.';
@@ -852,8 +1079,9 @@
         });
         // Cross-tab manual choice sync.
         window.addEventListener('storage', function (event) {
-            if (event.key === STORAGE_KEY || event.key === MANUAL_KEY) {
+            if (event.key === STORAGE_KEY || event.key === MANUAL_KEY || event.key === MANUAL_AT_KEY) {
                 manual = storageGet(MANUAL_KEY) === '1';
+                manualAt = Number(storageGet(MANUAL_AT_KEY)) || 0;
                 var code = validCode(storageGet(STORAGE_KEY));
                 if (code && code !== selected) {
                     selected = code;
@@ -881,6 +1109,8 @@
         isManual: function () { return manual; },
         setSelected: setSelected,
         resetToAuto: resetToAuto,
+        syncFromAccount: syncFromAccount,
+        clearLocal: clearLocal,
         hasRate: hasRate,
         isEstimate: isEstimate,
         convertFromUSD: convertFromUSD,
@@ -910,6 +1140,25 @@
     };
     window.JEVEXA_CURRENCY = api;
     window.JEVEXA_CURRENCY_CONVERTER = api;
+    // Coordinator hooks (r179): script.js calls JEVEXA_CURRENCY_SYNC
+    // with the signed-in user's metadata on auth resolve, and provides
+    // JEVEXA_SAVE_CURRENCY_PREF to persist manual choices. Logout
+    // paths may call JEVEXA_CLEAR_CURRENCY_LOCAL directly; the
+    // auth-changed listener below also clears automatically once an
+    // account session was known (a guest's own choice is untouched).
+    window.JEVEXA_CURRENCY_SYNC = syncFromAccount;
+    window.JEVEXA_CLEAR_CURRENCY_LOCAL = clearLocal;
+    try {
+        window.addEventListener('jevexa:auth-changed', function (event) {
+            var user = event && event.detail ? event.detail.user : null;
+            if (user) {
+                accountSession = true;
+                if (user.user_metadata) syncFromAccount(user.user_metadata);
+            } else if (accountSession) {
+                clearLocal();
+            }
+        });
+    } catch (e) {}
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

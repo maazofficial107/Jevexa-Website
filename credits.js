@@ -989,6 +989,8 @@
         // labels follow immediately in both directions.
         window.addEventListener('jevexa-language-changed', () => {
             try { updateSidebarProfile(); } catch (_) {}
+            // r179: welcome heading greeting follows the UI language too.
+            try { updateChatWelcomeHeading(); } catch (_) {}
         });
     }
 
@@ -1384,6 +1386,63 @@
 
     function updateChatWelcome(user = (typeof currentUser !== 'undefined' ? currentUser : null)) {
         updateSidebarProfile(user);
+        updateChatWelcomeHeading(user);
+    }
+
+    // r179: time-aware welcome heading. Uses the regional module when
+    // present (window.JEVEXA_REGIONAL.greetingText(lang, key, name) /
+    // greetingKey(hour)); otherwise falls back to the dictionary
+    // greeting for the local hour in the effective timezone. The name
+    // is the account display name only — never email-derived.
+    function updateChatWelcomeHeading(user) {
+        const heading = document.getElementById('chatWelcomeTitle');
+        if (!heading) return;
+        try {
+            const resolvedUser = user?.id ? user
+                : (typeof currentUser !== 'undefined' && currentUser?.id ? currentUser : null);
+            const fullName = String(resolvedUser?.user_metadata?.full_name
+                || resolvedUser?.user_metadata?.name || '').trim();
+            const firstName = fullName ? fullName.split(/\s+/)[0].slice(0, 40) : '';
+            const lang = window.JEVEXA_I18N?.getLanguage?.() || 'en';
+            let hour = new Date().getHours();
+            try {
+                const zone = window.JEVEXA_REGIONAL?.effectiveZone?.()
+                    || window.JEVEXA_TIME?.effectiveZone?.();
+                if (zone) {
+                    const part = new Intl.DateTimeFormat('en-GB', {
+                        timeZone: zone, hour: '2-digit', hourCycle: 'h23'
+                    }).formatToParts(new Date()).find(p => p.type === 'hour');
+                    const parsedHour = Number(part?.value);
+                    if (Number.isInteger(parsedHour) && parsedHour >= 0 && parsedHour <= 23) {
+                        hour = parsedHour;
+                    }
+                }
+            } catch (_) { /* browser-local hour stays */ }
+            let text = '';
+            const regional = window.JEVEXA_REGIONAL;
+            if (regional?.greeting) {
+                // Regional engine owns language + timezone + the
+                // greeting on/off preference; "" means greeting off,
+                // so the static heading stays untouched.
+                try { text = String(regional.greeting(firstName) || '').trim(); }
+                catch (_) { text = ''; }
+                if (!text) return;
+            } else if (regional?.greetingText && regional?.greetingKey) {
+                try {
+                    text = String(regional.greetingText(lang, regional.greetingKey(hour), { name: firstName }) || '').trim();
+                } catch (_) { text = ''; }
+            }
+            if (!text) {
+                const key = hour >= 5 && hour < 12 ? 'Good morning'
+                    : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
+                const greeting = chatT(key);
+                text = firstName ? `${greeting}, ${firstName}` : greeting;
+            }
+            // The heading is written already-localized; keep the i18n
+            // text-node pass from treating it as an English source.
+            heading.setAttribute('data-i18n-skip', '');
+            if (heading.textContent !== text) heading.textContent = text;
+        } catch (_) { /* static heading stays */ }
     }
 
     function syncChatDefaults() {
@@ -3850,6 +3909,28 @@
             settings.language = activeSess.languageOverride;
         }
         return settings;
+    }
+
+    // r179: minimal client context for the chatbot — timezone, browser
+    // locale and UI language preference only. No city, IP location or
+    // GPS ever leaves the browser; the server validates every field
+    // and computes local date/time from its own clock.
+    function chatClientContext() {
+        let timezone = '';
+        try {
+            timezone = window.JEVEXA_REGIONAL?.effectiveZone?.()
+                || window.JEVEXA_TIME?.effectiveZone?.()
+                || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        } catch (_) { timezone = ''; }
+        let locale = '';
+        try { locale = navigator.language || ''; } catch (_) { locale = ''; }
+        let uiLanguage = 'auto';
+        try { uiLanguage = window.JEVEXA_I18N?.getPreference?.() || 'auto'; } catch (_) { uiLanguage = 'auto'; }
+        return {
+            timezone: String(timezone || '').slice(0, 64),
+            locale: String(locale || '').slice(0, 35),
+            uiLanguage: String(uiLanguage || 'auto').slice(0, 20)
+        };
     }
 
     function initChatSidebarResizer() {
@@ -8230,7 +8311,7 @@
                             'Accept': 'text/event-stream, application/json',
                             'Idempotency-Key': requestId
                         },
-                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, thinkingLevel: preferences.thinkingLevel, customSettings: (() => { const s = getActiveCustomSettings(); return { language: s.language, tone: s.tone, behavior: s.behavior, codeDepth: s.codeDepth }; })(), ...(token ? { turnstileToken: token } : {}) })
+                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, thinkingLevel: preferences.thinkingLevel, customSettings: (() => { const s = getActiveCustomSettings(); return { language: s.language, tone: s.tone, behavior: s.behavior, codeDepth: s.codeDepth }; })(), clientContext: chatClientContext(), ...(token ? { turnstileToken: token } : {}) })
                     });
                     if (response.ok) acknowledge();
                     return response;
@@ -8546,6 +8627,7 @@
                 attachments: chatAttachments,
                 history: historyForApi,
                 customSettings: getActiveCustomSettings(),
+                clientContext: chatClientContext(),
                 memories: getActiveMemoriesList()
             };
 
@@ -8563,8 +8645,7 @@
                 && !effectiveWebSearch
                 && chatAttachments.length === 0
                 && historyForApi.length === 0
-                && (!chatPayload.customSettings?.language || chatPayload.customSettings.language === 'auto')
-                && /^(hi+|hello+|hey+|hola|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|سلام)[!.\s]*$/i.test(text.trim());
+                && /^(hi+|hello+|hey+|hola|buenos\s+d[ií]as|buenas\s+(?:tardes|noches)|hallo|guten\s+(?:morgen|tag|abend)|bonjour|bonsoir|salut|namaste|नमस्ते|सुप्रभात|good\s+(?:morning|afternoon|evening)|salam|aoa|assalam(?:\s*o\s*alaikum|u\s*alaikum)?|السلام علیکم|السلام عليكم|وعليكم السلام|وعلیکم السلام|سلام|مرحبا|أهلا|اهلا)[!.\s]*$/i.test(text.trim());
             if (!isPureGreeting && Number.isFinite(cachedBalance) && cachedBalance < minRequiredFallback) {
                 removeTyping();
                 removeImageProgressCard();
@@ -9276,7 +9357,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r177-20270102'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r179-20270102'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

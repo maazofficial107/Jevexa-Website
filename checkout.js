@@ -119,6 +119,16 @@
             let chargeAcknowledged = false;
             const currencyApi = () => window.JEVEXA_CURRENCY || null;
             const selectedCurrency = () => currencyApi()?.getSelected?.() || 'USD';
+            // r179: Free is zero in the SELECTED currency everywhere
+            // (option list, plan tab, aria-label, summary) — never a
+            // stray "$0" next to non-USD prices.
+            const freeZeroLabel = () => {
+                const api = currencyApi();
+                const code = selectedCurrency();
+                return api?.formatAmount
+                    ? api.formatAmount(0, code, { trimZeroCents: true })
+                    : (code === 'USD' ? '$0' : code + ' 0');
+            };
             const currentUsdPrice = () => pack ? pack.cents / 100
                 : (key !== 'free' ? plans[key][cycle + 'Price'] : 0);
             // r138 M2 charge-aware frontend: the server declares the
@@ -497,7 +507,7 @@
                         const p = plans[opt.value];
                         if (!p) continue;
                         opt.textContent = p.key === 'free'
-                            ? p.name + ' — $0'
+                            ? p.name + ' — ' + freeZeroLabel()
                             : p.name + ' — ' + chargeLabelFor(p.key + '_' + cycle,
                                     p[cycle + 'Price'], annual ? '/yr' : '/mo')
                                 + (selectedCurrency() !== 'USD' && currencyApi()?.hasRate?.(selectedCurrency())
@@ -586,7 +596,7 @@
                         el.classList.toggle('active', active);
                         el.setAttribute('aria-pressed', String(active));
                         const p = plans[el.dataset.checkoutPlan];
-                        el.querySelector('span').textContent = p.key === 'free' ? '$0'
+                        el.querySelector('span').textContent = p.key === 'free' ? freeZeroLabel()
                             : chargeLabelFor(p.key + '_' + cycle, p[cycle + 'Price'],
                                 annual ? '/yr' : '/mo');
                     } else {
@@ -604,7 +614,7 @@
                 text('summaryEngines', plan.engines);
                 text('summarySeats', key === 'ultra' ? '250 roster entries (not 250 login accounts; credits stay in the owner wallet)' : plan.teamSeats + ' team seats (owner included)');
                 text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
-                text('summaryTotalPrice', paid ? chargeLabelFor(key + '_' + cycle, price, annual ? '/yr' : '/mo') : displayPrice(price));
+                text('summaryTotalPrice', paid ? chargeLabelFor(key + '_' + cycle, price, annual ? '/yr' : '/mo') : freeZeroLabel());
                 syncSummaryUsdBase(paid ? price : 0, annual ? '/yr' : '/mo');
                 // While the declaration loads, do not present the USD
                 // fallback as the due/renewal charge (audit Low).
@@ -649,10 +659,10 @@
                 if (freeTab) {
                     const tabNote = typeof freeTab.querySelector === 'function' ? freeTab.querySelector('span') : null;
                     if (tabNote) tabNote.textContent = freeCta.kind === 'included' ? 'Included'
-                        : freeCta.kind === 'current' ? 'Current plan' : '$0';
+                        : freeCta.kind === 'current' ? 'Current plan' : freeZeroLabel();
                     freeTab.setAttribute('aria-label', freeCta.kind === 'included'
                         ? 'Free — included in your ' + planDisplayName(planState.plan) + ' plan'
-                        : freeCta.kind === 'current' ? 'Free — your current plan' : 'Free — $0');
+                        : freeCta.kind === 'current' ? 'Free — your current plan' : 'Free — ' + freeZeroLabel());
                 }
                 // Paid subscriber viewing Free: explain + portal/compare.
                 const showManage = !paid && freeCta.kind === 'included';
@@ -860,7 +870,7 @@
                             // QA-N06: no routine verifying text; the
                             // dialog itself is the visible check, with
                             // checkout-context copy (NEW-01).
-                            const mod = await import('/assets/js/turnstile.min.js?v=r177-20270102');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r179-20270102');
                             turnstileToken = await mod.requestTurnstileToken('auth', undefined, { context: 'checkout' });
                             show('Creating your secure guest checkout…');
                         }

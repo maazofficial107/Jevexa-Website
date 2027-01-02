@@ -153,9 +153,19 @@
     const drawerAddNoteBtn = document.getElementById('crmDrawerAddNoteBtn');
     const drawerTimeline = document.getElementById('crmActivityTimeline');
 
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
     function formatCurrency(val) {
         const num = Number(val) || 0;
-        return '$' + num.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        return '$' + regionalNumber(num, { maximumFractionDigits: 0 });
     }
 
     function escapeHtml(str) {
@@ -398,7 +408,7 @@
                     freeTierProgress.setAttribute('role', 'progressbar');
                     freeTierProgress.setAttribute('aria-valuenow', String(pct));
                 }
-                if (freeTierText) freeTierText.innerHTML = `<strong>${total.toLocaleString()} / ${planCap.toLocaleString()}</strong> ${planLabel} Contacts${extra}`;
+                if (freeTierText) freeTierText.innerHTML = `<strong>${regionalNumber(total)} / ${regionalNumber(planCap)}</strong> ${planLabel} Contacts${extra}`;
                 if (freeTierUpgradeBtn) freeTierUpgradeBtn.hidden = state.userPlan === 'ultra';
             } else {
                 const pct = Math.min(100, Math.round((total / state.maxFreeContacts) * 100));
@@ -432,7 +442,7 @@
                 const isOverdue = contact.reminder_at && new Date(contact.reminder_at).getTime() < Date.now()
                     && !['Completed', 'Archived'].includes(contact.stage);
                 const reminderBadge = contact.reminder_at
-                    ? `<span class="crm-card-reminder${isOverdue ? ' is-overdue' : ''}"><i class="far fa-calendar-alt"></i> ${isOverdue ? 'Overdue ' : ''}${new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
+                    ? `<span class="crm-card-reminder${isOverdue ? ' is-overdue' : ''}"><i class="far fa-calendar-alt"></i> ${isOverdue ? 'Overdue ' : ''}${regionalDate(contact.reminder_at, { month: 'short', day: 'numeric' })}</span>`
                     : '';
                 const tagChips = Array.isArray(contact.tags) && contact.tags.length
                     ? contact.tags.slice(0, 3).map(t => `<span class="crm-tag-chip">${escapeHtml(t)}</span>`).join('')
@@ -524,7 +534,7 @@
                 : `<span class="crm-score-pill score-none">—</span>`;
 
             const reminderStr = contact.reminder_at
-                ? new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                ? regionalDate(contact.reminder_at, { month: 'short', day: 'numeric', year: 'numeric' })
                 : '—';
 
             return `
@@ -752,7 +762,7 @@
         if (!contactToEdit && state.contacts.length >= planCap) {
             const limitMsg = state.userPlan === 'free'
                 ? `Free plan limit reached (${planCap} contacts). Please upgrade your plan for higher CRM limits.`
-                : `${state.userPlan.toUpperCase()} plan limit reached (${planCap.toLocaleString()} contacts). Upgrade your plan for higher limits.`;
+                : `${state.userPlan.toUpperCase()} plan limit reached (${regionalNumber(planCap)} contacts). Upgrade your plan for higher limits.`;
             if (typeof window.showToast === 'function') {
                 window.showToast(limitMsg);
             }
@@ -1130,7 +1140,7 @@
         const contactsToInsert = newContacts.slice(0, availableSlots);
         const capSkipped = newContacts.length - contactsToInsert.length;
         if (contactsToInsert.length === 0) {
-            window.showToast?.(`${state.userPlan.toUpperCase()} plan limit reached (${planCap.toLocaleString()} contacts). Upgrade to import more.`);
+            window.showToast?.(`${state.userPlan.toUpperCase()} plan limit reached (${regionalNumber(planCap)} contacts). Upgrade to import more.`);
             showCrmUpgradeModal();
             return;
         }
@@ -1225,12 +1235,12 @@
         if (drawerValue) drawerValue.textContent = formatCurrency(contact.project_budget);
         if (drawerReminder) {
             drawerReminder.textContent = contact.reminder_at
-                ? new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                ? regionalDate(contact.reminder_at, { month: 'short', day: 'numeric', year: 'numeric' })
                 : 'None scheduled';
         }
         if (drawerLastUpdated) {
             drawerLastUpdated.textContent = contact.updated_at
-                ? new Date(contact.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                ? regionalDate(contact.updated_at, { month: 'short', day: 'numeric', year: 'numeric' })
                 : 'Recently';
         }
         if (drawerNotes) {
@@ -1331,7 +1341,7 @@
 
         const timelineHtml = activities.map(act => {
             const icon = icons[act.type] || 'fa-circle-dot';
-            const dateStr = new Date(act.created_at).toLocaleString(undefined, {
+            const dateStr = regionalDateTime(act.created_at, {
                 month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
             });
 
@@ -1462,7 +1472,7 @@
         return {
             priority_score: score,
             priority_level: priorityLevel,
-            summary: `${name} at ${company} is marked as ${priorityLevel.toLowerCase()}-priority with ${role ? role : "key project ownership"} and an estimated scope of $${budget.toLocaleString()}.`,
+            summary: `${name} at ${company} is marked as ${priorityLevel.toLowerCase()}-priority with ${role ? role : "key project ownership"} and an estimated scope of $${regionalNumber(budget)}.`,
             key_topics: [
                 "Manual multi-step administrative tasks",
                 "Consolidating workspace tools",

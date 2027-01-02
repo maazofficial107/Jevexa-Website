@@ -321,3 +321,44 @@ export async function handleCurrencyRates(request, json, detectedCountryInput) {
     note: "Display estimate only, based on daily exchange rates (not real-time). JEVEXA prices are charged in USD unless checkout explicitly shows an exact charge in another currency; your bank's final converted amount may differ."
   });
 }
+
+// r179 shared exact minor-unit formatter (email/server rendering;
+// mirrors formatMinor in currency.js). Exact ISO precision — JPY 0dp,
+// KWD 3dp — with a zero fraction trimmed for whole non-USD amounts
+// (still the exact charge). USD keeps "USD $5.00"; PKR is always
+// code-prefixed (Intl "Rs" is ambiguous); a bare "$" symbol for a
+// non-USD currency is replaced by the ISO code prefix. Latin digits
+// always. Returns null on invalid input — never an invented amount.
+export function formatMinorAmount(minor, code, locale = "en-US") {
+  const cur = String(code || "").toUpperCase();
+  if (!CODE_SET.has(cur) || !Number.isInteger(minor)) return null;
+  const minorDigits = MINOR_UNITS[cur];
+  let digits = minorDigits;
+  if (cur !== "USD" && digits > 0 && minor % 10 ** digits === 0) digits = 0;
+  const value = minor / 10 ** minorDigits;
+  if (!Number.isFinite(value)) return null;
+  if (cur === "USD") return "USD $" + value.toFixed(2);
+  let tag = typeof locale === "string" && locale ? locale : "en-US";
+  if (!tag.includes("nu-")) tag += tag.includes("-u-") ? "-nu-latn" : "-u-nu-latn";
+  try {
+    if (cur === "PKR") {
+      return "PKR " + new Intl.NumberFormat(tag, {
+        minimumFractionDigits: digits, maximumFractionDigits: digits
+      }).format(value);
+    }
+    const fmt = new Intl.NumberFormat(tag, {
+      style: "currency", currency: cur, currencyDisplay: "symbol",
+      minimumFractionDigits: digits, maximumFractionDigits: digits
+    });
+    const symbol = fmt.formatToParts(value)
+      .find(part => part.type === "currency")?.value;
+    if (symbol === "$") {
+      return cur + " " + new Intl.NumberFormat(tag, {
+        minimumFractionDigits: digits, maximumFractionDigits: digits
+      }).format(value);
+    }
+    return fmt.format(value);
+  } catch {
+    return cur + " " + value.toFixed(digits);
+  }
+}

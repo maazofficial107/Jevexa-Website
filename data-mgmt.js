@@ -28,6 +28,17 @@
     const t = (s) => {
         try { return window.JEVEXA_I18N?.t?.(s) || s; } catch (_) { return s; }
     };
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
+
     const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 
     const bindSafe = (target, type, handler, options) => {
@@ -1537,7 +1548,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         mutate();
         state.summary = { ...(state.summary || {}), cleanedCount: state.cleanedRecords.length };
         state.quality = buildQualityProfile(state.headers, state.cleanedRecords, state.anomalies, state.summary);
-        state.transformations.push({ label, time: new Date().toLocaleTimeString() });
+        state.transformations.push({ label, time: regionalTime(new Date()) });
         renderResults({
             records: state.cleanedRecords, headers: state.headers,
             removedRecords: state.removedRecords, anomalies: state.anomalies,
@@ -1672,7 +1683,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             return null;
         }
         if (table.rows.length > MAX_ROWS) {
-            setStatus(`This dataset has ${table.rows.length.toLocaleString()} rows — over the ${MAX_ROWS.toLocaleString()}-row in-browser safety limit. Split it into parts. Nothing was uploaded.`, 'error');
+            setStatus(`This dataset has ${regionalNumber(table.rows.length)} rows — over the ${regionalNumber(MAX_ROWS)}-row in-browser safety limit. Split it into parts. Nothing was uploaded.`, 'error');
             return null;
         }
 
@@ -1698,7 +1709,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                 const end = Math.min(start + chunkSize, table.rows.length);
                 for (let i = start; i < end; i++) cleaner.processRow(table.rows[i], i);
                 if (ui.progressBar) ui.progressBar.value = Math.round(end / table.rows.length * 100);
-                if (ui.progressLabel) ui.progressLabel.textContent = `${end.toLocaleString()} / ${table.rows.length.toLocaleString()} rows`;
+                if (ui.progressLabel) ui.progressLabel.textContent = `${regionalNumber(end)} / ${regionalNumber(table.rows.length)} rows`;
                 if (end < table.rows.length) await new Promise(resolve => setTimeout(resolve, 0));
             }
         } finally {
@@ -1715,7 +1726,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         state.redoStack = [];
         state.transformations = [{
             label: `Cleaned ${plural(result.summary.originalCount, 'row')} → ${plural(result.summary.cleanedCount, 'row')} (${t(STRINGS.localFree)})`,
-            time: new Date().toLocaleTimeString()
+            time: regionalTime(new Date())
         }];
         state.sortColumn = null;
         renderResults(result, text);
@@ -1981,7 +1992,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             if (!state.undoStack.length) return;
             state.redoStack.push(snapshot());
             restoreSnapshot(state.undoStack.pop());
-            state.transformations.push({ label: 'Undo', time: new Date().toLocaleTimeString() });
+            state.transformations.push({ label: 'Undo', time: regionalTime(new Date()) });
             renderQualityAndHistory();
             renderTable();
             setStatus('Undone.', 'info');
@@ -1990,7 +2001,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             if (!state.redoStack.length) return;
             state.undoStack.push(snapshot());
             restoreSnapshot(state.redoStack.pop());
-            state.transformations.push({ label: 'Redo', time: new Date().toLocaleTimeString() });
+            state.transformations.push({ label: 'Redo', time: regionalTime(new Date()) });
             renderQualityAndHistory();
             renderTable();
             setStatus('Redone.', 'info');

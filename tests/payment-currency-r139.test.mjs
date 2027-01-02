@@ -83,7 +83,7 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
     for (const plan of ["lite", "pro", "max", "ultra"])
       assert.ok((html.match(new RegExp('data-charge-plan="' + plan + '"', "g")) || []).length >= 3,
         file + " " + plan);
-    assert.match(html, /r181-20270102/);
+    assert.match(html, /r182-20270102/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.ok((read("pricing.html").match(/data-renew-note data-charge-plan=/g) || []).length === 4);
@@ -93,7 +93,7 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
   assert.match(js, /exact fixed charges/);
   // Checkout plan labels never flash an estimate while loading.
   assert.match(read("checkout.js"), /r139\/r142 display=charge/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r181-20270102"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r182-20270102"/);
 });
 
 // --- Frontend harness: real currency.js in a vm, mocked rates +

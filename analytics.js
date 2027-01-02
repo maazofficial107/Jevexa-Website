@@ -137,19 +137,27 @@
         if (val === null || val === undefined || val === '') return null;
         if (val instanceof Date) return isNaN(val) ? null : val;
         const s = String(val).trim();
+        // F-02: strict calendar validation — invalid dates (2027-02-31,
+        // 31/02/2027, 2027-13-01) are rejected as undated, never rolled
+        // forward into the next month/year by JS Date overflow.
+        const strictUtc = (y, month, day) => {
+            if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+            const d = new Date(Date.UTC(y, month - 1, day));
+            return (d.getUTCFullYear() === y && d.getUTCMonth() === month - 1
+                && d.getUTCDate() === day) ? d : null;
+        };
         let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-        if (m) {
-            const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-            return isNaN(d) ? null : d;
-        }
+        if (m) return strictUtc(+m[1], +m[2], +m[3]);
         m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
         if (m) {
             // Ambiguous slash dates: treat as DD/MM/YYYY only when the first
             // part cannot be a month; otherwise MM/DD/YYYY.
             const a = +m[1], b = +m[2], y = +m[3];
-            const d = a > 12 ? new Date(Date.UTC(y, b - 1, a)) : new Date(Date.UTC(y, a - 1, b));
-            return isNaN(d) ? null : d;
+            return a > 12 ? strictUtc(y, b, a) : strictUtc(y, a, b);
         }
+        // Free-form dates that look like ISO/slash numerics but failed the
+        // strict branches above must not fall through to lenient parsing.
+        if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s) || /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}$/.test(s)) return null;
         const d = new Date(s);
         return isNaN(d) ? null : d;
     }

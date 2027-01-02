@@ -77,7 +77,7 @@ const TeamHelpers = (() => {
         if (!member || member.activity_verified !== true) return '—';
         const raw = member.last_active_at;
         if (!raw || Number.isNaN(Date.parse(raw))) return '—';
-        return new Date(raw).toLocaleDateString();
+        return globalThis.JEVEXA_REGIONAL?.formatDate?.(raw) ?? new Date(raw).toLocaleDateString();
     }
     function filterMembers(members, filters = {}) {
         const query = String(filters.query || '').trim().toLowerCase();
@@ -198,6 +198,16 @@ const TeamHelpers = (() => {
 
 (() => {
     'use strict';
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
     const H = TeamHelpers;
 
     let workspaceOwner = window.JEVEXA_WORKSPACE_OWNER?.() || 'guest';
@@ -1504,7 +1514,7 @@ const TeamHelpers = (() => {
         visible.forEach(log => {
             const tr = document.createElement('tr');
             const when = log.timestamp && !Number.isNaN(Date.parse(log.timestamp))
-                ? new Date(log.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+                ? regionalDateTime(log.timestamp, { dateStyle: 'medium', timeStyle: 'short' })
                 : '—';
             const statusText = String(log.status || '');
             const badgeBg = statusText.startsWith('Local') || statusText === 'Sample'
@@ -1745,7 +1755,7 @@ const TeamHelpers = (() => {
             const { roster, audit } = await loadTeamData();
             setTimeout(() => {
                 if (icon) icon.classList.remove('fa-spin');
-                const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const nowTime = regionalTime(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 window.showToast?.(roster && (audit || !actorCan('audit'))
                     ? t('team.refreshed', 'Team refreshed at {time}.', { time: nowTime })
                     : t('team.refreshFailed', 'Could not refresh the team. Check your connection and sign-in.'));

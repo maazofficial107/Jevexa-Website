@@ -284,7 +284,7 @@ test("M6: Social labels + dynamic strings exist in all 7 dictionaries (parity)",
     return new Set(keys).size;
   });
   assert.equal(new Set(counts).size, 1, `dictionary parity counts: ${counts}`);
-  assert.equal(counts[0], 1950, `dictionary parity counts: ${counts}`);
+  assert.equal(counts[0], 1989, `dictionary parity counts: ${counts}`);
 });
 
 test("Low: Use Hook blank line, export empty/platform filename, mobile 16px", () => {

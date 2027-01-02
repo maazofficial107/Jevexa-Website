@@ -49,7 +49,7 @@
     if (!document.querySelector('link[data-jevexa-webhooks-css]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/webhooks.min.css?v=r177-20270102';
+        link.href = '/assets/webhooks.min.css?v=r179-20270102';
         link.dataset.jevexaWebhooksCss = '1';
         link.onerror = () => { link.onerror = null; link.href = '/webhooks.css'; };
         document.head.appendChild(link);
@@ -202,11 +202,21 @@
         const live = state.mount?.querySelector('[data-wh-live]');
         if (live) live.textContent = msg;
     }
+    // r179 Regional Core: manual timezone / formats / number locale via
+    // script.js window.JEVEXA_REGIONAL; device-zone fallback if absent.
+    const regionalDate = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDate?.(value, options) ?? new Date(value).toLocaleDateString(undefined, options);
+    const regionalDateTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatDateTime?.(value, options) ?? new Date(value).toLocaleString(undefined, options);
+    const regionalTime = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatTime?.(value, options) ?? new Date(value).toLocaleTimeString(undefined, options);
+    const regionalNumber = (value, options) =>
+        window.JEVEXA_REGIONAL?.formatNumber?.(value, options) ?? Number(value).toLocaleString(undefined, options);
     function formatTime(value) {
         if (!value) return '—';
         const d = new Date(value);
         if (Number.isNaN(d.getTime())) return String(value);
-        return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return regionalDateTime(d, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     }
     function emailDraftPref() {
         try { return localStorage.getItem(`${EMAIL_DRAFT_PREF_KEY}:${state.owner}`) === 'on'; } catch { return false; }
@@ -219,7 +229,7 @@
     function creditNoteHtml() {
         const u = state.usage;
         const usageText = u
-            ? ` This month: ${Number(u.used || 0).toLocaleString()} of ${Number(u.quota || 0).toLocaleString()} successful deliveries used (${escapeHtml(u.plan || 'free')} plan), resets ${escapeHtml(String(u.resetsAt || '').slice(0, 10))}.`
+            ? ` This month: ${regionalNumber(u.used || 0)} of ${regionalNumber(u.quota || 0)} successful deliveries used (${escapeHtml(u.plan || 'free')} plan), resets ${escapeHtml(String(u.resetsAt || '').slice(0, 10))}.`
             : ' Included monthly quota by plan: Free 100 · Lite 1,000 · Pro 5,000 · Max 20,000 · Ultra 100,000 successful deliveries.';
         return `<p class="jv-wh-note"><i class="fas fa-coins" aria-hidden="true"></i>
             Webhooks are included in your plan — no credits are used. Only successful outbound deliveries (including test pings) count toward the monthly quota; failed deliveries and inbound events are free. If the quota is reached, deliveries pause until next month.${usageText}</p>`;

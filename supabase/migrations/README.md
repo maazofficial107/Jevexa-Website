@@ -1,7 +1,18 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **50 numbered migrations** in strict order
-(**#1–#49 all applied** on production, #50 welcome-grant guard **PREPARED, not yet applied** (renumbered from the security round's #49 at the r177 merge because #49 was already applied by the launch mission; apply only after fresh verified logical backup + rehearsal), #49 ledger welcome backfill +
+The database is built by **51 numbered migrations** in strict order
+(**#1–#49 all applied** on production; #50 welcome-grant guard file is
+**SUPERSEDED/DUPLICATE for production — do not apply it there**: its
+balance=0 signup-trigger guard effect is already LIVE in production
+(verified 2027-01-02, custom ledger top #49 `20270102000200`), so
+applying the file would be a duplicate; on a fresh install #50 still
+runs in sequence before #51. #51 welcome-credit queue
+(`20270102000400`) is **PREPARED, not yet applied** — coordinator
+applies it only after a fresh verified logical backup + rolled-back
+rehearsal, directly after #49 on production, so the production ledger
+then holds **50 rows** ending `20270102000400` (51 numbered files,
+#50 never lands on production; a fresh install holds 51 rows).
+#49 ledger welcome backfill +
 webhook grant revoke applied 2027-01-02 r176 after a fresh verified
 logical backup (54 tables/777 rows) + rolled-back rehearsal, ledger 49
 rows; #48 UltraMax DB hardening applied 2027-01-02 after a fresh verified
@@ -18,7 +29,7 @@ was renumbered to #46 / `20261231000600` accordingly. Neither migration
 may be applied under its old version.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 50 entries in the correct order, and that every listed file exists.
+exactly 51 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -34,7 +45,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (50 migrations)
+## Canonical sequence (51 migrations)
 
 Applied state (verified on production 2027-01-02): **#1–#49
 are all applied** (ledger 49 rows, top `20270102000200`), including #43 (CRM+Email flagship,
@@ -111,7 +122,8 @@ data are preserved.
 | 47 | `20270101000100` | `supabase/migrations/20270101000100_workflow_client_write_revoke.sql` | **APPLIED on production 2027-01-01** (r161, owner-approved, after fresh verified logical backup 53 tables/748 rows; ledger 46 rows top `20270101000100`, client write grants 0, SELECT-only policies verified); never re-apply (r160 NEW-M2): revokes authenticated INSERT/UPDATE/DELETE on `workflows`/`workflow_schedules` (direct PostgREST writes bypass Worker plan caps + 15-minute schedule floor), keeps owner SELECT (lock columns stay Worker-only), drops insert/update/delete policies, service_role keeps full access; pattern of #33. No price/credit/data change; Worker compatible before/after |
 | 48 | `20270102000100` | `supabase/migrations/20270102000100_ultramax_db_hardening.sql` | **APPLIED on production 2027-01-02** (owner-approved UltraMax fix-all, after fresh verified logical backup 54 tables/757 rows + rolled-back rehearsal); never re-apply: D-04 wallet `>= 0` CHECKs, D-05 profiles/user_settings/user_usage backfill + `jevexa_db_parity_check()` (service-role only), D-06 dead policies dropped on 6 grant-less tables + profiles guard trigger (client grants stay OFF), D-07 default-privilege revoke for postgres-created objects (supabase_admin defaults cannot be changed by postgres — migrations only, no dashboard DDL), D-08 FK indexes + initplan policies, D-09 `search_path=''` on 6 definers + legacy `deduct_credits` dropped, D-13 duplicate constraints/index dropped. No price/credit/data-value change |
 | 49 | `20270102000200` | `supabase/migrations/20270102000200_ledger_welcome_backfill_webhook_grant_revoke.sql` | **APPLIED on production 2027-01-02** (r176, after fresh verified logical backup 54 tables/777 rows + rolled-back rehearsal); never re-apply: I-01 welcome-grant ledger backfill (16 rows, +1,594.00, balances/plan/allowance untouched, starter wallet I-02 untouched), I-03 authenticated INSERT/UPDATE grants revoked on `webhook_endpoints`/`webhook_outbound` (own-row SELECT/DELETE kept, service_role full). Forward recovery only: offsetting ledger row in a new migration, never UPDATE/DELETE the immutable ledger. No price/credit/balance change |
-| 50 | `20270102000300` | `supabase/migrations/20270102000300_welcome_grant_guard.sql` | **PREPARED 2027-01-02, not yet applied** (flagship security hardening r176, renumbered #49→#50 at r177 merge; apply only after fresh verified logical backup + rolled-back rehearsal): `handle_new_jevexa_user()` creates a balance=0 free wallet with NO welcome ledger row, so the Worker bootstrap disposable/velocity/global-ceiling guard runs before `jevexa_provision_welcome_wallet` grants the unchanged 100 welcome credits exactly once (closes confirmed S2 trigger bypass); other auth triggers untouched; no price/credit change. Ledger becomes 50 rows once applied |
+| 50 | `20270102000300` | `supabase/migrations/20270102000300_welcome_grant_guard.sql` | **SUPERSEDED/DUPLICATE for production — do NOT apply there** (verified 2027-01-02: the balance=0 guard effect is already live in production, custom ledger top #49 `20270102000200`; renumbered #49→#50 at the r177 merge). Fresh installs still run this file in sequence before #51: `handle_new_jevexa_user()` creates a balance=0 free wallet with NO welcome ledger row, so the Worker bootstrap farming guard runs before the unchanged 100 welcome credits are granted exactly once (closes confirmed S2 trigger bypass); other auth triggers untouched; no price/credit change |
+| 51 | `20270102000400` | `supabase/migrations/20270102000400_welcome_credit_queue.sql` | **PREPARED 2027-01-02 (r179), not yet applied** — coordinator applies after fresh verified logical backup + rolled-back rehearsal, directly after #49 on production (#50 file skipped there, see above; production ledger then 50 rows ending `20270102000400`): hard ceiling 500 welcome grants/UTC day (SQL cap clamp), FIFO `welcome_credit_queue` + `welcome_daily_counter` + deduped `notifications` (RLS on, service-role only), `jevexa_welcome_claim_or_queue`/`jevexa_welcome_queue_process`/`jevexa_welcome_status`/`jevexa_welcome_notification_ack` RPCs (security definer, service-role only), unique `credit_transactions(user_id, reference)` after a duplicate precheck that stops the migration instead of deleting rows. Signup past the ceiling queues pending with `reset_at`; cron allocates FIFO after UTC reset, notification title exactly "Your 100 Welcome Credits Have Been Added!"; welcome stays 100 once, existing/paid unaffected |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -139,14 +151,16 @@ created by #16. On a brand-new database that reference fails
 `to_regclass` check can help, so the sequence cannot complete. The
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
-versions as usual, so the final ledger (48 rows through the applied #48;
-#46 applied 2027-01-01 in r164) is identical to an
-upgraded database. The bootstrap is idempotent and is **not** recorded in
+versions as usual, so the final fresh-install ledger (51 rows through
+#51) differs from production by exactly the superseded #50 row:
+production holds 49 rows through #49 today and 50 rows once #51 is
+applied there, because the #50 guard effect is already live and its
+file is never applied to production. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
 on a database that has already applied migrations.
 
-Then apply #1 → #48 from the table above, in order, one file at a time
+Then apply #1 → #51 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
 the first error. On production #47 was applied 2027-01-01 (r161, after
 verified backup, before #46 via the guard exception) and #46 was applied
@@ -225,7 +239,9 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 49 rows ending at 20270102000200 on production
+-- Ledger: expect 49 rows ending at 20270102000200 on production today;
+-- after #51 is applied there expect 50 rows ending at 20270102000400
+-- (#50 file superseded for production, never applied there).
 -- (production reached #45 / 20261231000500 on 2026-12-31, #47 /
 -- 20270101000100 on 2027-01-01 r161 after a fresh verified backup, and
 -- #46 / 20261231000600 on 2027-01-01 r164, owner-approved, after the
@@ -355,7 +371,15 @@ ledger 49 rows, backfill 16 rows/+1,594.00, every wallet ledger-diff 0,
 balances unchanged, webhook client INSERT/UPDATE grants 0. Never re-apply
 #46/#48/#49.
 #37/#38 were applied once each on 2026-12-28; never re-apply #37/#38 or any
-applied migration. Nothing in this paragraph authorises applying anything.
+applied migration. **#50 (`20270102000300_welcome_grant_guard.sql`) is
+SUPERSEDED/DUPLICATE for production**: its balance=0 signup-trigger
+guard effect is already live there (verified 2027-01-02) while the
+custom ledger top remains #49 — do not apply the #50 file to
+production. **#51 (`20270102000400_welcome_credit_queue.sql`) is
+PREPARED, not applied**; the coordinator applies it after a fresh
+verified logical backup + rolled-back rehearsal, directly after #49,
+taking the production ledger to 50 rows. Nothing in this paragraph
+authorises applying anything.
 Do not apply the full historical sequence to production.
 
 ## Legacy root-level scripts (not in the sequence)

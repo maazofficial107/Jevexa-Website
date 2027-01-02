@@ -24,7 +24,7 @@ test("migrations README tells the truth: 49 sequence, #1-#49 applied (#49 ledger
   assert.match(readme, /20261229210000/);
   assert.match(readme, /never re-apply/);
   assert.match(readme, /Admin MFA recovery codes/);
-  assert.match(readme, /50 numbered migrations/);
+  assert.match(readme, /51 numbered migrations/);
   assert.match(readme, /#1–#49 all applied/);
   assert.match(readme, /#45 guest device\+IP claim/);
   assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164/);

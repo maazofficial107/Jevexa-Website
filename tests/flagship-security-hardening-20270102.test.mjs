@@ -127,9 +127,13 @@ test("pending wallet + legit email provisions exactly 100 via RPC", async () => 
     assert.equal(body.balance, 100);
     assert.equal(body.provisioned, true);
     for (const bucket of ["signup_velocity_ip", "signup_velocity_email",
-      "signup_velocity_domain", "global_welcome_daily"]) {
+      "signup_velocity_domain"]) {
       assert.ok(h.rateBuckets.includes(bucket), `bucket ${bucket} checked`);
     }
+    // r179: no edge global-welcome ceiling — the SQL counter inside
+    // jevexa_welcome_claim_or_queue is authoritative (queue, not 429).
+    assert.ok(!h.rateBuckets.includes("global_welcome_daily"));
+    assert.ok(h.rpcCalls.includes("/rest/v1/rpc/jevexa_welcome_claim_or_queue"));
   } finally { h.restore(); }
 });
 
@@ -184,7 +188,7 @@ test("wallet/tx lookup failure fails closed 503, provisioning does not run", asy
   } finally { h.restore(); }
 });
 
-test("velocity + global ceiling breaches 429 with operator alert via waitUntil", async () => {
+test("velocity breach 429 with operator alert via waitUntil; no edge global ceiling", async () => {
   const user = { id: "66666666-6666-4666-8666-666666666666", email: "real@company.com" };
   const waited = [];
   const ctx = { waitUntil: p => waited.push(p) };
@@ -199,14 +203,16 @@ test("velocity + global ceiling breaches 429 with operator alert via waitUntil",
     assert.deepEqual(h.rpcCalls, []);
   } finally { h.restore(); }
 
+  // r179: the old global_welcome_daily edge bucket is gone; denying it
+  // changes nothing and the claim-or-queue RPC decides grant vs pending.
   h = bootstrapHarness({
     user, wallet: [], denyBuckets: new Set(["global_welcome_daily"])
   });
   try {
     const res = await bootstrap({}, baseEnv, ctx);
-    assert.equal(res.status, 429);
-    assert.equal((await res.json()).code, "welcome_daily_capacity");
-    assert.deepEqual(h.rpcCalls, []);
+    assert.equal(res.status, 200);
+    assert.ok(!h.rateBuckets.includes("global_welcome_daily"));
+    assert.ok(h.rpcCalls.includes("/rest/v1/rpc/jevexa_welcome_claim_or_queue"));
   } finally { h.restore(); }
 });
 
@@ -362,7 +368,10 @@ test("operator alerts go through scheduleOperatorAlert/ctx.waitUntil", () => {
   assert.match(workerSrc, /if \(ctx\?\.waitUntil\) ctx\.waitUntil\(task\)/);
   assert.doesNotMatch(workerSrc, /void notifyOperatorAlert/);
   assert.match(workerSrc, /scheduleOperatorAlert\(ctx, env, \{\s*\n\s*category: "signup_velocity_limit"/);
-  assert.match(workerSrc, /scheduleOperatorAlert\(ctx, env, \{\s*\n\s*category: "global_welcome_ceiling"/);
+  // r179: edge global-welcome ceiling (and its alert) removed; the SQL
+  // counter queues instead, and the cron alerts on rejected spikes.
+  assert.doesNotMatch(workerSrc, /global_welcome_ceiling/);
+  assert.match(workerSrc, /category: "welcome_queue_rejected_spike"/);
 });
 
 test("reserveServiceCredits threads stream into the reserve hold", () => {
@@ -492,9 +501,9 @@ test("account deletion: stale session 403 reauth_required, fresh deletes", async
 
 // --- Asset version ---------------------------------------------------------------
 
-test("asset version bumped to r177-20270102", () => {
+test("asset version bumped to r179-20270102", () => {
   assert.match(read("scripts/build-assets.mjs"),
-    /ASSET_VERSION = "r177-20270102"/);
-  assert.match(read("index.html"), /r177-20270102/);
+    /ASSET_VERSION = "r179-20270102"/);
+  assert.match(read("index.html"), /r179-20270102/);
   assert.doesNotMatch(workerSrc, /r175-20270102/);
 });

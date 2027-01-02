@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // P2-07 + B-07: supabase/migrations/README.md must document every migration
-// file, in the correct order, through 20270102000300 (50 numbered
+// file, in the correct order, through 20270102000400 (51 numbered
 // migrations; #1-#49 all applied incl. #43 CRM+Email, #44 Workflow, #45
 // guest device+IP claim, #47 workflow client-write revoke (r161, after
 // verified backup, before #46), #46 team invites APPLIED 2027-01-01
@@ -74,6 +74,7 @@ const EXPECTED = [
   ["20270102000100", "supabase/migrations/20270102000100_ultramax_db_hardening.sql"],
   ["20270102000200", "supabase/migrations/20270102000200_ledger_welcome_backfill_webhook_grant_revoke.sql"],
   ["20270102000300", "supabase/migrations/20270102000300_welcome_grant_guard.sql"],
+  ["20270102000400", "supabase/migrations/20270102000400_welcome_credit_queue.sql"],
 ];
 
 const BOOTSTRAP = "supabase/migrations/00000000000000_bootstrap_ledger.sql";
@@ -88,14 +89,14 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 50 numbered migrations in canonical order (#1-#49 applied, #50 welcome-grant guard prepared)", () => {
+test("README documents exactly 51 numbered migrations in canonical order (#50 guard superseded in production, #51 welcome queue)", () => {
   const rows = documentedSequence();
-  assert.equal(rows.length, 50, `expected 50 numbered rows, found ${rows.length}`);
+  assert.equal(rows.length, 51, `expected 50 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));
   assert.deepEqual(rows.map(r => [r.version, r.file]), EXPECTED);
   const versions = rows.map(r => r.version);
   assert.deepEqual(versions, [...versions].sort(), "versions must ascend");
-  assert.equal(new Set(versions).size, 50, "versions must be unique");
+  assert.equal(new Set(versions).size, 51, "versions must be unique");
   assert.match(readme, /20261231000500_guest_device_ip_claim\.sql` \| \*\*APPLIED on production/);
   assert.match(readme, /20261231000600_team_invites_and_linked_members\.sql` \| \*\*APPLIED on production 2027-01-01/);
   assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164/);

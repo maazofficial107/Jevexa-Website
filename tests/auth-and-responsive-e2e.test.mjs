@@ -147,11 +147,10 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     globalThis.fetch = origFetch;
   }
 
-  // 3. Brand-new user missing user_credits gets 100 welcome credits + single welcome ledger row
-  let userCreditsGetCount = 0;
-  let insertedCredits = 0;
-  let insertedLedger = 0;
-  let insertedProfiles = 0;
+  // 3. Brand-new user missing user_credits: r179 claim-or-queue RPC is
+  // the only grant path (no REST fallback insert/ledger/profile writes).
+  let claimCalls = 0;
+  let restWrites = 0;
   globalThis.fetch = async (input, init) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     const method = (init?.method || "GET").toUpperCase();
@@ -162,41 +161,39 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
         user_metadata: { full_name: "New Builder" }
       });
     }
-    if (u.pathname === "/rest/v1/user_credits" && method === "GET") {
-      userCreditsGetCount += 1;
-      return Response.json(userCreditsGetCount <= 2 ? [] : [{ balance: 100, monthly_allowance: 0, plan: "free" }]); // C-13 wallet pre-check + provisioning check
+    if (u.pathname === "/rest/v1/rpc/jevexa_welcome_claim_or_queue") {
+      claimCalls += 1;
+      const body = JSON.parse(init.body);
+      assert.equal(body.p_user_id, "22222222-2222-4222-8222-222222222222");
+      assert.equal(body.p_cap, 500);
+      assert.equal(body.p_guard_domain, "jevexaai.com");
+      return Response.json({
+        ok: true, status: "granted", provisioned: true, balance: 100,
+        monthly_allowance: 0, plan: "free", credits: 100,
+        reset_at: "2027-01-03T00:00:00.000Z", granted_today: 1, cap: 500
+      });
     }
-    if (u.pathname === "/rest/v1/user_credits" && method === "POST") {
-      insertedCredits += 1;
-      return Response.json([{ user_id: "22222222-2222-4222-8222-222222222222", balance: 100, monthly_allowance: 0, plan: "free" }], { status: 201 });
+    if (method !== "GET" && u.pathname.startsWith("/rest/v1/")
+        && !u.pathname.includes("jevexa_rate_limit_check")) {
+      restWrites += 1;
     }
-    if (u.pathname === "/rest/v1/credit_transactions" && method === "GET") {
-      return Response.json([]);
-    }
-    if (u.pathname === "/rest/v1/credit_transactions" && method === "POST") {
-      insertedLedger += 1;
-      return Response.json([{ id: "tx-1", amount: 100 }], { status: 201 });
-    }
-    if (u.pathname === "/rest/v1/profiles" && method === "POST") {
-      insertedProfiles += 1;
-      return Response.json([{ id: "22222222-2222-4222-8222-222222222222" }], { status: 201 });
-    }
+    if (u.pathname === "/rest/v1/user_credits") return Response.json([]);
     return Response.json([]);
   };
   try {
     const newRes = await worker.fetch(new Request("https://jevexaai.com/api/auth/bootstrap", {
       method: "POST",
-      headers: { Authorization: "Bearer new-user-jwt" }
+      headers: { Authorization: "Bearer <redacted>" }
     }), baseEnv);
     assert.equal(newRes.status, 200);
     const newPayload = await newRes.json();
     assert.equal(newPayload.ok, true);
+    assert.equal(newPayload.status, "granted");
     assert.equal(newPayload.provisioned, true);
     assert.equal(newPayload.balance, 100);
     assert.equal(newPayload.plan, "free");
-    assert.equal(insertedCredits, 1);
-    assert.equal(insertedLedger, 1);
-    assert.equal(insertedProfiles, 1);
+    assert.equal(claimCalls, 1);
+    assert.equal(restWrites, 0, "no REST fallback grant writes");
   } finally {
     globalThis.fetch = origFetch;
   }

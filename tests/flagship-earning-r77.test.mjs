@@ -55,7 +55,7 @@ test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage card
 test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh", () => {
   const privacy = read("privacy-policy.html");
   assert.match(privacy, /Cloudflare Web Analytics \(Cloudflare Insights\)/);
-  assert.match(privacy, /Last Updated: December 30, 2026/);
+  assert.match(privacy, /Last Updated: January 2, 2027/);
   const kit = read("media-kit.html");
   assert.match(kit, /Muhammad Maaz, Owner &amp; Founder of JEVEXA AI — JEVEXA \(Individual \/ Sole Proprietorship\), Yazman, Punjab, Pakistan/);
   assert.match(kit, /Updated 2026-12-31/);
@@ -69,9 +69,9 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
 
 test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*47 numbered migrations\*\*/);
-  assert.match(readme, /Canonical sequence \(47 migrations\)/);
-  assert.match(readme, /#1–#47 are all applied live/);
+  assert.match(readme, /\*\*48 numbered migrations\*\*/);
+  assert.match(readme, /Canonical sequence \(48 migrations\)/);
+  assert.match(readme, /#1–#48 are all applied live/);
   assert.match(readme, /20261231000300_crm_email_flagship/);
   assert.match(readme, /20261231000400_workflow_persistence/);
   assert.match(readme, /#45 guest device\+IP claim\s+applied/);
@@ -105,14 +105,14 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r174-20270102" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r175-20270102" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);
   assert.match(credits, /datetime="2026-12-24">Dec 24, 2026/);
   const sitemap = read("sitemap.xml");
-  assert.match(sitemap, /privacy-policy<\/loc>\s*<lastmod>2026-12-31/);
+  assert.match(sitemap, /privacy-policy<\/loc>\s*<lastmod>2027-01-02/);
   assert.match(sitemap, /invoice-ocr-without-invented-totals<\/loc>\s*<lastmod>2026-12-10/);
   assert.match(sitemap, /understanding-jevexa-credits<\/loc>\s*<lastmod>2026-12-24/);
-  assert.match(sitemap, /media-kit<\/loc>\s*<lastmod>2026-12-31/);
+  assert.match(sitemap, /media-kit<\/loc>\s*<lastmod>2027-01-02/);
 });

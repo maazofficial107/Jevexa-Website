@@ -164,7 +164,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     }
     if (u.pathname === "/rest/v1/user_credits" && method === "GET") {
       userCreditsGetCount += 1;
-      return Response.json(userCreditsGetCount === 1 ? [] : [{ balance: 100, monthly_allowance: 0, plan: "free" }]);
+      return Response.json(userCreditsGetCount <= 2 ? [] : [{ balance: 100, monthly_allowance: 0, plan: "free" }]); // C-13 wallet pre-check + provisioning check
     }
     if (u.pathname === "/rest/v1/user_credits" && method === "POST") {
       insertedCredits += 1;

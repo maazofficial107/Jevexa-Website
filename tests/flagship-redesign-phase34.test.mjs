@@ -46,7 +46,7 @@ test("new shell code carries no showcase fake numbers", () => {
 
 test("asset version is r45 and critical CSS uses flagship tokens", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r174-20270102"/);
+  assert.match(build, /ASSET_VERSION = "r175-20270102"/);
   const critical = read("critical.css");
   for (const token of ["#171717", "#1C1C1C", "#212121", "#6A5AF9", "#A99CFF",
     "#ECECEC", "#A3A3A3", "rgba(255,255,255,.09)"]) {
@@ -73,8 +73,8 @@ test("pricing page annual and Boost values match single-source truth", () => {
     assert.ok(pricing.includes(marker), `pricing.html missing ${marker}`);
   }
   for (const marker of ["<strong>750</strong> credits", "<strong>2,000</strong> credits",
-    "<strong>5,500</strong> credits", "Buy Mini Boost for $5",
-    "Buy Standard Boost for $10", "Buy Power Boost for $25"]) {
+    "<strong>5,500</strong> credits", "$5 · Buy once — Mini Boost",
+    "$10 · Buy once — Standard Boost", "$25 · Buy once — Power Boost"]) {
     assert.ok(pricing.includes(marker), `pricing.html missing ${marker}`);
   }
   assert.doesNotMatch(pricing, /\$50\/yr|\$150\/yr|\$290\/yr|\$490\/yr/);
@@ -90,8 +90,8 @@ test("blog index lists all 11 posts and legal dates are current", () => {
   const blog = read("blog.html");
   const links = new Set([...blog.matchAll(/href="\/blog\/([a-z0-9-]+)"/g)].map(m => m[1]));
   assert.equal(links.size, 11, `expected 11 blog links, got ${links.size}`);
-  assert.match(read("privacy-policy.html"), /Last Updated: December 30, 2026/);
-  assert.match(read("terms.html"), /Last Updated: December 30, 2026/);
+  assert.match(read("privacy-policy.html"), /Last Updated: January 2, 2027/);
+  assert.match(read("terms.html"), /Last Updated: January 2, 2027/);
   assert.doesNotMatch(read("privacy-policy.html"), /July 8, 2026/);
 });
 

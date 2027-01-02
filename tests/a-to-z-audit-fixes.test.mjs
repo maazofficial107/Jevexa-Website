@@ -155,7 +155,7 @@ test("A-to-Z Audit 4: Client-side correctness fixes (credits, ocr, premium, turn
 
 test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, consistent nav-auth versions, and zero stale WhatsApp references", () => {
   const indexable = [
-    ...fs.readdirSync(rootDir).filter(f => f.endsWith(".html") && !["admin.html", "404.html", "checkout.html"].includes(f)),
+    ...fs.readdirSync(rootDir).filter(f => f.endsWith(".html") && !["admin.html", "404.html", "checkout.html", ...["acceptable-use.html", "cookies.html", "data-deletion.html", "offline.html"]].includes(f)), // noindex redirect/offline stubs are not indexable pages
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(f => f.endsWith(".html")).map(f => path.join("blog", f))
   ].sort();
 
@@ -179,7 +179,7 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r174-20270102"), `${rel} nav-auth version mismatch`);
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r175-20270102"), `${rel} nav-auth version mismatch`);
     }
   }
 });

@@ -295,8 +295,8 @@ test("Phase 3: Groq gpt-oss failover chain (enterprise llama models removed) the
     const data = await res.json();
     assert.equal(data.reply, "Recovered on Gemini 3.1 Flash-Lite!");
     assert.equal(groqModelsTried.length, 2, "Groq must try gpt-oss primary and fallback only");
-    assert.equal(groqModelsTried[0], "openai/gpt-oss-120b");
-    assert.equal(groqModelsTried[1], "openai/gpt-oss-20b");
+    assert.equal(groqModelsTried[0], "openai/gpt-oss-20b"); // E-01 Fast primary
+    assert.equal(groqModelsTried[1], "openai/gpt-oss-120b");
     assert.equal(geminiModelsTried.some(p => p.includes("gemini-3.5-flash-lite")), true);
     assert.equal(geminiModelsTried.some(p => p.includes("gemini-3.1-flash-lite")), true);
   } finally {
@@ -471,7 +471,7 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r174-20270102/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r175-20270102/);
   // r98 M2: chat payload lazy-loads on intent, not eager in index.html.
   assert.doesNotMatch(indexHtml, /<script[^>]+credits\.min\.js/);
 });

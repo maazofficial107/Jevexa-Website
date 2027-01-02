@@ -19,7 +19,7 @@ test("r98 disclaimer: one small line under the composer, exact wording", () => {
   const modal = html.indexOf('id="chatCustomizationModal"');
   assert.ok(dock > -1 && disclaimer > dock && disclaimer < modal);
   // Shared tool notice template is untouched (other tools keep theirs)
-  assert.ok(html.includes('<p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>'));
+  assert.ok(html.includes('<p class="ai-disclaimer">JEVEXA can make mistakes. Check important information.</p>'));
 });
 
 test("r98 disclaimer: readable, centred, stable on every device", () => {

@@ -155,7 +155,7 @@ test("FinOps: Jevexa Deep 5.0x multiplier & Extended locked below Ultra, High al
     const maxRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "high" }, { "Idempotency-Key": "00000000-0000-4000-8000-000000000096" }), baseEnv);
     assert.equal(maxRes.status, 200);
     const maxData = await maxRes.json();
-    assert.match(capturedModel, /gemini-4-carbon/);
+    assert.match(capturedModel, /gemini-3\.8-flash/); // E-01 Deep Gemini leg; Carbon is Expert primary
     assert.equal(maxData.modelMultiplier, 5.0);
     assert.equal(maxData.thinkingTokens, 500);
     assert.equal(maxData.creditsCharged, 5);

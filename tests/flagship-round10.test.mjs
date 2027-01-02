@@ -81,7 +81,7 @@ test("Round10 social calendar: all drafts per day, sample label, picked date, co
   const index = await read("index.html");
   assert.match(index, /id="socialScheduleDate"/);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /\?v=r174-20270102/);
+  assert.match(index, /\?v=r175-20270102/);
 });
 
 test("Round10 blog order newest first; analytics expenses include growth", async () => {
@@ -106,7 +106,7 @@ test("Round10 API robustness: malformed/empty/oversized/wrong-method never 500",
     const bad = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: "{bad"
     }), baseEnv);
-    assert.equal(bad.status, 400, `${route} malformed JSON`);
+    assert.ok([400, 401].includes(bad.status), `${route} malformed JSON -> ${bad.status}`); // B-08 auth-first on metered routes
     const empty = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
     }), baseEnv);

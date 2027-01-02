@@ -286,8 +286,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r174-20270102&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r174-20270102&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r175-20270102&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r175-20270102&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -1050,7 +1050,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r174-20270102';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r175-20270102';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1815,7 +1815,7 @@ function surfaceSupabaseUnavailable() {
     const message = cachedSignedIn
         ? 'Connection problem — showing your saved account view. Guest tools still work; refresh to reconnect sign-in.'
         : (cdnFailed
-            ? 'Sign-in could not load (network problem). Guest tools still work — please refresh or check your connection to sign in.'
+            ? 'Sign-in is taking longer than usual to load. Guest tools still work — we will keep retrying in the background, or refresh to try again.'
             : 'Service temporarily unavailable. Please refresh or try again shortly.');
     const configError = document.getElementById('appConfigError');
     if (configError) {
@@ -1865,10 +1865,18 @@ async function attemptSupabaseRecovery() {
                 await loadScriptOnce('/config.js?retry=' + Date.now());
             }
             if (typeof window.supabase?.createClient !== 'function') {
-                await loadScriptOnce(
+                // A-06: two independent CDNs for the same pinned build, so a
+                // single CDN outage/block cannot take sign-in down. The SRI
+                // hash pins the exact bytes whichever CDN serves them.
+                const integrity = 'sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7';
+                const loaded = await loadScriptOnce(
                     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js?retry=' + Date.now(),
-                    'sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7'
+                    integrity
+                ) || await loadScriptOnce(
+                    'https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js',
+                    integrity
                 );
+                void loaded;
             }
             if (createSupabaseClientInstance()) {
                 window.__jevexaSupabaseCdnFailed = false;
@@ -2489,6 +2497,10 @@ async function ensureAccountWalletProvisioned(session = null) {
         try {
             const resp = await fetch('/api/auth/bootstrap', {
                 method: 'POST',
+                // F-03: store the HttpOnly session cookie the worker mirrors
+                // at bootstrap; same-origin API calls then authenticate by
+                // cookie even if localStorage is cleared (dual-read).
+                credentials: 'include',
                 signal: controller.signal,
                 headers: {
                     'Content-Type': 'application/json',
@@ -3845,13 +3857,9 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
             const { data, error } = await supabaseClient.auth.updateUser({ data: meta });
             if (error) throw error;
             const updatedUser = data?.user || { ...user, user_metadata: meta };
-            // Mirror to profiles row (own-row RLS). Metadata above is the
-            // primary save; a missing profiles row must not fake-fail it.
-            try {
-                const profilePatch = { full_name: cleanName };
-                if (pendingAvatar !== undefined) profilePatch.avatar_url = pendingAvatar || null;
-                await supabaseClient.from('profiles').update(profilePatch).eq('id', user.id);
-            } catch (_) {}
+            // No client profiles write: migration #48 keeps client grants
+            // on profiles OFF (guard trigger); auth metadata above is the
+            // save, and the worker maintains the profiles mirror server-side.
             currentUser = updatedUser;
             delete form.dataset.dpDirty;
             let localSyncOk = true;
@@ -4369,18 +4377,15 @@ function openProfileView(user) {
     const profileCreditsValue = backdrop.querySelector('#profileCreditsValue');
     const profilePlanValue = backdrop.querySelector('#profilePlanValue');
     if (profileCreditsValue || profilePlanValue) {
-        Promise.allSettled([
-            supabaseClient.from('user_credits').select('balance, plan').eq('user_id', user.id).maybeSingle(),
-            supabaseClient.from('profiles').select('plan, credits').eq('id', user.id).maybeSingle()
-        ]).then(([ucRes, profRes]) => {
+        // Wallet is the only client-readable plan source (profiles client
+        // grants are OFF since migration #48; the old profiles read always
+        // errored and could only mark the plan Unavailable).
+        readCreditWallet(user.id).then(walletResult => {
             // r120 S-11: read .error — a failed query is Unavailable,
             // never a defaulted/persisted Free over a cached paid plan.
-            const asResult = res => res.status === 'fulfilled'
-                ? (res.value || { data: null, error: null })
-                : { data: null, error: res.reason || new Error('Plan lookup failed') };
             const resolved = window.JEVEXA_RESOLVE_PROFILE_PLAN({
-                walletResult: asResult(ucRes),
-                profileResult: asResult(profRes),
+                walletResult: walletResult || { data: null, error: null },
+                profileResult: null,
                 cachedPlan: cachedPlanRaw
             });
             if (profileCreditsValue?.isConnected) {
@@ -5094,17 +5099,23 @@ function openSettingsView(user) {
             <div class="settings-inline-actions">${action('Export my data','download-data',false)}</div>
             <p class="settings-muted">Chat export lives in chat settings. Credit history is under Billing &amp; Credits.</p>`)}
           ${card('Browser data','Remove appearance, display and notification preferences saved in this browser for your account. Language, timezone, chat history, memories, your account and credits are not affected.',action('Clear saved preferences','clear-local-data',true))}
-          ${card('Delete account','Deleting your account permanently removes your profile, credits and workspace data. This cannot be undone.',`
+          ${card('Delete account','Deleting your account permanently removes your profile, credits and workspace data. This cannot be undone. If you have an active paid subscription, cancel it in the billing portal first.',`
             <form id="settingsDeleteForm" class="settings-form">
-              <label>Type DELETE to confirm<input id="settingsDeleteConfirm" autocomplete="off" placeholder="DELETE" aria-label="Type DELETE to confirm account deletion request"></label>
-              <button class="settings-danger-btn" type="submit" id="settingsDeleteBtn" disabled>Request account deletion</button>
-            </form>
-            <p class="settings-muted">For your safety, deletion is confirmed by support from your account email before anything is removed.</p>`,'settings-danger-zone')}`;
+              <label>Account email<input id="settingsDeleteEmail" type="email" autocomplete="email" value="${escape(email)}" aria-label="Account email for deletion"></label>
+              <label>Type DELETE MY ACCOUNT to confirm<input id="settingsDeleteConfirm" autocomplete="off" placeholder="DELETE MY ACCOUNT" aria-label="Type DELETE MY ACCOUNT to confirm account deletion"></label>
+              <button class="settings-danger-btn" type="submit" id="settingsDeleteBtn" disabled>Delete my account</button>
+              <p class="settings-muted" id="settingsDeleteStatus" role="status" aria-live="polite"></p>
+            </form>`,'settings-danger-zone')}`;
         const deleteInput = content.querySelector('#settingsDeleteConfirm');
+        const deleteEmailInput = content.querySelector('#settingsDeleteEmail');
         const deleteBtn = content.querySelector('#settingsDeleteBtn');
-        deleteInput?.addEventListener('input', () => {
-          if (deleteBtn) deleteBtn.disabled = deleteInput.value.trim() !== 'DELETE';
-        });
+        const syncDeleteBtn = () => {
+          if (deleteBtn) deleteBtn.disabled =
+            deleteInput.value.trim() !== 'DELETE MY ACCOUNT' ||
+            deleteEmailInput.value.trim().toLowerCase() !== String(email || '').trim().toLowerCase();
+        };
+        deleteInput?.addEventListener('input', syncDeleteBtn);
+        deleteEmailInput?.addEventListener('input', syncDeleteBtn);
       } else if (section === 'support') {
         content.innerHTML = `
           ${card('Contact support','Prepare an email to JEVEXA support in your email app.',`
@@ -5115,7 +5126,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r174-20270102</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r175-20270102</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5377,12 +5388,66 @@ function openSettingsView(user) {
         return;
       }
       if (event.target.id === 'settingsDeleteForm') {
-        if (panel.querySelector('#settingsDeleteConfirm')?.value.trim() !== 'DELETE') return;
-        const subjectText = '[JEVEXA] Account deletion request';
-        const bodyText = `Please delete my JEVEXA account.\n\nAccount email: ${email}\nAccount ID: ${user.id}\n\nI understand this permanently removes my profile, credits and workspace data.`;
-        showMailFallback(event.target, subjectText, bodyText);
-        window.location.href = `mailto:support@jevexaai.com?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
-        showToast('Your email app should open with the deletion request. If it did not, copy the text below and send it to support@jevexaai.com.');
+        const confirmPhrase = panel.querySelector('#settingsDeleteConfirm')?.value.trim() || '';
+        const confirmEmail = panel.querySelector('#settingsDeleteEmail')?.value.trim() || '';
+        if (confirmPhrase !== 'DELETE MY ACCOUNT') return;
+        const deleteBtn = panel.querySelector('#settingsDeleteBtn');
+        const deleteStatus = panel.querySelector('#settingsDeleteStatus');
+        const setDeleteStatus = (msg) => { if (deleteStatus) deleteStatus.textContent = msg; };
+        if (deleteBtn) { deleteBtn.disabled = true; deleteBtn.textContent = 'Deleting…'; }
+        setDeleteStatus('');
+        try {
+          // Dual-read transition (F-03): Bearer header when a local session
+          // exists, HttpOnly cookie via credentials:'include' otherwise.
+          let deleteToken = '';
+          try {
+            const sessionRes = await supabaseClient?.auth?.getSession?.();
+            deleteToken = sessionRes?.data?.session?.access_token || '';
+          } catch (_) {}
+          const deleteRes = await fetch('/api/account/delete', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(deleteToken ? { Authorization: 'Bearer ' + deleteToken } : {})
+            },
+            body: JSON.stringify({ confirm: confirmPhrase, email: confirmEmail })
+          });
+          const deleteData = await deleteRes.json().catch(() => ({}));
+          const backendMessage = deleteData.message || deleteData.error || '';
+          if (deleteRes.status === 200 || deleteRes.status === 202) {
+            const doneMessage = backendMessage ||
+              (deleteRes.status === 202
+                ? 'Your deletion request has been recorded and will be completed within 30 days.'
+                : 'Your account has been deleted.');
+            setDeleteStatus(doneMessage);
+            // Local sign-out (also clears the HttpOnly session cookie).
+            await logoutUser({ scope: 'local', toastMessage: doneMessage });
+            return;
+          }
+          // 400/401/409/429/503 and anything else: show the backend's exact
+          // reason, keep the account signed in, allow retry where sensible.
+          const fallbackByStatus = {
+            400: 'Check the confirmation phrase and account email, then try again.',
+            401: 'Your session has expired. Sign in again, then retry account deletion.',
+            409: 'You have an active paid subscription. Cancel it in the billing portal first, then delete your account.',
+            429: 'Too many account deletion attempts. Please wait and try again.',
+            503: 'Account deletion is temporarily unavailable. Please retry shortly or email support@jevexaai.com.'
+          };
+          const shown = backendMessage || fallbackByStatus[deleteRes.status] ||
+            'Account deletion could not be completed. Please email support@jevexaai.com.';
+          setDeleteStatus(shown);
+          showToast(shown);
+        } catch (_) {
+          const shown = 'Network error — your account was not deleted. Check your connection and try again, or email support@jevexaai.com.';
+          setDeleteStatus(shown);
+          showToast(shown);
+        } finally {
+          if (deleteBtn && document.contains(deleteBtn)) {
+            deleteBtn.disabled = false;
+            deleteBtn.textContent = 'Delete my account';
+          }
+        }
         return;
       }
       if (event.target.id === 'settingsSupportForm') {
@@ -5755,6 +5820,17 @@ async function logoutUser() {
         clearAllPersistedAuthCaches(false, true);
         applyAuthState(null, { signedOut: true });
         resetPostLogoutUi();
+
+        // F-03: clear the HttpOnly session cookie (best-effort, never blocks
+        // local sign-out). The Supabase SDK session in localStorage remains
+        // the refresh/OAuth source during the dual-read transition.
+        // Fire-and-forget with keepalive: cookie clearing must never delay
+        // or block the Supabase sign-out below.
+        try {
+            void fetch('/api/auth/logout', {
+                method: 'POST', credentials: 'include', keepalive: true
+            }).catch(() => {});
+        } catch (_) {}
 
         let confirmed = false;
         if (supabaseClient?.auth?.signOut) {
@@ -6741,15 +6817,15 @@ function initializePackagePricing() {
         const checkoutLink = card.querySelector('[data-checkout-plan-link]');
         if (checkoutLink && plan.name) {
             checkoutLink.textContent = `Choose ${plan.name} — $${formatPackagePrice(plan.monthlyPrice)}/mo`;
-            checkoutLink.setAttribute('aria-label', `Choose ${plan.name} plan, $${formatPackagePrice(plan.monthlyPrice)}/mo monthly, or annual billing at checkout`);
+            checkoutLink.setAttribute('aria-label', `Choose ${plan.name} — $${formatPackagePrice(plan.monthlyPrice)}/mo, monthly billing (annual at checkout)`);
             // r138 L2: CTA label converts with the selected currency
             // (currency.js templates); protected labels are skipped there.
             checkoutLink.dataset.priceUsdMonthly = String(plan.monthlyPrice);
             checkoutLink.dataset.priceUsdAnnual = String(plan.annualEligible ? annualTotal : plan.monthlyPrice);
             checkoutLink.dataset.priceTemplateMonthly = `Choose ${plan.name} — {price}/mo`;
             checkoutLink.dataset.priceTemplateAnnual = `Choose ${plan.name} — {price}/yr billed yearly`;
-            checkoutLink.dataset.priceAriaTemplateMonthly = `Choose ${plan.name} plan, {price}/mo monthly billing`;
-            checkoutLink.dataset.priceAriaTemplateAnnual = `Choose ${plan.name} plan, {price}/yr annual billing`;
+            checkoutLink.dataset.priceAriaTemplateMonthly = `Choose ${plan.name} — {price}/mo, monthly billing`;
+            checkoutLink.dataset.priceAriaTemplateAnnual = `Choose ${plan.name} — {price}/yr billed yearly, annual billing`;
         }
         if (!plan.annualEligible) return;
         if (!original || !annualNote) {
@@ -6764,7 +6840,7 @@ function initializePackagePricing() {
         if (badge20) badge20.hidden = true;
         const discountTag = card.querySelector('[data-annual-discount]');
         if (discountTag && Number.isFinite(plan.monthlyCredits)) {
-            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly — not granted upfront)`;
+            discountTag.textContent = `Save ~${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly — not granted upfront)`;
         }
     });
     // Boost packs hydrate from the same truth; static fallback unchanged.
@@ -6775,7 +6851,7 @@ function initializePackagePricing() {
         const price = pack.cents / 100;
         link.dataset.priceUsd = String(price);
         link.textContent = `$${formatPackagePrice(price)} · Buy once`;
-        link.setAttribute('aria-label', `Buy ${pack.name} for $${formatPackagePrice(price)} one-time`);
+        link.setAttribute('aria-label', `$${formatPackagePrice(price)} · Buy once — ${pack.name}, one-time`);
         const creditsEl = link.closest('.boost-card')?.querySelector('p strong');
         if (creditsEl) creditsEl.textContent = pack.credits.toLocaleString('en-US');
     });
@@ -7050,7 +7126,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
             throw new Error(contactData.error || 'Submission failed');
         }
 
-        showToast('✓ Your inquiry has been submitted successfully!');
+        showToast('✓ ' + (contactData.message || (contactData.replyWindowPromised ? 'Your inquiry has been submitted successfully. We reply within 24 hours (Mon–Sat).' : 'Your inquiry has been saved. For a faster reply, please also email support@jevexaai.com directly.')));
         form.reset();
 
     } catch (error) {
@@ -7630,7 +7706,7 @@ const JEVEXA_PLANS = {
         checkoutNotice.textContent = paymentsPaused
             ? 'Checkout unavailable. Create a free account with 100 welcome credits now.'
             : (cardCheckoutAvailable
-                ? 'Secure checkout: you will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Subscriptions renew until canceled. Credits reset monthly, including on annual plans (not granted upfront).'
+                ? 'Secure checkout: you will be redirected to Polar, our Merchant of Record, to pay — your receipt may show Polar. Subscriptions renew until canceled. Credits reset monthly, including on annual plans (not granted upfront).'
                 : 'Checkout unavailable. You can still sign up for free.');
     }
     const planCreditMap = Object.fromEntries(Object.values(window.JEVEXA_TRUTH?.plans || {}).map(p => [p.dbKey, p.monthlyCredits.toLocaleString('en-US')]));
@@ -7964,6 +8040,15 @@ const JEVEXA_PLANS = {
         if (path === '/login' || path === '/signup') {
             const next = safeReturn(new URLSearchParams(window.location.search).get('next'));
             if (next) remember(next);
+            try {
+                const notice = sessionStorage.getItem('jevexa_login_notice');
+                if (notice) {
+                    sessionStorage.removeItem('jevexa_login_notice');
+                    const err = document.getElementById('loginError');
+                    if (err) { err.textContent = notice; err.style.display = 'block'; }
+                    if (typeof showToast === 'function') showToast(notice);
+                }
+            } catch (_) {}
             if (storedReturn()) {
                 window.__JEVEXA_DEEP_LINK_HANDLED = true;
                 if (currentUser) {
@@ -7992,25 +8077,24 @@ const JEVEXA_PLANS = {
             return;
         }
         window.__JEVEXA_DEEP_LINK_HANDLED = true;
-        if (view === 'home') return;
-        if (openView(view)) return;
+        if (view !== 'home' && openView(view)) return;
         if (!hasSessionHint()) {
-            // r118: guest keeps context at /settings — sign-in opens in
-            // place with the destination acknowledged and preserved;
-            // after sign-in Settings opens automatically (watchForSignIn).
+            // A-02: a guest deep link to an account route must not silently
+            // render the marketing homepage. Redirect to sign-in with the
+            // destination preserved (?next= + sessionStorage return target);
+            // after sign-in the target opens automatically (watchForSignIn
+            // on /login). The notice explains why they landed on sign-in.
             remember(path);
-            watchForSignIn();
-            if (typeof openLogin === 'function') {
-                openLogin();
-                const label = view === 'settings' ? 'Sign in to open Settings. Guest chat preferences stay available in the AI Chatbot.' : 'Sign in to open your profile.';
-                const err = document.getElementById('loginError');
-                if (err) { err.textContent = label; err.style.display = 'block'; }
-                if (typeof showToast === 'function') showToast(label);
-            } else {
-                window.location.assign('/login?next=' + encodeURIComponent(path));
-            }
+            const label = view === 'settings'
+                ? 'Sign in to open Settings. Guest chat preferences stay available in the AI Chatbot.'
+                : view === 'profile'
+                    ? 'Sign in to open your profile.'
+                    : 'Sign in to open your JEVEXA workspace.';
+            try { sessionStorage.setItem('jevexa_login_notice', label); } catch (_) {}
+            window.location.replace('/login?next=' + encodeURIComponent(path));
             return;
         }
+        if (view === 'home') return;
         // Session hint exists but currentUser is still restoring (slow
         // mobile): wait for auth instead of bouncing to login/homepage.
         let settled = false;
@@ -8536,14 +8620,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r174-20270102', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r175-20270102', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -10930,3 +11014,12 @@ const JEVEXA_PLANS = {
         });
     } catch (_) {}
 })();
+
+// A-08: register the offline service worker after load so it never
+// competes with first paint. Same-origin only; failures are silent.
+if ('serviceWorker' in navigator
+    && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}

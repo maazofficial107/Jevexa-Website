@@ -47,7 +47,7 @@ test("r172: auto-scroll anchors latest user bubble in short landscape", () => {
 });
 
 test("r172: asset version bumped everywhere", () => {
-  assert.match(build, /ASSET_VERSION = "r174-20270102"/);
-  assert.match(index, /r174-20270102/);
+  assert.match(build, /ASSET_VERSION = "r175-20270102"/);
+  assert.match(index, /r175-20270102/);
   assert.doesNotMatch(index, /r171-20270101/);
 });

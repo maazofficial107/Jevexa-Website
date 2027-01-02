@@ -324,7 +324,7 @@ test("styles.css and premium.js deliver spacious chatbot UI, sleek composer, lig
 
 test("footer bottom bar uses clean @jevexaai pill with 5 official channels and zero redundant clutter", async () => {
   const { readdir } = await import("node:fs/promises");
-  const rootHtml = (await readdir(new URL("../", import.meta.url))).filter(f => f.endsWith(".html") && f !== "admin.html");
+  const rootHtml = (await readdir(new URL("../", import.meta.url))).filter(f => f.endsWith(".html") && f !== "admin.html" && !["acceptable-use.html", "cookies.html", "data-deletion.html", "offline.html"].includes(f)); // noindex stubs have no footer
   const blogHtml = (await readdir(new URL("../blog/", import.meta.url))).filter(f => f.endsWith(".html")).map(f => `blog/${f}`);
   const all = [...rootHtml, ...blogHtml];
   assert.equal(all.length, 25); // +media-kit.html (2026-12-24, own footer design)

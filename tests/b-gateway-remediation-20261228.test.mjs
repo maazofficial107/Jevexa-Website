@@ -229,8 +229,8 @@ test("Groq stream: provider identity stripped from client payload, mismatch flag
   const mock = makeMock(async (url) => {
     if (url.hostname === "api.groq.com") {
       return sseResponse([
-        { model: "openai/gpt-oss-20b", choices: [{ delta: { content: "Hello " } }] },
-        { model: "openai/gpt-oss-20b", choices: [{ delta: { content: "world" }, finish_reason: "stop" }],
+        { model: "openai/gpt-oss-120b", choices: [{ delta: { content: "Hello " } }] },
+        { model: "openai/gpt-oss-120b", choices: [{ delta: { content: "world" }, finish_reason: "stop" }],
           usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }
       ]);
     }

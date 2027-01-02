@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r174-20270102";
+const ASSET_VERSION = "r175-20270102";
 // Admin MFA enrolment fix ships on its own cache-bust version so the
 // immutable-cached r103 admin-mfa asset can never serve the old code,
 // without touching billing/pricing/credits assets or their versions.
@@ -99,7 +99,9 @@ const JS_MODULES = [
 function stagePublicSite() {
   const output = path.join(rootDir, "dist");
   const fixedPages = ["index", "404", "about", "admin", "blog", "checkout", "contact",
-    "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms", "media-kit"];
+    "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms", "media-kit",
+    // UltraMax legal/offline shells (redirect stubs + PWA offline page).
+    "acceptable-use", "cookies", "data-deletion", "offline"];
   // Root-level copies whose source lives elsewhere in the repo.
   const extraCopies = {
     "favicon.ico": "assets/favicon.ico",
@@ -109,7 +111,7 @@ function stagePublicSite() {
   const files = [
     ...Object.keys(extraCopies),
     ...fixedPages.map(page => `${page}.html`),
-    "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
+    "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "sw.js", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
       "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "icons.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "i18n-rtl.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),

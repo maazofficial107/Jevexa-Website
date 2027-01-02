@@ -604,6 +604,28 @@ export function buildLocalSocialDraft(topic, platform, tone, goal, cta) {
     const normGoal = SOCIAL_GOALS.includes(String(goal || '').toLowerCase())
         ? String(goal).toLowerCase() : 'engagement';
     const cues = extractSocialCues(topic, normPlatform);
+    // F-04: blank/whitespace-only topic returns an explicit error shape
+    // instead of a nonsense draft (".", "Update — ."). UI/server guards
+    // already block this; the pure function must be safe for any caller.
+    if (!cues.clean || !String(cues.clean).trim()) {
+        return {
+            error: 'topic_required',
+            platform: normPlatform,
+            hooks: [],
+            post_body: '',
+            hashtags: [],
+            best_time: '',
+            char_count: 0,
+            platform_limit: SOCIAL_PLATFORM_LIMITS[normPlatform],
+            call_to_action: '',
+            language: cues.language || 'en',
+            is_local_fallback: true,
+            generation_mode: 'local_fallback',
+            quality_score: 0,
+            quality_label: 'Basic',
+            strategy_tip: ''
+        };
+    }
     const frame = SOCIAL_FRAMES[cues.language] || SOCIAL_FRAMES.en;
     const cleanedCta = removeExcludedTerms(
         stripPromptInstructions(String(cta || '').trim().slice(0, SOCIAL_CTA_MAX), {

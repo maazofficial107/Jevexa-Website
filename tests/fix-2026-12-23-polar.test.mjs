@@ -87,7 +87,7 @@ function subscriptionOrder(overrides = {}) {
 test("validatePaidOrderAmounts accepts consistent discounts and rejects invalid amounts", () => {
   assert.deepEqual(
     validatePaidOrderAmounts({ subtotal_amount: 500, discount_amount: 100, net_amount: 400, tax_amount: 20, total_amount: 420 }, 500),
-    { listCents: 500, discountCents: 100, paidCents: 400, taxCents: 20, totalCents: 420 });
+    { listCents: 500, discountCents: 100, paidCents: 400, taxCents: 20, totalCents: 420, zeroNet: false });
   // Legacy payloads without net/total fields still validate.
   assert.equal(validatePaidOrderAmounts({ subtotal_amount: 500 }, 500).paidCents, 500);
   for (const bad of [

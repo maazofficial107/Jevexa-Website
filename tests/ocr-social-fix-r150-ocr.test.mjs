@@ -183,7 +183,7 @@ test("r150 OCR idempotent requestId reuse + truncation warning (unit)", async ()
 
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };

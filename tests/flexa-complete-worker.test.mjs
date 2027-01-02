@@ -190,7 +190,7 @@ test("flexa: public billing plans response carries no Polar product IDs", async 
     POLAR_WEBHOOK_SECRET: "test-webhook-secret",
     POLAR_PRODUCTS: pins,
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    SUPABASE_ANON_KEY: "anon",
+    SUPABASE_ANON_KEY: "sb_publishable_unit-test-fixture",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
   const res = await call("/api/billing/plans", { env });

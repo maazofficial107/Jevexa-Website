@@ -1415,6 +1415,55 @@ tbody tr:hover{
    JEVEXA SUPABASE CONFIG
 ===================================================== */
 
+
+/* r179 Regional Core (admin): admin does not load script.js, so read the
+   regional mirror directly — manual timezone / 12h-24h / number locale
+   are honoured, with device-zone fallback when no mirror exists. */
+function adminRegionalPrefs() {
+    try {
+        const raw = localStorage.getItem('jevexa_regional_global');
+        if (raw) return JSON.parse(raw) || {};
+        const legacy = localStorage.getItem('jevexa_timezone_global');
+        if (legacy) return { timezone: legacy };
+    } catch (e) { /* private mode */ }
+    return {};
+}
+function adminRegionalZone() {
+    if (window.JEVEXA_REGIONAL?.effectiveZone) return window.JEVEXA_REGIONAL.effectiveZone();
+    const tz = String(adminRegionalPrefs().timezone || '').trim();
+    if (tz) {
+        try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch (e) { /* fall through */ }
+    }
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; }
+}
+function adminRegionalDateTime(value, options) {
+    if (window.JEVEXA_REGIONAL?.formatDateTime) return window.JEVEXA_REGIONAL.formatDateTime(value, options);
+    const d = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const prefs = adminRegionalPrefs();
+    const opts = { dateStyle: 'medium', timeStyle: 'short', ...(options || {}), timeZone: adminRegionalZone() };
+    if (prefs.timeFormat === '12h') opts.hourCycle = 'h12';
+    if (prefs.timeFormat === '24h') opts.hourCycle = 'h23';
+    try { return d.toLocaleString(undefined, opts); } catch (e) { return d.toLocaleString(); }
+}
+function adminRegionalTime(value, options) {
+    if (window.JEVEXA_REGIONAL?.formatTime) return window.JEVEXA_REGIONAL.formatTime(value, options);
+    const d = value instanceof Date ? value : new Date(value);
+    const prefs = adminRegionalPrefs();
+    const opts = { ...(options || {}), timeZone: adminRegionalZone() };
+    if (prefs.timeFormat === '12h') opts.hourCycle = 'h12';
+    if (prefs.timeFormat === '24h') opts.hourCycle = 'h23';
+    try { return d.toLocaleTimeString(undefined, opts); } catch (e) { return d.toLocaleTimeString(); }
+}
+function adminRegionalNumber(value, options) {
+    if (window.JEVEXA_REGIONAL?.formatNumber) return window.JEVEXA_REGIONAL.formatNumber(value, options);
+    const locale = adminRegionalPrefs().numberLocale;
+    try {
+        return Number(value).toLocaleString(
+            locale && locale !== 'auto' ? locale : undefined, options);
+    } catch (e) { return Number(value).toLocaleString(undefined, options); }
+}
+
 const supabaseConfig = window.JEVEXA_SUPABASE_CONFIG;
 let supabaseClient = null;
 if (supabaseConfig?.url && supabaseConfig?.anonKey && typeof window.supabase?.createClient === 'function') {
@@ -1606,7 +1655,7 @@ async function signOutAndReset(reloadPage = false) {
 function updateLastUpdated() {
     if (!lastUpdatedLabel) return;
     const now = new Date();
-    lastUpdatedLabel.textContent = `Last updated ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    lastUpdatedLabel.textContent = `Last updated ${adminRegionalTime(now, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 }
 
 function showToast(message) {
@@ -1774,7 +1823,7 @@ loginForm.addEventListener('submit', async (e) => {
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r177-20270102');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r179-20270102');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -1849,7 +1898,7 @@ resetForm.addEventListener('submit', async (e) => {
 
         const options = { redirectTo: getCanonicalResetRedirectUrl() };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r177-20270102');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r179-20270102');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             options.captchaToken = captchaToken;
@@ -1986,7 +2035,7 @@ async function loadTelemetrySummary(accessToken, days = selectedTelemetryDays) {
             l.textContent = label;
             const v = document.createElement('div');
             v.className = 'telemetry-card-val';
-            v.textContent = Number(val).toLocaleString();
+            v.textContent = adminRegionalNumber(val);
             card.append(l, v);
             grid.appendChild(card);
         });
@@ -2031,13 +2080,13 @@ async function loadRevenueSummary(accessToken) {
         revenueBody.innerHTML = '';
         const grid = document.createElement('div');
         grid.className = 'telemetry-grid';
-        const usd = cents => '$' + (Number(cents || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const usd = cents => '$' + adminRegionalNumber(Number(cents || 0) / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const metrics = [
             ['Gross MRR (list)', usd(data.mrrCents)],
             ['ARR (MRR x 12)', usd(data.arrCents)],
-            ['Active Subscriptions', Number(data.activeSubscriptions || 0).toLocaleString()],
-            ['Cancel at Period End', Number(data.cancelAtPeriodEnd || 0).toLocaleString()],
-            ['Boost Orders (one-time)', Number(data.boostOrders || 0).toLocaleString()],
+            ['Active Subscriptions', adminRegionalNumber(data.activeSubscriptions || 0)],
+            ['Cancel at Period End', adminRegionalNumber(data.cancelAtPeriodEnd || 0)],
+            ['Boost Orders (one-time)', adminRegionalNumber(data.boostOrders || 0)],
             ['Boost Revenue (one-time)', usd(data.boostRevenueCents)]
         ];
         metrics.forEach(([label, val]) => {
@@ -2117,7 +2166,7 @@ async function loadSupportTickets(accessToken) {
         if (!tickets.length) { bodyEl.textContent = 'No support tickets yet.'; return; }
         tickets.slice(0, 20).forEach(t => adminListLine(bodyEl,
             `${t.subject || 'Support request'} (${t.email || 'no email'})`,
-            `${t.created_at ? new Date(t.created_at).toLocaleString() : ''} · ${String(t.message || '').slice(0, 240)}`));
+            `${t.created_at ? adminRegionalDateTime(t.created_at) : ''} · ${String(t.message || '').slice(0, 240)}`));
     });
 }
 async function loadBillingAlerts(accessToken) {
@@ -2198,7 +2247,7 @@ function renderContactsTable() {
             contact.email || '-',
             contact.phone || '-',
             contact.message || '-',
-            contact.created_at ? new Date(contact.created_at).toLocaleString() : '-'
+            contact.created_at ? adminRegionalDateTime(contact.created_at) : '-'
         ];
         values.forEach((value, index) => {
             const cell = document.createElement('td');
@@ -2467,6 +2516,6 @@ checkSession();
 
 </script>
 
-<script defer src="/assets/js/i18n.min.js?v=r177-20270102"></script>
+<script defer src="/assets/js/i18n.min.js?v=r179-20270102"></script>
 </body>
 </html>

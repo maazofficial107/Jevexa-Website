@@ -26,9 +26,17 @@ This document defines the exact environment toggles that ensure paid tiers (`Lit
 
 ## Per-Tier Gemini Routing Matrix (`getGeminiModelsForTier`)
 
-- **Lite / Free:** `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite`
-- **Pro:** `gemini-3.5-flash-lite` → `gemini-3.8-flash` → `gemini-3.1-flash-lite`
-- **Max / Ultra:** `gemini-4-carbon` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`
+- **Lite / Free (Fast):** `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite`
+- **Pro (Smart):** `gemini-3.8-flash` → `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite`
+- **Max (Deep):** Gemini leg `gemini-3.8-flash` → `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` (search-grounding/fallback; non-search primary is Claude Sonnet 4.6 via OpenRouter)
+- **Ultra (Expert):** `gemini-4-carbon` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`
+
+E-01 (2027-01-02): each engine tier has a distinct primary. Residual
+fallback overlap (honest): Deep/Expert share the OpenRouter primary
+`anthropic/claude-sonnet-4.6`, and Smart's OpenRouter primary equals
+Fast's Gemini model (`google/gemini-3.5-flash-lite`) — differentiation
+depends on the primary leg succeeding; silent-demotion tracing
+(`actualModel`/`modelMismatch`) makes any fallback visible in traces.
 
 ## Fallback Reliability (Remediation A, 2026-12-28)
 
@@ -59,4 +67,4 @@ These are pricing/model/policy decisions for the owner. Remediation B changed no
 1. **Downgrade charging / silent fallback:** charges always use the requested engine multiplier (1/2.5/5/8) even when fallback lands on a weaker or free model, and fallback is not rendered in the UI. Options: disclose fallback in UI, reprice on fallback (billing change), or adopt engine-level pricing explicitly in Terms/pricing copy.
 2. **Lite/Fast free-router asymmetry:** chat Fast (`lite` tier) reaching OpenRouter runs `openrouter/free` even for paying plans, while signed-in tools bypass free-only by plan. Options: route chat by plan like tools (more provider spend), or keep and disclose.
 3. **Model replacement:** Ultra OpenRouter fallback `google/gemini-2.5-pro` stays pinned (see B07 guard above) pending an authenticated check after January funding and an owner margin-checked replacement.
-4. **Max/Ultra differentiation:** Max and Ultra share the identical Gemini chain and OpenRouter primary; Ultra differs by Extended reasoning and higher caps only. Product decision.
+4. **Max/Ultra differentiation:** since E-01 Max and Ultra no longer share a Gemini chain (Deep Gemini leg starts `gemini-3.8-flash`, Expert `gemini-4-carbon`); they still share the OpenRouter primary `anthropic/claude-sonnet-4.6`. Ultra also differs by Extended reasoning and higher caps. Product decision.

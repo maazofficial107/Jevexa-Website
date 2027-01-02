@@ -1659,7 +1659,7 @@ export function initSocialStudio() {
     if (!document.querySelector('link[href*="/assets/social-studio.min.css"]')) {
         const link = h('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/social-studio.min.css?v=r180-20270102';
+        link.href = '/assets/social-studio.min.css?v=r181-20270102';
         document.head.appendChild(link);
     }
 

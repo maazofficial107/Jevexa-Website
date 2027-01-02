@@ -50,6 +50,14 @@ import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar, reconcile
 import { handleCurrencyRates } from "./currency.mjs";
 import { handleWebhooks, processDueDeliveries, webhooksEnabled, emitEvent, validateOutboundUrl } from "./webhooks.mjs";
 import { supportDeterministicReply, guardSupportReply, SUPPORT_TRUTH_PROMPT } from "./support-knowledge.mjs";
+import {
+  isDisposableEmail, SIGNUP_VELOCITY, globalCeilingConfig,
+  moderateText, MODERATION_BLOCK_MESSAGE, refundEligibility,
+  reserveSafetyFactor, engineRoutingMetadata,
+  validateDeletionConfirm, ACCOUNT_DELETION_SLA_DAYS,
+  contactOutcome, sessionCookieHeader, clearSessionCookieHeader,
+  parseSessionCookie
+} from "./backend-hardening.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError, recordServerTelemetryEvent } from "./telemetry.mjs";
 import {
   hasD1Binding,
@@ -1201,7 +1209,12 @@ const STAGING_SUPABASE_HOST = "qibnzlmgewlwzdrihcrs.supabase.co";
 const PRODUCTION_SUPABASE_HOST = "byopcuspgnhwsrmsxqvm.supabase.co";
 const GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
-const GEMINI_STANDARD_MODELS = Object.freeze(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+// E-01 (2027-01-02): distinct primary model per engine tier.
+// Fast=lite 3.5-flash-lite, Smart=pro 3.8-flash (was same primary as
+// Fast), Deep=max Claude Sonnet via OpenRouter first (Gemini 3.8-flash
+// for search grounding/fallback), Expert=ultra 4-carbon (was identical
+// list to Deep). See ENGINE_ROUTING_TRUTH in backend-hardening.mjs.
+const GEMINI_STANDARD_MODELS = Object.freeze(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
 // HI-06: Route flagship tiers away from deprecated `gemini-4-argon` toward active `gemini-4-carbon`.
 const GEMINI_FLAGSHIP_MODELS = Object.freeze(["gemini-4-carbon", "gemini-3.8-flash"]);
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -1633,7 +1646,8 @@ async function releaseFeatureQuotaClaim(cfg, userId, quota) {
   } catch (_) { /* migration 20261225000200 not applied yet: claim expires from counting after 5 minutes */ }
 }
 
-// ME-15: Non-PII estimated provider USD cost / margin logging hook.
+// ME-15/C-12: Non-PII estimated provider USD cost / margin logging hook.
+// Price table re-verified 2027-01-02 (Gemini 3.8 Flash 1.50/7.50).
 // Telemetry ONLY — never used for customer charges. Per-model list prices
 // $/1M in/out from the 2026-12-24 model research (public provider pages /
 // dated reads; re-verify post-funding with scripts/validate-providers.mjs).
@@ -1642,7 +1656,7 @@ const PROVIDER_MODEL_USD_PER_1M = Object.freeze({
   // Gemini (search = grounding $/query: Gemini 3+ list $0.014 after free allowance)
   "gemini-3.5-flash-lite": Object.freeze({ in: 0.30, out: 2.50, search: 0.014 }),
   "gemini-3.1-flash-lite": Object.freeze({ in: 0.25, out: 1.50, search: 0.014 }),
-  "gemini-3.8-flash": Object.freeze({ in: 0.75, out: 3.75, search: 0.014 }), // rises 1.50/7.50 on 2027-01-01
+  "gemini-3.8-flash": Object.freeze({ in: 1.50, out: 7.50, search: 0.014 }), // C-12: 2027-01-01 list price (was 0.75/3.75 pre-rise)
   "gemini-4-carbon": Object.freeze({ in: 4.00, out: 20.00, search: 0.014 }),
   "gemini-2.5-pro": Object.freeze({ in: 1.25, out: 10.00, search: 0.035 }), // legacy 2.5 grounding rate
   "google/gemini-3.5-flash-lite": Object.freeze({ in: 0.30, out: 2.50, search: 0 }),
@@ -2155,15 +2169,17 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
 // one prompt can trigger several grounded queries while settle charges per
 // completed query. A ~15% safety factor covers tokenizer estimate error.
 const RESERVE_SAFETY_FACTOR = 1.15;
+// C-11: streamed output is delivered before settle, so streamed holds
+// carry a larger safety factor (backend-hardening reserveSafetyFactor).
 const SEARCH_RESERVE_QUERIES = 3;
 const SEARCH_GROUNDING_TOKENS_PER_QUERY = 2000;
 // P1: worst-case provider cascade can run past the 300s default hold.
 // 900s is the SQL clamp maximum; the #31 sweeper respects expires_at.
 const RESERVATION_TTL_SECONDS = 900;
-function reserveTokenHold(estimatedTokens, { webSearch = false } = {}) {
+function reserveTokenHold(estimatedTokens, { webSearch = false, stream = false } = {}) {
   const base = Math.max(1, Number(estimatedTokens) || 1);
   const grounding = webSearch ? SEARCH_RESERVE_QUERIES * SEARCH_GROUNDING_TOKENS_PER_QUERY : 0;
-  return Math.min(200000, Math.ceil((base + grounding) * RESERVE_SAFETY_FACTOR));
+  return Math.min(200000, Math.ceil((base + grounding) * reserveSafetyFactor({ stream })));
 }
 // H2 (r150): ALL reserved search queries are held via p_search_count
 // (worst case capped by quota headroom), which drives both the daily
@@ -2538,12 +2554,16 @@ function getProviderTimeoutProfile(tier = "lite", thinkingLevel = "low", hasAtta
   };
 }
 
-function getGroqModels(env, { hasImages = false } = {}) {
+function getGroqModels(env, { hasImages = false, tier = "" } = {}) {
   if (hasImages) {
     return [GROQ_VISION_MODEL];
   }
   const customModel = typeof env?.GROQ_MODEL === "string" ? env.GROQ_MODEL.trim() : "";
-  const models = [customModel || GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL, ...GROQ_ALTERNATE_MODELS].filter(Boolean);
+  // E-01: Fast (lite) runs the smaller/cheaper gpt-oss-20b first (same
+  // as guest Fast); Smart/Deep/Expert fallbacks run gpt-oss-120b first.
+  const primary = customModel || (tier === "lite" ? GROQ_FALLBACK_MODEL : GROQ_PRIMARY_MODEL);
+  const secondary = primary === GROQ_FALLBACK_MODEL ? GROQ_PRIMARY_MODEL : GROQ_FALLBACK_MODEL;
+  const models = [primary, secondary, ...GROQ_ALTERNATE_MODELS].filter(Boolean);
   return Array.from(new Set(models));
 }
 
@@ -2612,11 +2632,17 @@ function getGeminiModelsForTier(tier, env = {}) {
   if (custom) {
     return Array.from(new Set([custom, GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL]));
   }
-  if (tier === "max" || tier === "ultra") {
-    return [...new Set([...GEMINI_FLAGSHIP_MODELS, GEMINI_STANDARD_MODELS[1], GEMINI_PRIMARY_MODEL])];
+  if (tier === "ultra") {
+    return [...new Set([...GEMINI_FLAGSHIP_MODELS, GEMINI_PRIMARY_MODEL])];
+  }
+  if (tier === "max") {
+    // Deep: Gemini leg is the search-grounding / fallback route on the
+    // cheaper 3.8-flash (C-01/C-02); non-search primary is Claude
+    // Sonnet via OpenRouter (cascade order in runProviderCascade).
+    return [...new Set([...GEMINI_STANDARD_MODELS, GEMINI_FALLBACK_MODEL])];
   }
   if (tier === "pro") {
-    return [...new Set([...GEMINI_STANDARD_MODELS, GEMINI_FALLBACK_MODEL, GEMINI_PRIMARY_MODEL])];
+    return [...new Set([...GEMINI_STANDARD_MODELS, GEMINI_FALLBACK_MODEL])];
   }
   return [GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL];
 }
@@ -6807,6 +6833,9 @@ async function handleChat(request, env, ctx) {
 
   const parsed = parseChatPayload(body, { allowStored: true });
   if (parsed.error) return json({ error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) }, parsed.status || 400);
+  // E-06: hard-category input screening before greeting/reserve/provider.
+  const chatModeration = moderationBlockResponse(parsed.message, "chat");
+  if (chatModeration) return chatModeration;
   // r107 account sync: payload customSettings wins field-by-field;
   // user_metadata.personalization fills gaps (cross-device). Both
   // allowlisted/capped by mergeCustomSettings.
@@ -6931,7 +6960,8 @@ async function handleChat(request, env, ctx) {
           ? `${parsed.customSettings.aboutUser || ""}${parsed.customSettings.responseStyle || ""}`
           : ""
       ) + Math.min(Number(parsed.maxOutputTokens) || 550, 2400)
-    )
+    ),
+    { stream: wantsStream }
   );
   const reserveStart = Date.now();
   const fastReservePromise = isFastCorePath
@@ -7089,6 +7119,22 @@ async function handleChat(request, env, ctx) {
       usedToday: searchQuota.usedToday,
       worstCaseQueries: SEARCH_WORST_CASE_QUERIES
     });
+    // F-01/C-01: global daily grounding-query ceiling across all users
+    // (spend brake; per-plan 15/50/150 entitlements unchanged below it).
+    // Claimed pre-reserve, so a breach charges nothing.
+    const searchCap = globalCeilingConfig(env).searchDailyQueryCap;
+    for (let q = 0; q < Math.max(1, searchReserve.reservedQueries); q++) {
+      if (!await allowEdgeRateLimit(env, "global_search_daily", "all", 86400000, searchCap, guestRequests)) {
+        void notifyOperatorAlert(env, {
+          category: "global_search_ceiling",
+          summary: `Global daily web-search ceiling (${searchCap} queries) reached; search paused.`
+        });
+        return json({
+          error: "Live web search has reached today's capacity. Please try again tomorrow or continue without web search.",
+          code: "search_daily_capacity"
+        }, 429);
+      }
+    }
   }
 
 
@@ -7302,7 +7348,7 @@ async function handleChat(request, env, ctx) {
         Number(parsed.estimatedTokens) || 0
       ) + thinkingBudgetTokens
     ),
-    { webSearch: parsed.webSearch === true }
+    { webSearch: parsed.webSearch === true, stream: wantsStream }
   );
   const reservedSearchCount = parsed.webSearch ? searchReserve.reservedQueries : 0;
   const imageReserveTokenComponent = imageRequest
@@ -7901,7 +7947,7 @@ async function handleChat(request, env, ctx) {
     if (hasPdfAttachments) return false;
     const groqUserContent = await buildGroqUserContent(parsed.message, parsed.attachments);
     const groqMessages = buildGroqMessages(parsed.history, groqUserContent);
-    const groqModels = getGroqModels(env, { hasImages: hasImageAttachments });
+    const groqModels = getGroqModels(env, { hasImages: hasImageAttachments, tier: parsed.tier });
     const groqResult = await executeGroqWithFallback({ env, ctx,
       apiKey: groqApiKey,
       systemInstruction: tierSystemPrompt,
@@ -8068,7 +8114,16 @@ async function handleChat(request, env, ctx) {
 
   const runProviderCascade = async ({ stream = false, onToken = null, onStatus = null } = {}) => {
     const primaryIsGemini = env?.AI_PRIMARY_PROVIDER === "gemini" || parsed.webSearch || parsed.tier !== "lite";
-    const cascadeOrder = hasVisualOrPdfAttachments
+    // E-01/C-02: Deep (max) non-search primary is Claude Sonnet 4.6 via
+    // OpenRouter ($15/1M out, distinct from Smart 3.8-flash and Expert
+    // 4-carbon, and cheaper than routing Deep to Carbon at $20). Web
+    // search stays Gemini-first for grounding; visual stays Gemini-first.
+    const deepPrimaryOpenRouter = parsed.tier === "max" && !parsed.webSearch
+      && !hasVisualOrPdfAttachments && Boolean(openRouterApiKey)
+      && env?.AI_PRIMARY_PROVIDER !== "gemini";
+    const cascadeOrder = deepPrimaryOpenRouter
+      ? [["openrouter", executeOpenRouterChat], ["gemini", executeGeminiChat], ["groq", executeGroqChat]]
+      : hasVisualOrPdfAttachments
       ? [
           ["gemini", executeGeminiChat],
           ["openrouter", executeOpenRouterChat],
@@ -8442,6 +8497,16 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         model: activeModelName,
         modelName: activeModelName,
+        // E-01 honest engine metadata (brand-level; provider model
+        // internals stay server-side in settle metadata/logs).
+        engineRouting: (() => {
+          const meta = engineRoutingMetadata(parsed.tier);
+          return meta ? {
+            engine: meta.engine, multiplier: meta.multiplier,
+            differentiation: meta.differentiation,
+            fallbackUsed: Boolean(fallbackUsed)
+          } : null;
+        })(),
         modelMismatch: activeModelMismatch,
         // Applied level when reasoning was reduced/unavailable (may be
         // null = unknowable; clients must not invent a label then).
@@ -8810,35 +8875,60 @@ async function handleChat(request, env, ctx) {
   return json({ ...settled.payload, timing });
 }
 
+// B-08: authenticate BEFORE buffering/validating the body on metered
+// POSTs, so unauthenticated callers get 401 (never validation detail)
+// and a fake Bearer token cannot make the Worker parse large payloads.
+async function authenticateBeforeBody(request, env, signInError, configError = "Credit service is not configured.") {
+  let cfg;
+  try {
+    cfg = getSupabaseConfig(env);
+  } catch {
+    return { response: json({ error: configError }, 503) };
+  }
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return { response: json({ error: "Could not verify your session. Please sign in again." }, 503) };
+  }
+  if (!user) return { response: json({ error: signInError, code: "auth_required" }, 401) };
+  return { cfg, user };
+}
+
+// E-06: input moderation gate. Returns a 400 response for hard-category
+// input, or null to proceed. Category is logged (no user text) for the
+// safety-block rate; the user sees one generic message.
+function moderationBlockResponse(text, surface) {
+  const verdict = moderateText(text);
+  if (verdict.allowed) return null;
+  console.info(JSON.stringify({
+    type: "moderation_block", surface, category: verdict.category,
+    at: new Date().toISOString()
+  }));
+  return json({ error: MODERATION_BLOCK_MESSAGE, code: "safety_blocked" }, 400);
+}
+
 async function handleContent(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before generating content.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 8192);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseContentPayload(parsedBody.body);
   if (parsed.error) return json({ error: parsed.error }, 400);
+  const contentModeration = moderationBlockResponse(parsed.topic, "content");
+  if (contentModeration) return contentModeration;
 
   const idempotencyKey = request.headers.get("Idempotency-Key");
   if (idempotencyKey && (idempotencyKey !== parsed.requestId || !REQUEST_ID_PATTERN.test(idempotencyKey))) {
     return json({ error: "The request ID does not match the idempotency key." }, 400);
   }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before generating content." }, 401);
   if (!await allowMeteredUserRequest(env, "content", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
@@ -9315,6 +9405,24 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
           code: "turnstile_failed",
           ...(Array.isArray(check.codes) && check.codes.length ? { reason: check.codes[0] } : {})
         }, 403)
+      };
+    }
+  }
+  // F-01: global daily guest ceiling across ALL guests (distributed
+  // drain brake). Checked after Turnstile, before the per-device claim,
+  // so a denied global cap never burns a user's personal try.
+  if (tool === "chat" || tool === "content") {
+    const cap = globalCeilingConfig(env).guestDailyTryCap;
+    if (!await allowEdgeRateLimit(env, "global_guest_daily", "all", 86400000, cap, guestRequests)) {
+      void notifyOperatorAlert(env, {
+        category: "global_guest_ceiling",
+        summary: `Global daily guest ceiling (${cap} tries) reached; guest tries paused.`
+      });
+      return {
+        error: json({
+          error: "Free guest tries are paused for today. Create a free account to get 100 welcome credits and keep going.",
+          code: "guest_daily_capacity"
+        }, 429)
       };
     }
   }
@@ -9825,6 +9933,8 @@ async function handleGuestChat(request, env, ctx) {
     return thinkingTierError(parsed.thinkingLevel, "lite");
   }
   if (!parsed.message) return json({ error: "Please enter a message to try AI Chat." }, 400);
+  const guestModeration = moderationBlockResponse(parsed.message, "guest_chat");
+  if (guestModeration) return guestModeration;
   if (resolveImageIntent(body, parsed.message).isImageRequest) {
     if (!imageGenerationEnabled(env)) return imageGenerationUnavailable();
     const imageRequest = resolveImageQuality(body);
@@ -10056,6 +10166,8 @@ async function handleGuestContent(request, env, ctx) {
     : crypto.randomUUID();
   const parsed = parseContentPayload({ ...body, requestId: fallbackReqId });
   if (parsed.error) return json({ error: parsed.error }, 400);
+  const guestContentModeration = moderationBlockResponse(parsed.topic, "guest_content");
+  if (guestContentModeration) return guestContentModeration;
 
   // Same-isolate duplicate suppression (mirrors guest chat stream):
   // a double-submit with the same request id must not claim a second
@@ -10229,6 +10341,10 @@ async function handleCrmScore(request, env, ctx) {
     return json({ error: "Too many CRM score requests. Please wait a minute and try again." }, 429);
   }
 
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before scoring leads.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseCrmScorePayload(parsedBody.body);
@@ -10238,21 +10354,6 @@ async function handleCrmScore(request, env, ctx) {
   if (idempotencyKey && (idempotencyKey !== parsed.requestId || !REQUEST_ID_PATTERN.test(idempotencyKey))) {
     return json({ error: "The request ID does not match the idempotency key." }, 400);
   }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before scoring leads." }, 401);
   const ownershipError = await checkOwnedLead(cfg, user.id, parsed.lead.id);
   if (ownershipError) return ownershipError;
   // Never score client-supplied fields for a saved contact: reload the
@@ -11253,31 +11354,22 @@ async function handleOutreachGenerate(request, env, ctx) {
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before generating outreach sequences.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseOutreachPayload(parsedBody.body);
-  if (parsed.error && !parsed.deferUntilAuth) return json({ error: parsed.error }, 400);
+  if (parsed.error) return json({ error: parsed.error }, 400);
+  const outreachModeration = moderationBlockResponse(
+    [parsed.goal, parsed.company].filter(Boolean).join(" "), "outreach");
+  if (outreachModeration) return outreachModeration;
 
   const idempotencyKey = request.headers.get("Idempotency-Key");
   if (idempotencyKey && (idempotencyKey !== parsed.requestId || !REQUEST_ID_PATTERN.test(idempotencyKey))) {
     return json({ error: "The request ID does not match the idempotency key." }, 400);
   }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before generating outreach sequences." }, 401);
-  if (parsed.error) return json({ error: parsed.error }, 400);
   if (!await allowMeteredUserRequest(env, "outreach", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
   const ownershipError = await checkOwnedLead(cfg, user.id, parsed.lead_id);
   if (ownershipError) return ownershipError;
@@ -13719,25 +13811,14 @@ async function handleOcrExtract(request, env, ctx) {
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before extracting document data.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 5242880); // up to 5MB json payload (Vision OCR)
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseOcrPayload(parsedBody.body);
   if (parsed.error) return json({ error: parsed.error }, 400);
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before extracting document data." }, 401);
   if (!await allowMeteredUserRequest(env, "ocr", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
@@ -14039,25 +14120,16 @@ async function handleSocialGenerate(request, env, ctx) {
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before generating social posts.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseSocialPayload(parsedBody.body);
   if (parsed.error) return json({ error: parsed.error }, 400);
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before generating social posts." }, 401);
+  const socialModeration = moderationBlockResponse(parsed.topic, "social");
+  if (socialModeration) return socialModeration;
   if (!await allowMeteredUserRequest(env, "social", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
@@ -14286,6 +14358,10 @@ async function handleAnalyticsReport(request, env, ctx) {
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before generating analytics reports.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 65536);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseAnalyticsPayload(parsedBody.body);
@@ -14294,21 +14370,6 @@ async function handleAnalyticsReport(request, env, ctx) {
   if (!metricValues.some(v => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v)))) {
     return json({ error: "Add revenue or MRR data before generating a report — JEVEXA does not invent business numbers.", code: "analytics_empty_metrics" }, 400);
   }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before generating analytics reports." }, 401);
   if (!await allowMeteredUserRequest(env, "analytics", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const wallet = {};
@@ -15065,7 +15126,7 @@ function validateTeamEmail(raw) {
 // Server-enforced permission matrix. Frontend visibility is not security.
 function teamRoleCan(role, action) {
   const matrix = {
-    Owner: ["read", "audit_read", "invite", "manage_member", "manage_admin", "promote_admin", "revoke_invite", "transfer_ownership", "billing"],
+    Owner: ["read", "audit_read", "invite", "manage_member", "manage_admin", "promote_admin", "revoke_invite"], // B-09: transfer_ownership/billing removed — no such endpoints exist; UI must not claim them.
     Admin: ["read", "audit_read", "invite", "manage_member", "revoke_invite"],
     Member: ["read", "audit_read"],
     Viewer: ["read"]
@@ -16678,26 +16739,17 @@ async function handleDataClean(request, env, ctx) {
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  const auth = await authenticateBeforeBody(request, env,
+    "Please sign in before running Data Management tools.", "Data service is not configured.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+
   const parsedBody = await readRequestJson(request, 1048576);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseDataCleanPayload(parsedBody.body);
   if (parsed.error) {
     return json({ ok: false, error: parsed.error, code: parsed.code || "invalid_data" }, 400);
   }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Data service is not configured." }, 503);
-  }
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before running Data Management tools." }, 401);
   if (!await allowMeteredUserRequest(env, "data", user.id)) {
     return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
   }
@@ -17599,14 +17651,29 @@ async function handleContact(request, env) {
     }
   }
 
-  if (!persisted && !notified) {
-    return json({ error: "Your inquiry could not be sent. Please email support@jevexaai.com directly." }, 502);
+  // E-07: never promise a 24h reply when the owner was not notified.
+  const outcome = contactOutcome({ persisted, notified });
+  if (persisted && !notified) {
+    // Admin alert hook (best-effort, no inquiry content): the inquiry is
+    // saved in admin Contacts but nobody was emailed — surface it.
+    console.warn(JSON.stringify({
+      type: "contact_unnotified", persisted, notified,
+      alert: "check_admin_contacts", at: new Date().toISOString()
+    }));
+    void notifyOperatorAlert(env, {
+      category: "contact_unnotified",
+      summary: "Contact inquiry saved but owner notification email failed; check admin Contacts."
+    });
+  }
+  if (!outcome.success) {
+    return json({ error: outcome.message, persisted, notified }, outcome.status);
   }
   return json({
     success: true,
     persisted,
     notified,
-    message: "Your inquiry has been submitted successfully."
+    replyWindowPromised: outcome.replyWindowPromised,
+    message: outcome.message
   });
 }
 
@@ -17868,7 +17935,11 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "polar_webhook_ip",
   // r160 NEW-H1: credit-release buckets fail closed like other
   // money-adjacent endpoints.
-  "credit_release", "credit_release_ip"
+  "credit_release", "credit_release_ip",
+  // F-01/B-10/C-13/B-03: global spend ceilings, signup velocity and
+  // account deletion fail closed when the distributed limiter errors.
+  "global_guest_daily", "global_search_daily",
+  "signup_velocity_ip", "signup_velocity_device", "account_delete"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -17903,7 +17974,13 @@ async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore)
   }
   if (cfg) {
     try {
-      const rateSalt = String(env?.RATE_LIMIT_SALT || env?.TURNSTILE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || "jevexa-rate-limit");
+      // D-13: no hard-coded salt fallback. Prefer the dedicated
+      // RATE_LIMIT_SALT secret; until the owner binds it (wrangler secret
+      // put RATE_LIMIT_SALT, random 32+ chars, never in chat), derive from
+      // existing server-only secrets so prod rate limiting keeps working
+      // with an unguessable salt. cfg exists here, so the service-role
+      // key is configured; the empty-string tail is unreachable in prod.
+      const rateSalt = String(env?.RATE_LIMIT_SALT || env?.TURNSTILE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || "");
       const keyHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${bucket}:${rateSalt}:${safeIp}`));
       const keyHash = Array.from(new Uint8Array(keyHashBuf), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
       const bucketKey = `${bucket}:${keyHash}`;
@@ -17980,6 +18057,45 @@ function allowWindowRateLimit(store, ip, windowMs, limit) {
     }
   }
   return true;
+}
+
+// F-01/B-10 alert hook: structured log always; optional POST to the
+// operator BILLING_ALERT_WEBHOOK_URL (https only, URL never logged,
+// payload carries category/summary only — no user content/PII).
+// Deduped per isolate per UTC day per category so a ceiling breach
+// cannot spam the operator channel.
+const operatorAlertSent = new Set();
+async function notifyOperatorAlert(env, { category, summary } = {}) {
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${day}:${category}`;
+  console.warn(JSON.stringify({
+    type: "operator_alert", category, summary: String(summary || "").slice(0, 200),
+    at: new Date().toISOString()
+  }));
+  if (operatorAlertSent.has(key)) return { sent: false, duplicate: true };
+  operatorAlertSent.add(key);
+  const raw = String(env?.BILLING_ALERT_WEBHOOK_URL || "").trim();
+  if (!raw) return { sent: false, configured: false };
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password) {
+      return { sent: false, configured: false };
+    }
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(4000),
+      body: JSON.stringify({
+        source: "jevexa-worker", category,
+        summary: String(summary || "").slice(0, 200),
+        timestamp: new Date().toISOString()
+      })
+    });
+    return { sent: res.ok, configured: true };
+  } catch {
+    return { sent: false, configured: true };
+  }
 }
 
 async function allowNewsletterRequest(request, env) {
@@ -18438,6 +18554,58 @@ async function handleAuthBootstrap(request, env) {
     return json({ error: "Too many account setup requests. Please wait a minute and try again." }, 429);
   }
 
+  // C-13: welcome-credit farming guard. Only FIRST provisioning is
+  // gated: an existing wallet (returning user, paid guest-checkout
+  // account) is never blocked. New accounts on disposable-email domains
+  // or beyond the per-IP/device signup velocity cap do not receive the
+  // 100-credit welcome grant.
+  {
+    let hasWallet = false;
+    let walletLookupOk = false;
+    try {
+      const existingRes = await sbRequest(cfg,
+        `/rest/v1/user_credits?select=balance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+      const existingRows = await readJsonResponse(existingRes);
+      walletLookupOk = existingRes.ok && Array.isArray(existingRows);
+      hasWallet = walletLookupOk && existingRows.length > 0;
+    } catch { walletLookupOk = false; }
+    if (walletLookupOk && !hasWallet) {
+      // A paid account (e.g. guest checkout) is never welcome-gated.
+      let hasPaidSubscription = false;
+      try {
+        const subRes = await sbRequest(cfg,
+          `/rest/v1/polar_subscriptions?select=subscription_id&user_id=eq.${encodeURIComponent(user.id)}&revoked=eq.false&paid_end=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
+        const subRows = await readJsonResponse(subRes);
+        hasPaidSubscription = subRes.ok && Array.isArray(subRows) && subRows.length > 0;
+      } catch { hasPaidSubscription = false; }
+      if (!hasPaidSubscription && isDisposableEmail(user.email)) {
+        console.info(JSON.stringify({ type: "signup_disposable_blocked", at: new Date().toISOString() }));
+        return json({
+          error: "Please sign up with a permanent email address. Disposable email addresses cannot receive welcome credits.",
+          code: "disposable_email_not_allowed"
+        }, 403);
+      }
+      if (!hasPaidSubscription) {
+        const signupIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const deviceId = parseGuestDeviceCookie(request.headers.get("cookie"))?.id || "";
+        const ipOk = await allowEdgeRateLimit(env, "signup_velocity_ip", signupIp,
+          SIGNUP_VELOCITY.windowMs, SIGNUP_VELOCITY.perIpLimit, guestRequests);
+        const deviceOk = !deviceId || await allowEdgeRateLimit(env, "signup_velocity_device", deviceId,
+          SIGNUP_VELOCITY.windowMs, SIGNUP_VELOCITY.perDeviceLimit, guestRequests);
+        if (!ipOk || !deviceOk) {
+          void notifyOperatorAlert(env, {
+            category: "signup_velocity_limit",
+            summary: "Signup velocity cap reached for an IP/device; welcome provisioning paused for that source."
+          });
+          return json({
+            error: "Too many new accounts from this connection today. Please try again tomorrow or contact support@jevexaai.com.",
+            code: "signup_velocity_limit"
+          }, 429);
+        }
+      }
+    }
+  }
+
   try {
     // ME-01: Prefer atomic RPC so wallet + welcome ledger commit together.
     try {
@@ -18568,7 +18736,7 @@ async function handleAuthBootstrap(request, env) {
           email: user.email || null,
           full_name: fullName,
           plan: typeof finalRow.plan === "string" ? finalRow.plan : "free",
-          credits: Number.isFinite(Number(finalRow.balance)) ? Number(finalRow.balance) : 100
+          credits: Number.isFinite(Number(finalRow.balance)) ? Math.floor(Number(finalRow.balance)) : 100
         }])
       });
     } catch (_) {}
@@ -19108,6 +19276,187 @@ function parseAdminPagination(url, defaultLimit, maxLimit) {
   const offset = Number.isInteger(rawOffset) && rawOffset > 0
     ? Math.min(rawOffset, 100000) : 0;
   return { limit, offset };
+}
+
+
+// B-03: self-serve account deletion (backend). Auth-required, exact
+// confirm phrase + own-email match, fail-closed rate limit, and an
+// active paid subscription must be cancelled first (Polar portal) so
+// deletion never silently strands a renewing subscription. Deletion is
+// executed via the Supabase Admin API (FK cascades remove account data;
+// billing records retained where law/accounting requires are handled by
+// the documented 30-day SLA path if the cascade is blocked).
+async function handleAccountDelete(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+  const auth = await authenticateBeforeBody(request, env, "Please sign in before deleting your account.");
+  if (auth.response) return auth.response;
+  const { cfg, user } = auth;
+  if (!await allowEdgeRateLimit(env, "account_delete", user.id, 86400000, 3, guestRequests)) {
+    return json({ error: "Too many account deletion attempts. Please wait and try again.", code: "rate_limited" }, 429);
+  }
+  const parsedBody = await readRequestJson(request, 4096);
+  if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+  const confirm = validateDeletionConfirm(parsedBody.body || {}, user.email);
+  if (!confirm.ok) return json({ error: confirm.error, code: confirm.code }, 400);
+
+  // Active paid subscription: cancel in the Polar portal first.
+  try {
+    const subRes = await sbRequest(cfg,
+      `/rest/v1/polar_subscriptions?select=subscription_id,cancel_at_end,paid_end&user_id=eq.${encodeURIComponent(user.id)}&revoked=eq.false&paid_end=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
+    const subRows = await readJsonResponse(subRes);
+    if (!subRes.ok || !Array.isArray(subRows)) throw new Error("subscription_lookup_failed");
+    if (subRows.length > 0) {
+      return json({
+        error: "You have an active paid subscription. Cancel it in the billing portal first, then delete your account after the paid period ends — or email support@jevexaai.com and we will complete deletion within 30 days.",
+        code: "active_subscription",
+        slaDays: ACCOUNT_DELETION_SLA_DAYS
+      }, 409);
+    }
+  } catch {
+    return json({
+      error: "Could not verify your subscription status, so your account was not deleted. Please retry shortly or email support@jevexaai.com.",
+      code: "deletion_unavailable"
+    }, 503);
+  }
+
+  // Record the request first (admin-visible SLA trail) — best effort,
+  // never blocks deletion, contains no password/secret.
+  let requestRecorded = false;
+  try {
+    const ticketRes = await sbRequest(cfg, "/rest/v1/support_tickets?select=id", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        user_id: user.id,
+        name: "Account deletion",
+        email: user.email || "",
+        subject: "Account deletion (self-serve)",
+        message: `Self-serve account deletion requested for user ${user.id}. SLA: complete within ${ACCOUNT_DELETION_SLA_DAYS} days.`
+      })
+    });
+    requestRecorded = ticketRes.ok;
+  } catch { requestRecorded = false; }
+
+  const deleteRes = await sbRequest(cfg, `/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+    method: "DELETE"
+  }).catch(() => null);
+  if (!deleteRes?.ok) {
+    void notifyOperatorAlert(env, {
+      category: "account_deletion_blocked",
+      summary: "Self-serve account deletion was blocked by the auth admin API; complete manually within the 30-day SLA."
+    });
+    return json({
+      error: `Your deletion request has been recorded and will be completed within ${ACCOUNT_DELETION_SLA_DAYS} days. You will be signed out; email support@jevexaai.com if you need confirmation sooner.`,
+      code: "deletion_sla_recorded",
+      requestRecorded,
+      slaDays: ACCOUNT_DELETION_SLA_DAYS
+    }, 202);
+  }
+  console.info(JSON.stringify({ type: "account_deleted", at: new Date().toISOString() }));
+  const response = json({
+    ok: true,
+    deleted: true,
+    requestRecorded,
+    message: "Your account has been deleted."
+  });
+  response.headers.append("Set-Cookie", clearSessionCookieHeader());
+  return response;
+}
+
+// F-03: logout clears the HttpOnly session cookie (frontend sign-out
+// still clears its own storage during the migration).
+async function handleAuthLogout(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+  const response = json({ ok: true, signedOut: true });
+  response.headers.append("Set-Cookie", clearSessionCookieHeader());
+  return response;
+}
+
+// F-05: admin refund-eligibility calculator + SLA tracking. Read-only:
+// it computes eligibility from the order + cycle usage and never issues
+// a refund (that stays a Polar dashboard action by the owner).
+// Query: ?user_id=<uuid> (latest subscription order) or explicit
+// ?paid_at=&allowance=&consumed=&kind=subscription|boost&requested_at=
+async function handleAdminRefundEligibility(request, env, url) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD");
+  }
+  const authResult = await authorizeAdminRequest(request, env);
+  if (authResult.errorResponse) return authResult.errorResponse;
+  const { cfg } = authResult;
+  const params = url.searchParams;
+  let paidAt = params.get("paid_at") || null;
+  let allowance = params.get("allowance");
+  let consumed = params.get("consumed");
+  let kind = params.get("kind") || "subscription";
+  const userId = params.get("user_id") || "";
+  let order = null;
+  if (userId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+      return json({ ok: false, code: "invalid_user_id", error: "user_id must be a UUID." }, 400);
+    }
+    try {
+      const [orderRes, walletRes, txRes] = await Promise.all([
+        sbRequest(cfg, `/rest/v1/polar_orders?select=order_id,kind,paid_cents,list_cents,refunded_cents,period_start,created_at&user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=1`),
+        sbRequest(cfg, `/rest/v1/user_credits?select=plan,balance,monthly_allowance&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
+        sbRequest(cfg, `/rest/v1/credit_transactions?select=amount,type,created_at&user_id=eq.${encodeURIComponent(userId)}&type=eq.usage&order=created_at.desc&limit=1000`)
+      ]);
+      const orderRows = await readJsonResponse(orderRes);
+      const walletRows = await readJsonResponse(walletRes);
+      const txRows = await readJsonResponse(txRes);
+      if (!orderRes.ok || !Array.isArray(orderRows)) throw new Error("order_lookup_failed");
+      order = orderRows[0] || null;
+      if (order) {
+        paidAt = paidAt || order.period_start || order.created_at;
+        kind = params.get("kind") || order.kind || kind;
+      }
+      const wallet = Array.isArray(walletRows) ? walletRows[0] : null;
+      if (allowance === null && wallet && Number(wallet.monthly_allowance) > 0) {
+        allowance = String(wallet.monthly_allowance);
+      }
+      if (consumed === null && Array.isArray(txRows) && paidAt) {
+        const paidMs = Date.parse(paidAt);
+        const used = txRows
+          .filter(row => Date.parse(row.created_at || "") >= paidMs)
+          .reduce((sum, row) => sum + Math.abs(Number(row.amount) || 0), 0);
+        consumed = String(Math.round(used * 100) / 100);
+      }
+    } catch {
+      return json({ ok: false, code: "refund_lookup_unavailable",
+        error: "Refund eligibility data is temporarily unavailable." }, 502);
+    }
+  }
+  const result = refundEligibility({
+    kind,
+    paidAt,
+    requestedAt: params.get("requested_at") || new Date().toISOString(),
+    allowanceCredits: allowance === null ? null : Number(allowance),
+    consumedCredits: consumed === null ? null : Number(consumed),
+    billingError: params.get("billing_error") === "true"
+  });
+  adminAuditLog("refund_eligibility_read", { eligible: result.eligible, kind: result.kind });
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers: JSON_HEADERS });
+  }
+  return json({
+    ok: true,
+    ...result,
+    inputs: {
+      paidAt,
+      allowanceCredits: allowance === null ? null : Number(allowance),
+      consumedCredits: consumed === null ? null : Number(consumed),
+      orderId: order?.order_id || null,
+      paidCents: order?.paid_cents ?? null,
+      refundedCents: order?.refunded_cents ?? null
+    },
+    note: "Calculator only — issue any refund in the Polar dashboard; the webhook reverses credits/plan."
+  });
 }
 
 async function handleAdminContacts(request, env, url) {
@@ -20152,6 +20501,33 @@ async function handleChatFeedback(request, env, ctx) {
   }
   if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
+  // B-08: a presented Authorization header is verified BEFORE body
+  // validation (401, never validation detail). No header = guest
+  // feedback, which stays allowed and rate-limited below.
+  let feedbackUserId = null;
+  const earlyAuthorization = request.headers.get("Authorization");
+  if (earlyAuthorization) {
+    if (!/^Bearer\s+\S+/i.test(earlyAuthorization)) {
+      return json({ error: "Invalid authorization." }, 401);
+    }
+    let earlyCfg;
+    try {
+      earlyCfg = getSupabaseConfig(env);
+    } catch {
+      return json({ error: "Feedback service is not configured." }, 503);
+    }
+    let earlyUser = null;
+    try {
+      earlyUser = await getAuthenticatedUser(request, earlyCfg);
+    } catch {
+      return json({ error: "Could not verify your session. Please retry." }, 503);
+    }
+    if (!earlyUser?.id) {
+      return json({ error: "Session expired. Please sign in again." }, 401);
+    }
+    feedbackUserId = earlyUser.id;
+  }
+
   const parsed = await readRequestJson(request, 4096);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
   const body = parsed.body;
@@ -20178,29 +20554,7 @@ async function handleChatFeedback(request, env, ctx) {
     return json({ error: "Too many feedback requests. Please slow down." }, 429);
   }
 
-  let userId = null;
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    if (!/^Bearer\s+\S+/i.test(authorization)) {
-      return json({ error: "Invalid authorization." }, 401);
-    }
-    let cfg;
-    try {
-      cfg = getSupabaseConfig(env);
-    } catch {
-      return json({ error: "Feedback service is not configured." }, 503);
-    }
-    let user = null;
-    try {
-      user = await getAuthenticatedUser(request, cfg);
-    } catch {
-      return json({ error: "Could not verify your session. Please retry." }, 503);
-    }
-    if (!user?.id) {
-      return json({ error: "Session expired. Please sign in again." }, 401);
-    }
-    userId = user.id;
-  }
+  const userId = feedbackUserId;
 
   const identityBucket = userId ? "chat_feedback_user" : "chat_feedback_anon";
   if (!await allowEdgeRateLimit(env, identityBucket, userId || ip, 60_000, 30, chatFeedbackRequests)) {
@@ -20282,11 +20636,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
   "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
-    "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-eXf1Zajl55LKQj12SWrXei4vegKmGY59I3Sq3pUwPtM=", // inline block (matches _headers)
-    "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
-    "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
     "sha256-RqXYhbo3vmsYaz8mi+GeLSocwfcS0Nz1qTcgpmR60bM=",
     "sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=",
     "sha256-Q39GJSSsk4F2bh71CpBRx6d8P1Br/BshNmrlbj6S+S4=",
@@ -20300,7 +20650,10 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=", // CRM+Email r150 inline block (matches _headers)
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
-      "sha256-tksDLoxnYvvfJszM2xijrk/rxcMzllgNuu3M+UJP16w="
+      "sha256-tksDLoxnYvvfJszM2xijrk/rxcMzllgNuu3M+UJP16w=", // r175 admin/contact/pricing inline blocks (matches _headers)
+    "sha256-LYtoarjl7xwxnHxcydkBIcT2GhgXT+r8K4bgV5RDzfc=",
+    "sha256-Fn0cVbjwfNSCw0dmR7me+1Ylrk0AKf2PAzk2HwDxeCE=",
+    "sha256-Jfw90NwBkkiZGCKrQLJd0+2tx3TwYm2jwmkq+4vKSqs="
 ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -20318,7 +20671,8 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5nxoAd/EWqAd7q1vhKA9ry4Dj5Akbu7Icviaylqn3W8=", // script.js settings style.textContent r135 (matches _headers)
     "sha256-WCYJ3SuqFtYh5RfiroITY9p69hlkks3WsqoCaNNwISc=", // pricing.html inline style r141 (matches _headers)
     "sha256-2/vhovrv+NhQJMZOtOD4Hdj7MOxxkNtHy4oPxllUgmk=", // inline critical CSS r147, preloader rules removed (matches _headers)
-    "sha256-h05+85e87BXoHgvIgtQdjaVlnWuVHikMlxmO0K6vr2c=" // worker tool-shell style r147 (matches _headers)
+    "sha256-h05+85e87BXoHgvIgtQdjaVlnWuVHikMlxmO0K6vr2c=", // worker tool-shell style r147 (matches _headers)
+    "sha256-0Dkxfs87fbeUgPUsNf2hD7cj/oUL1tXfThXEsf2+5ak=" // offline.html inline style r175 (matches _headers)
   ].map(h => `'${h}'`));
 
 const cspReportRequests = new Map();
@@ -20411,7 +20765,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-p7bFjhb5wIt2M1UAJ+/wCNAZR897ty8ccT4HnPv6krE=' 'sha256-adXl9AGrxEfhPPWpyajps3cdDJ/yCWgaanaocGnbAIc=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-p7bFjhb5wIt2M1UAJ+/wCNAZR897ty8ccT4HnPv6krE=' 'sha256-adXl9AGrxEfhPPWpyajps3cdDJ/yCWgaanaocGnbAIc=' 'sha256-DsX6lXsOe217kebA8B2hvuLv5XTU+2t41+/MU0opJuE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -20450,6 +20804,9 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/contact-us": "/contact",
   "/register": "/signup",
   "/cookie-policy": "/privacy-policy#cookies",
+  "/cookies": "/privacy-policy#cookies",
+  "/acceptable-use": "/terms#acceptable-use",
+  "/data-deletion": "/privacy-policy#data-deletion",
   "/tools": "/tools/ai-chatbot",
   "/support": "/contact",
   "/faq": "/#faq",
@@ -20477,6 +20834,7 @@ const CANONICAL_HTML_PAGES = new Set([
   "/refund-policy",
   "/service-delivery-policy",
   "/media-kit",
+  "/offline",
   "/blog",
   "/checkout",
   "/blog/invoice-ocr-without-invented-totals",
@@ -20670,7 +21028,9 @@ function secureAssetResponse(assetResponse, options = {}) {
     // 'unsafe-inline' from script-src-attr/style-src-attr to measure what
     // removing inline handlers and style="" attributes would block.
     secured.headers.set("Content-Security-Policy-Report-Only",
-      buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost, strictAttrs: true }));
+      // A-09: upgrade-insecure-requests is ignored (console error) in a
+      // report-only policy; the enforcing policy above already carries it.
+      buildContentSecurityPolicy({ upgradeInsecure: false, strictAttrs: true }));
   }
   secured.headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -21140,7 +21500,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
     <div class="tool-ssr-meta">
       <span><i class="fas fa-shield-halved" aria-hidden="true"></i> ${escapeHtml(seoMeta.accessNote || "Sign in with your free 100-credit account.")}</span>
     </div>
-    ${["/tools/team-admin","/tools/workflow-automation","/tools/mini-crm","/tools/outreach-generator"].includes(seoMeta.canonical) ? '<p class="ai-disclaimer jv-ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>' : ""}
+    ${["/tools/team-admin","/tools/workflow-automation","/tools/mini-crm","/tools/outreach-generator"].includes(seoMeta.canonical) ? '<p class="ai-disclaimer jv-ai-disclaimer">JEVEXA can make mistakes. Check important information.</p>' : ""}
     <p class="tool-ssr-meta">Start free with 100 welcome credits — no card required. Paid plans from $5/month; credits reset monthly, including on annual plans.</p>
     <div class="tool-ssr-links">
       <a href="/signup" class="btn btn-outline btn-sm">Start Free — 100 Credits</a>
@@ -21219,10 +21579,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r174-20270102" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r174-20270102">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r174-20270102" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r174-20270102" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r175-20270102" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r175-20270102">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r175-20270102" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r175-20270102" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -21246,7 +21606,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r174-20270102"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r175-20270102"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -21521,6 +21881,31 @@ export default {
       return canonicalRedirect;
     }
 
+    // F-03: HttpOnly session-cookie auth. When no Authorization header
+    // is present but the session cookie is, promote it to a Bearer
+    // header for the existing handlers — only for /api/* (never the
+    // Polar/inbound webhooks) and, for state-changing methods, only
+    // with an allowed Origin (CSRF guard; browsers always send Origin
+    // on fetch POSTs). Bearer auth behaviour is unchanged.
+    if (url.pathname.startsWith("/api/")
+        && url.pathname !== "/api/webhooks/polar"
+        && !url.pathname.startsWith("/api/webhooks/inbound/")
+        && !request.headers.get("Authorization")) {
+      const sessionToken = parseSessionCookie(request.headers.get("cookie"));
+      if (sessionToken) {
+        const stateChanging = !["GET", "HEAD", "OPTIONS"].includes(request.method);
+        if (stateChanging && !resolveAllowedCorsOrigin(request, env)) {
+          return applyStrictCors(json({
+            ok: false, code: "origin_not_allowed",
+            error: "Origin not allowed for cookie-authenticated requests."
+          }, 403), request, env);
+        }
+        const headers = new Headers(request.headers);
+        headers.set("Authorization", `Bearer ${sessionToken}`);
+        request = new Request(request, { headers });
+      }
+    }
+
     // Never serve source/config/database files as static assets, even if
     // .assetsignore is bypassed or a file is tracked by mistake.
     let decodedPath = url.pathname;
@@ -21614,7 +21999,10 @@ export default {
         "/api/csp-report": POST_ONLY,
         "/api/telemetry/event": POST_ONLY,
         "/api/notifications/email-status": GET_HEAD,
-        "/api/notifications/test-email": POST_ONLY
+        "/api/notifications/test-email": POST_ONLY,
+        "/api/account/delete": POST_ONLY,
+        "/api/auth/logout": POST_ONLY,
+        "/api/admin/refund-eligibility": GET_HEAD
       };
       const OPTIONS_PREFIX_METHODS = [
         ["/api/crm/contacts/", "GET, HEAD, POST, PATCH, DELETE, OPTIONS"],
@@ -21990,7 +22378,30 @@ export default {
     }
 
     if (url.pathname === "/api/auth/bootstrap") {
-      return handleAuthBootstrap(request, env);
+      const bootstrapResponse = await handleAuthBootstrap(request, env);
+      // F-03: mirror the verified access token into an HttpOnly cookie
+      // (max 1h) so the frontend can stop storing it in localStorage.
+      const bearer = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+      if (bootstrapResponse.ok && bearer) {
+        const claims = decodeJwtClaims(bearer);
+        const cookie = sessionCookieHeader(bearer, Number(claims?.exp) || null);
+        if (cookie) {
+          const headers = new Headers(bootstrapResponse.headers);
+          headers.append("Set-Cookie", cookie);
+          return new Response(bootstrapResponse.body, {
+            status: bootstrapResponse.status, headers
+          });
+        }
+      }
+      return bootstrapResponse;
+    }
+
+    if (url.pathname === "/api/account/delete") {
+      return handleAccountDelete(request, env);
+    }
+
+    if (url.pathname === "/api/auth/logout") {
+      return handleAuthLogout(request, env);
     }
 
     if (url.pathname === "/api/billing/status") {
@@ -22011,6 +22422,10 @@ export default {
 
     if (url.pathname === "/api/admin/contacts") {
       return handleAdminContacts(request, env, url);
+    }
+
+    if (url.pathname === "/api/admin/refund-eligibility") {
+      return handleAdminRefundEligibility(request, env, url);
     }
 
     if (url.pathname === "/api/admin/revenue") {
@@ -22142,6 +22557,7 @@ export default {
         "/contact": "/contact.html",
         "/pricing": "/pricing.html",
         "/media-kit": "/media-kit.html",
+        "/offline": "/offline.html",
         "/blog": "/blog.html",
         "/blog/invoice-ocr-without-invented-totals": "/blog/invoice-ocr-without-invented-totals.html",
         "/blog/small-business-social-content-workflow": "/blog/small-business-social-content-workflow.html",
